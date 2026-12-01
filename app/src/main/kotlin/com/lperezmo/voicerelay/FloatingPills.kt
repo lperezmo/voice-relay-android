@@ -21,8 +21,8 @@ import com.lperezmo.voicerelay.glyph.CanvasActivity
  * the Glyph pill ([GlyphPillView]) below it, and the timer pill ([TimerPillView])
  * upright beside it, toward the middle of the screen, with its panel ([TimerPanel]: the
  * running timers over the timer track), its minutes card ([TimerOwnCard]) and its rename
- * card ([TimerRenameCard]). Where they
- * sit is [PillLayout].
+ * card ([TimerRenameCard]), and the rotate dot ([RotateDot]) on its arc around them. Where they
+ * sit is [PillLayout] and [RotateDial].
  *
  * The button stays the service's: [bubble] reads its window as it is now (null
  * while it is not on screen), and [onPillAdded] lets the service settle the
@@ -51,6 +51,8 @@ class FloatingPills(
     private val openAiKeySet: () -> Boolean = { false },
     /** The microphone in a timer's row was tapped: listen for its new name ([TimerRenameVoice]). */
     private val onRenameVoice: (id: Int) -> Unit = {},
+    /** The screen's rotation hold, shared with Glyph's rotate shapes; the rotate dot sets it. */
+    private val rotation: RotateForcer? = null,
 ) {
     private var pillView: VolumePillView? = null
     private var pillParams: WindowManager.LayoutParams? = null
@@ -98,6 +100,21 @@ class FloatingPills(
         }
     }
 
+    /** The rotate dot, when there is a [rotation] to drive. */
+    private val dot: RotateDot? = rotation?.let { r ->
+        RotateDot(
+            service, r, ringDp = ringDp, buttonDp = buttonDp,
+            bubble = bubble,
+            shown = { RotateDial.Shown(volume = pillView != null, glyph = glyphView != null, timer = timerView != null) },
+            onRight = { x -> layout().onRight(x, screenW) },
+            onLive = { live -> dimForDot(live) },
+            onActivity = onActivity,
+            showFeedback = showFeedback,
+        )
+    }
+    /** Glyph or the dot changed what is held: the dot moves to that stop. */
+    private val rotationChanged: () -> Unit = { placeDot() }
+
     private val dp get() = service.resources.displayMetrics.density
     private val screenW get() = service.resources.displayMetrics.widthPixels
     private val screenH get() = service.resources.displayMetrics.heightPixels
@@ -109,6 +126,7 @@ class FloatingPills(
     fun start() {
         watching = true
         timers.addListener(timersChanged)
+        rotation?.addListener(rotationChanged)
         renderTimers()
         ContextCompat.registerReceiver(
             service, packageReceiver,
@@ -126,6 +144,7 @@ class FloatingPills(
     fun stop() {
         watching = false
         timers.removeListener(timersChanged)
+        rotation?.removeListener(rotationChanged)
         handler.removeCallbacks(tickTimers)
         try { service.unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) {}
     }
@@ -135,12 +154,14 @@ class FloatingPills(
         hideVolumePill()
         hideGlyphPill()
         hideTimerPill()
+        dot?.hide()
     }
 
     /** Closes what the pills have open (the preset track, the timer panel and the minutes card). Safe to call at any time. */
     fun hidePopups() {
         hideTrack()
         hideTimerCards()
+        dot?.let { if (it.live) it.cancel() }
     }
 
     /**
@@ -152,20 +173,31 @@ class FloatingPills(
     }
 
     /** True while the preset track, the timer panel or the minutes card is open. */
-    fun popupsOpen(): Boolean = trackView != null || panel != null || ownCard != null || renameCard != null
+    fun popupsOpen(): Boolean = trackView != null || panel != null || ownCard != null || renameCard != null || dot?.live == true
 
     /** Fades the three pills to [alpha] over [durationMs], for dimming when idle; popups are never faded. */
     fun fade(alpha: Float, durationMs: Long) {
         for (view in listOf(pillView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(durationMs)?.start()
+        dot?.fade(alpha, durationMs)
         pillAlpha = alpha
+    }
+
+    /** While the rotate dot is held, the other pills dim a little so its arc reads. */
+    private fun dimForDot(live: Boolean) {
+        if (live) {
+            hideTrack()
+            hideTimerCards()
+        }
+        val alpha = if (live) pillAlpha * DOT_DIM else pillAlpha
+        for (view in listOf(pillView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(if (live) 150L else 300L)?.start()
     }
 
     /** What [fade] last asked for, so a pill shown while dimmed starts dimmed. */
     private var pillAlpha = 1f
 
     /** How far the shown pills reach over and under the button's ring window, for [BubbleBounds]. */
-    fun above(): Int = layout().above(pillView != null, timerView != null)
-    fun below(): Int = layout().below(glyphView != null, timerView != null)
+    fun above(): Int = maxOf(layout().above(pillView != null, timerView != null), dot?.above() ?: 0)
+    fun below(): Int = maxOf(layout().below(glyphView != null, timerView != null), dot?.below() ?: 0)
 
     /** How far the timer pill reaches beside the button, toward the middle of the screen (0 when it is not there). */
     fun beside(): Int = layout().beside(timerView != null)
@@ -189,6 +221,33 @@ class FloatingPills(
             wm.updateViewLayout(timerView, it)
         }
         placeTimerCards(bubble)
+        dot?.place(bubble)
+    }
+
+    // --- Rotate dot ---
+
+    /** Shows or hides the rotate dot to match the setting. Safe to call at any time; the service settles the button afterwards. */
+    fun refreshRotateDot() {
+        val dot = dot ?: return
+        if (settings.rotateDotEnabled && !buttonsHidden()) {
+            if (dot.showing) return
+            dot.show()
+            if (dot.showing) onPillAdded()
+        } else {
+            dot.hide()
+        }
+    }
+
+    /** A pill came or went: the dot's arc grows or shrinks to clear the pills shown now. */
+    private fun placeDot() {
+        bubble()?.let { dot?.place(it) }
+    }
+
+    /** A pill was just added over the dot's window: raise the dot back over it, then let the service settle the button. */
+    private fun pillAdded() {
+        placeDot()
+        dot?.raise()
+        onPillAdded()
     }
 
     // --- Volume presets ---
@@ -222,7 +281,7 @@ class FloatingPills(
         wm.addView(view, params)
         pillView = view
         pillParams = params
-        onPillAdded()
+        pillAdded()
         ContextCompat.registerReceiver(
             service, volumeReceiver,
             IntentFilter().apply {
@@ -242,6 +301,7 @@ class FloatingPills(
         wm.removeView(view)
         pillView = null
         pillParams = null
+        placeDot()
     }
 
     private fun showTrack() {
@@ -351,7 +411,7 @@ class FloatingPills(
         wm.addView(view, params)
         glyphView = view
         glyphParams = params
-        onPillAdded()
+        pillAdded()
     }
 
     private fun hideGlyphPill() {
@@ -359,6 +419,7 @@ class FloatingPills(
         wm.removeView(view)
         glyphView = null
         glyphParams = null
+        placeDot()
     }
 
     /**
@@ -426,7 +487,7 @@ class FloatingPills(
         view.alpha = pillAlpha
         wm.addView(view, params)
         renderTimers()
-        onPillAdded()
+        pillAdded()
     }
 
     private fun hideTimerPill() {
@@ -436,6 +497,7 @@ class FloatingPills(
         wm.removeView(view)
         timerView = null
         timerParams = null
+        placeDot()
         // Without the pill the ring shows a finished timer only while it rings.
         if (watching) renderTimers()
     }
@@ -675,6 +737,8 @@ class FloatingPills(
         const val TRACK_CLOSE_AFTER_APPLY_MS = 700L
         const val PILL_REFRESH_MS = 150L
         const val REOPEN_GUARD_MS = 800L
+        /** How far the other pills fade while the rotate dot is held. */
+        const val DOT_DIM = 0.55f
         const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
     }
 }

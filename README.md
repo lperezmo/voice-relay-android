@@ -45,6 +45,10 @@ are off until you turn them on:
 - **Flip the screen**, on the built-in canvas: give a shape "Flip the screen" and drawing it holds
   the screen the other way (upright or sideways); draw it again to turn it back. It stays that way
   until you draw a shape set to "Rotation back to auto". Needs the floating button on.
+- **Rotate dot** (off by default): a small grey dot under the pills. Hold it until a ring fills,
+  then slide it around the mic: **Upright** or **Sideways** keeps the screen that way (a small
+  amber lock shows on the mic), and **Auto** lets it turn with the phone again. It works with the
+  Glyph rotate shapes: whichever you used last, the dot shows where the screen stands.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
