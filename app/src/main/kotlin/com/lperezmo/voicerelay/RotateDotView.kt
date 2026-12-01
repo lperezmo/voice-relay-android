@@ -104,6 +104,11 @@ class RotateDotView(context: Context, private val gesture: () -> RotateDotGestur
                 RotateDotGesture.Event.NONE -> {}
             }
             MotionEvent.ACTION_UP -> {
+                // Already ended (moved too soon, or cancelled from outside): its message stands.
+                if (g.phase == RotateDotGesture.Phase.IDLE) {
+                    stopHolding(null, moved = false, quiet = true)
+                    return true
+                }
                 val wasArmed = g.phase == RotateDotGesture.Phase.ARMED
                 val stop = g.up(now)
                 // Lifted right as the hold finished: it armed, but nothing moved, so nothing changes.

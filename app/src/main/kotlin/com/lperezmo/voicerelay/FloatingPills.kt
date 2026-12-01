@@ -161,7 +161,7 @@ class FloatingPills(
     fun hidePopups() {
         hideTrack()
         hideTimerCards()
-        dot?.let { if (it.live) it.cancel() }
+        dot?.let { if (it.busy) it.cancel() }
     }
 
     /**

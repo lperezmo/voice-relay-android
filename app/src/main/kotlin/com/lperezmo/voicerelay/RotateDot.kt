@@ -43,6 +43,12 @@ class RotateDot(
     /** True from the moment the dot is armed until it has snapped to its stop. */
     val live get() = dialView != null
 
+    /** True while a press on the dot is under way: the ring filling, the drag, or the snap. */
+    val busy get() = live || gesture.phase != RotateDotGesture.Phase.IDLE
+
+    /** A pill was added during a press: raise the dot once the press is over. */
+    private var raiseLater = false
+
     fun show() {
         if (dotView != null) return
         val bubble = bubble() ?: return
@@ -69,6 +75,10 @@ class RotateDot(
     }
 
     fun hide() {
+        // The window goes away mid-press without a cancel event: drop the press, or the dot
+        // would stay stuck waiting for it and never be placed again.
+        gesture.cancel()
+        raiseLater = false
         hideDial()
         val view = dotView ?: return
         wm.removeView(view)
@@ -80,7 +90,12 @@ class RotateDot(
     fun raise() {
         val view = dotView ?: return
         val params = dotParams ?: return
-        if (live) return
+        // Re-adding the window mid-press would lose the touches: wait for the press to end.
+        if (busy) {
+            raiseLater = true
+            return
+        }
+        raiseLater = false
         wm.removeViewImmediate(view)
         wm.addView(view, params)
     }
@@ -121,6 +136,7 @@ class RotateDot(
         gesture = RotateDotGesture(d, dp, right)
         if (update) wm.updateViewLayout(view, params)
         view.invalidate()
+        if (update && raiseLater) raise()
     }
 
     /** Lets go of a press or a drag in progress, leaving the rotation as it is. */
