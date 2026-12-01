@@ -121,6 +121,14 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("volume_pill", false)
         set(v) = prefs.edit().putBoolean("volume_pill", v).apply()
 
+    /**
+     * The rotate dot by the dictate button: hold it, then slide it around the pills to hold the
+     * screen upright or sideways, or back to auto. Off by default ([DEFAULT_ROTATE_DOT]).
+     */
+    var rotateDotEnabled: Boolean
+        get() = prefs.getBoolean("rotate_dot", DEFAULT_ROTATE_DOT)
+        set(v) = prefs.edit().putBoolean("rotate_dot", v).apply()
+
     /** The timer pill: tap it to see what is running and start a timer with a V on its track. */
     var timerPillEnabled: Boolean
         get() = prefs.getBoolean("timer_pill", true)
@@ -338,6 +346,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_GLYPH_BUILT_IN = true
         const val DEFAULT_ASK_PAGE = false
         const val DEFAULT_TIMER_RENAME = false
+        const val DEFAULT_ROTATE_DOT = false
 
         const val SERVICE_OPENAI = "openai"
         const val SERVICE_CLAUDE = "claude"

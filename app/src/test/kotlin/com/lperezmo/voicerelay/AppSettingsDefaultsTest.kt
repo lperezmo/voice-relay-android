@@ -25,4 +25,9 @@ class AppSettingsDefaultsTest {
         // like the other extras, the pencil and microphone are only shown once turned on
         assertFalse(AppSettings.DEFAULT_TIMER_RENAME)
     }
+
+    @Test fun `the rotate dot stays off by default`() {
+        // like the other extras, it only shows once turned on in Settings
+        assertFalse(AppSettings.DEFAULT_ROTATE_DOT)
+    }
 }

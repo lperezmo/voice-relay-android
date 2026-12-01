@@ -13,7 +13,8 @@ import com.lperezmo.voicerelay.glyph.Hold
 import com.lperezmo.voicerelay.glyph.Rotate
 
 /**
- * Holds the screen upright or sideways for Glyph's rotation actions with an invisible 1 px
+ * Holds the screen upright or sideways for Glyph's rotation actions and the rotate dot
+ * ([RotateDot]) with an invisible 1 px
  * accessibility overlay that asks for that orientation. The hold lives in memory only: it
  * lasts until let go or until the service stops ([release] in onDestroy).
  *
@@ -27,7 +28,16 @@ class RotateForcer(private val context: Context, private val handler: Handler) {
     }
 
     var held: Hold? = null
-        private set
+        private set(v) {
+            val changed = field != v
+            field = v
+            if (changed) listeners.toList().forEach { it() }
+        }
+    private val listeners = mutableListOf<() -> Unit>()
+
+    /** [listener] runs whenever [held] changes, from Glyph or from the rotate dot. Main thread. */
+    fun addListener(listener: () -> Unit) { listeners += listener }
+    fun removeListener(listener: () -> Unit) { listeners -= listener }
     private var view: View? = null
     private val apply = Runnable { applyNow() }
 
@@ -37,16 +47,19 @@ class RotateForcer(private val context: Context, private val handler: Handler) {
     /** "Rotation back to auto". */
     fun auto(): String = run(Rotate.auto(held))
 
+    /** The rotate dot: hold [hold] (null lets go), at once. There is no canvas to wait for. */
+    fun set(hold: Hold?): String = run(if (hold == null) Rotate.auto(held) else Rotate.hold(hold), 0L)
+
     fun release() {
         handler.removeCallbacks(apply)
         held = null
         removeView()
     }
 
-    private fun run(step: Rotate.Step): String {
+    private fun run(step: Rotate.Step, delayMs: Long = APPLY_DELAY_MS): String {
         held = step.hold
         handler.removeCallbacks(apply)
-        handler.postDelayed(apply, APPLY_DELAY_MS)
+        handler.postDelayed(apply, delayMs)
         return step.say
     }
 

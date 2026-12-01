@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import com.lperezmo.voicerelay.glyph.GlyphTileService
 import com.lperezmo.voicerelay.glyph.SettingsActivity as GlyphSettingsActivity
 
-/** The extra floating buttons beside the mic: the arrow joystick, the volume presets pill, the timer pill and the Glyph pill. */
+/** The extra floating buttons beside the mic: the arrow joystick, the volume presets pill, the timer pill, the Glyph pill and the rotate dot. */
 class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : SettingsCard {
     private val settings = env.settings
     private val activity = env.activity
@@ -31,6 +31,7 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
     private val glyphShapesRow: SettingsUi.Row
     private val askPageRow: SettingsUi.SwitchRow
     private val askPageKeyRow: SettingsUi.Row
+    private val rotateDotRow: SettingsUi.SwitchRow
 
     init {
         val ui = env.ui
@@ -132,6 +133,17 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
         card.addView(askPageRow.view)
         askPageKeyRow = ui.row("Anthropic API key", "") { env.dialogs.promptAnthropicKey() }
         card.addView(askPageKeyRow.view)
+
+        card.addView(ui.sectionTitle("Screen rotation"))
+        rotateDotRow = ui.switchRow("Rotate dot", "") {
+            settings.rotateDotEnabled = !settings.rotateDotEnabled
+            val service = WhisperAccessibilityService.instance
+            // Turned off: let the screen turn again, since nothing on screen would show or undo the hold.
+            if (!settings.rotateDotEnabled && service?.rotation?.held != null) service.rotation.set(null)
+            service?.refreshRotateDot()
+            env.refresh()
+        }
+        card.addView(rotateDotRow.view)
     }
 
     override fun refresh() {
@@ -213,6 +225,11 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             anthropicKey.length > 12 -> "${anthropicKey.take(7)}...${anthropicKey.takeLast(4)}"
             else -> "Set"
         }
+
+        rotateDotRow.switch.isChecked = settings.rotateDotEnabled
+        rotateDotRow.subtitle.text = if (settings.rotateDotEnabled)
+            "The small green dot under the pills. Hold it until the ring fills, then slide it around the mic: Upright or Sideways keeps the screen that way, Auto lets it turn again."
+        else "Off. A small dot by the mic that keeps the screen upright or sideways."
     }
 
     /** The system screen that allows exact alarms. Only Android 12 has anything to allow; later it is already on. */

@@ -96,6 +96,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val ring = ButtonRing()
     private var button: ButtonRingView? = null
     private var retryBadge: ImageView? = null
+    /** The rotate dot holds the screen ([refreshLock]). */
+    private var lockBadge: RotateLockView? = null
     private var feedbackView: TextView? = null
     private lateinit var arrowPad: ArrowPad
     /** The volume and Glyph pills that ride with the button ([FloatingPills]). */
@@ -157,7 +159,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             onActivity = { touched() },
             openAiKeySet = { secrets.getApiKey().isNotBlank() },
             onRenameVoice = { id -> renameVoice.tap(id) },
+            rotation = rotation,
         )
+        rotation.addListener { refreshLock() }
         renameVoice = TimerRenameVoice(
             this, settings, handler,
             openAiKey = { secrets.getApiKey() },
@@ -172,6 +176,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         refreshVolumePill()
         refreshGlyphPill()
         refreshTimerPill()
+        refreshRotateDot()
         ButtonsTileService.requestUpdate(this)
         pills.start()
         // If a crash or an update left the arrows keyboard selected, undo that now.
@@ -218,6 +223,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             refreshVolumePill()
             refreshGlyphPill()
             refreshTimerPill()
+            refreshRotateDot()
             refreshDim()
         }
         Log.i(TAG, if (hide) "Buttons: hidden" else "Buttons: shown")
@@ -244,6 +250,31 @@ class WhisperAccessibilityService : AccessibilityService() {
     fun refreshTimerPill() {
         pills.refreshTimer()
         settleBubble()
+    }
+
+    /** Shows or hides the rotate dot to match the setting; the button then settles with the room it needs. */
+    fun refreshRotateDot() {
+        pills.refreshRotateDot()
+        settleBubble()
+        refreshLock()
+    }
+
+    /**
+     * The small amber lock on the button's outer top corner while the screen is held, from the
+     * rotate dot or a Glyph shape. Shown only with the rotate dot on, which is where it is undone.
+     */
+    private fun refreshLock() {
+        val lock = lockBadge ?: return
+        val params = layoutParams ?: return
+        val on = ::settings.isInitialized && settings.rotateDotEnabled && rotation.held != null
+        lock.visibility = if (on) View.VISIBLE else View.GONE
+        val onRight = params.x + (RING_DP * dp).toInt() / 2 > screenW / 2
+        val lp = lock.layoutParams as FrameLayout.LayoutParams
+        val gravity = Gravity.TOP or (if (onRight) Gravity.END else Gravity.START)
+        if (lp.gravity != gravity) {
+            lp.gravity = gravity
+            lock.layoutParams = lp
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -524,9 +555,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         val badgeSize = (BADGE_DP * dp).toInt()
 
+        val lock = RotateLockView(this).apply { visibility = View.GONE }
+        val lockSize = (RotateLockView.SIZE_DP * dp).toInt()
+
         val overlay = FrameLayout(this).apply {
             addView(img, FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.CENTER))
             addView(badge, FrameLayout.LayoutParams(badgeSize, badgeSize, Gravity.CENTER))
+            addView(lock, FrameLayout.LayoutParams(lockSize, lockSize, Gravity.TOP or Gravity.END))
         }
 
         val params = WindowManager.LayoutParams(
@@ -621,6 +656,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         overlayView = overlay
         button = img
         retryBadge = badge
+        lockBadge = lock
         layoutParams = params
         feedbackLayoutParams = feedbackParams
     }
@@ -681,6 +717,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         params.y = bounds.clampY(params.y)
         wm.updateViewLayout(view, params)
         followBubble(wm, params)
+        refreshLock()
     }
 
     /** Remembers the side and height the button was dragged to, for the next start of the service. */
@@ -720,6 +757,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         feedbackView?.let { wm.removeView(it); feedbackView = null }
         button = null
         retryBadge = null
+        lockBadge = null
         layoutParams = null
         feedbackLayoutParams = null
     }

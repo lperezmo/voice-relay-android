@@ -36,4 +36,10 @@ class RotateTest {
         }
         assertEquals(Rotate.Step(null, "The screen isn't held."), Rotate.auto(null))
     }
+
+    @Test
+    fun holdSaysWhichWay() {
+        assertEquals(Rotate.Step(Hold.UPRIGHT, "Screen held upright."), Rotate.hold(Hold.UPRIGHT))
+        assertEquals(Rotate.Step(Hold.SIDEWAYS, "Screen held sideways."), Rotate.hold(Hold.SIDEWAYS))
+    }
 }
