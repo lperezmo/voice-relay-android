@@ -14,7 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * The rotate dot at rest: a small grey see-through dot in its own small touch window
+ * The rotate dot at rest: a small dot in its stop's colour (mint on Auto, amber when held) in its own small touch window
  * ([RotateDial.touchBox]). Holding it fills a ring around it; once full, [RotateDialView] takes
  * over the drawing while the finger slides. The touches stay with this window wherever the finger
  * goes, so the arc needs no touch area of its own. Positions handed to [gesture] are px relative to
@@ -141,6 +141,7 @@ class RotateDotView(context: Context, private val gesture: () -> RotateDotGestur
     override fun onDraw(canvas: Canvas) {
         if (handedOver) return
         val r = RotateDialView.DOT_REST_DP * dp
+        fill.color = (RotateDialView.tone(rest) and 0x00FFFFFF) or (REST_ALPHA shl 24)
         canvas.drawCircle(dotX, dotY, r, fill)
         canvas.drawCircle(dotX, dotY, r - 0.5f * dp, edge)
         val k = if (holding) gesture().progress(SystemClock.uptimeMillis()) else 0f
@@ -156,10 +157,11 @@ class RotateDotView(context: Context, private val gesture: () -> RotateDotGestur
         "Screen rotation: ${RotateDialView.say(stop)}. Hold, then slide around the button to change it."
 
     companion object {
-        /** #C8CDD7 at 38%. */
-        const val COLOR_REST_FILL = 0x61C8CDD7
-        /** White at 18%. */
-        const val COLOR_REST_EDGE = 0x2EFFFFFF
+        /** At rest the dot shows its stop's colour (mint on Auto, amber when held), a little see-through. */
+        const val REST_ALPHA = 0xD9
+        const val COLOR_REST_FILL = 0xD95FE3B0.toInt()
+        /** A dark edge so the dot stands out on light screens too. */
+        const val COLOR_REST_EDGE = 0x990B0D12.toInt()
     }
 }
 

@@ -228,7 +228,7 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
 
         rotateDotRow.switch.isChecked = settings.rotateDotEnabled
         rotateDotRow.subtitle.text = if (settings.rotateDotEnabled)
-            "The small grey dot under the pills. Hold it until the ring fills, then slide it around the mic: Upright or Sideways keeps the screen that way, Auto lets it turn again."
+            "The small green dot under the pills. Hold it until the ring fills, then slide it around the mic: Upright or Sideways keeps the screen that way, Auto lets it turn again."
         else "Off. A small dot by the mic that keeps the screen upright or sideways."
     }
 
