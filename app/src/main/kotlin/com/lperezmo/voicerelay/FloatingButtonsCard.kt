@@ -137,7 +137,10 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
         card.addView(ui.sectionTitle("Screen rotation"))
         rotateDotRow = ui.switchRow("Rotate dot", "") {
             settings.rotateDotEnabled = !settings.rotateDotEnabled
-            WhisperAccessibilityService.instance?.refreshRotateDot()
+            val service = WhisperAccessibilityService.instance
+            // Turned off: let the screen turn again, since nothing on screen would show or undo the hold.
+            if (!settings.rotateDotEnabled && service?.rotation?.held != null) service.rotation.set(null)
+            service?.refreshRotateDot()
             env.refresh()
         }
         card.addView(rotateDotRow.view)
