@@ -52,9 +52,9 @@ are off until you turn them on:
   then slide it around the mic: **Upright** or **Sideways** keeps the screen that way (a small
   amber lock shows on the mic), and **Auto** lets it turn with the phone again. It works with the
   Glyph rotate shapes: whichever you used last, the dot shows where the screen stands.
-- **Tuck away** (off by default): the button and its pills fold into a small tab on the screen
+- **Tuck away** (on by default): the button and its pills fold into a small tab on the screen
   edge 30 seconds after you last touch them. Pull the tab inward to open them. To tuck them away
-  sooner, push the button toward the edge or tap the slim strip beside it.
+  sooner, tap the Hide pill over them.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -166,13 +166,14 @@ The ring around the button shows what is going on, with no extra pixels:
 seconds after you last touch them, while nothing is going on. A touch or anything on the ring
 brings them back.
 
-**Tuck away** (Settings, Floating buttons, off by default) folds the button and its pills into a
+**Tuck away** (Settings, Floating buttons, on by default) folds the button and its pills into a
 small grey-green tab on the screen edge once they have been left alone for 30 seconds. It never
 does so while you dictate, while a panel is open or while "hey timer" is at work.
 
 - **Open:** pull the tab inward. Tapping it twice opens too.
-- **Tuck away sooner:** push the button toward its edge, or tap the slim strip with the arrow
-  between the button and the edge.
+- **Tuck away sooner:** tap the small Hide pill over the button. In Settings you can swap it for
+  a slim strip between the button and the edge; with the strip, pushing the button toward its
+  edge tucks it away too.
 - **While tucked:** a gold line up the tab's side is the next timer running out, and the tab's
   edge turns blue or clay while "hey timer" listens and answers.
 - **It opens by itself** when a timer finishes or a dictation needs a retry, and stays open until
@@ -557,7 +558,8 @@ billed to your Anthropic account.
 | Resume music after Claude | on | Presses play once Claude is done, if music was playing when the wake word fired. |
 | Allow other apps to control Voice Relay | on | Whether Tasker, adb and other apps may send the [control intents](#turning-it-on-and-off-from-tasker). |
 | Dim when idle | off | Fades the button and its pills while nothing is going on. See [The ring](#the-ring). |
-| Tuck away | off | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
+| Tuck away | on | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
+| Tuck away, how to hide sooner | Hide pill on top | The Hide pill over the button, or a strip on the edge and a push toward it. |
 | Show the arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Show the volume pill | off | See [Volume presets](#volume-presets). |
@@ -699,7 +701,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 |---|---|
 | `WhisperAccessibilityService.kt` | Floating button, gestures, and the dictation state machine |
 | `ButtonRing.kt`, `ButtonRingView.kt` | The ring around the button: which state shows when (dictation, wake words, "hey timer", timers), its colours and timings, dimming when idle; and the view that draws it |
-| `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab and the handle on the screen edge |
+| `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |

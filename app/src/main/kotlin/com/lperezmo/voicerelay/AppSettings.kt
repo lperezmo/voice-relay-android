@@ -158,11 +158,16 @@ class AppSettings(context: Context) {
 
     /**
      * Tuck away: the button and its pills fold into a small tab on the screen edge after 30
-     * seconds untouched ([Tuck]). Off by default ([DEFAULT_TUCK_AWAY]).
+     * seconds untouched ([Tuck]). On by default ([DEFAULT_TUCK_AWAY]).
      */
     var tuckAway: Boolean
         get() = prefs.getBoolean("tuck_away", DEFAULT_TUCK_AWAY)
         set(v) = prefs.edit().putBoolean("tuck_away", v).apply()
+
+    /** What tucks the open button and pills away at once: the Hide pill over them, or the strip on the edge. */
+    var tuckHide: Tuck.Hide
+        get() = Tuck.Hide.from(prefs.getString("tuck_hide", null))
+        set(v) = prefs.edit().putString("tuck_hide", v.key).apply()
 
     /**
      * A sixth stop, Say, on the timer track: say what timer you want, as after "hey timer",
@@ -357,7 +362,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
         const val DEFAULT_ASK_PAGE_MODEL = "claude-sonnet-5-5"
         const val DEFAULT_DIM_WHEN_IDLE = false
-        const val DEFAULT_TUCK_AWAY = false
+        const val DEFAULT_TUCK_AWAY = true
         const val DEFAULT_TIMER_SAY_STOP = false
         const val DEFAULT_TIMER_MODEL = "claude-opus-5-5"
         const val DEFAULT_LANGUAGES = ""

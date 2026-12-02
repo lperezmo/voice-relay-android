@@ -21,13 +21,14 @@ import kotlin.math.abs
 /**
  * What sits on the screen edge for tuck away ([Tuck]). As a [Mode.TAB] it is all that is left
  * of the tucked cluster: a small dark tab with the mark, pulled inward (or tapped twice) to
- * open. As a [Mode.HANDLE] it is a slim strip beside the open button, tapped to tuck away.
+ * open. As a [Mode.HANDLE] it is a slim strip beside the open button, and as a [Mode.PILL] a
+ * small Hide pill over it; either is tapped to tuck away.
  * The tab's edge takes the ring's colour while something is going on, and a gold line up
  * its side shows how much of the next timer is left.
  */
 class EdgeTabView(context: Context) : View(context) {
 
-    enum class Mode { TAB, HANDLE }
+    enum class Mode { TAB, HANDLE, PILL }
 
     var mode = Mode.TAB
         set(v) {
@@ -57,6 +58,11 @@ class EdgeTabView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = PillSkin.COLOR_TEXT
+        textSize = 10f * dp
+        typeface = PillSkin.MEDIUM
+    }
     private val body = RectF()
     private val chevron = Path()
     private var downX = 0f
@@ -80,6 +86,7 @@ class EdgeTabView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (mode == Mode.PILL) return drawPill(canvas)
         val tab = mode == Mode.TAB
         val w = (if (tab) TAB_W_DP else HANDLE_W_DP) * dp
         val r = (if (tab) TAB_R_DP else HANDLE_R_DP) * dp
@@ -125,6 +132,41 @@ class EdgeTabView(context: Context) : View(context) {
         }
     }
 
+    /** "Hide" and two arrows toward the edge, in a pill in the middle of the window. */
+    private fun drawPill(canvas: Canvas) {
+        val w = PillLayout.HIDE_PILL_W_DP * dp
+        val h = PillLayout.HIDE_PILL_H_DP * dp
+        val r = h / 2f
+        body.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+        line.color = ButtonRing.EDGE_OUT
+        line.strokeWidth = 1f * dp
+        canvas.drawRoundRect(body.left - 0.5f * dp, body.top - 0.5f * dp, body.right + 0.5f * dp, body.bottom + 0.5f * dp, r, r, line)
+        canvas.drawRoundRect(body, r, r, fill)
+        line.color = Tuck.SAGE
+        canvas.drawRoundRect(body.left + 0.5f * dp, body.top + 0.5f * dp, body.right - 0.5f * dp, body.bottom - 0.5f * dp, r, r, line)
+
+        val arrows = 8f * dp
+        val gap = 3f * dp
+        val label = "Hide"
+        val labelW = text.measureText(label)
+        val cy = height / 2f
+        // The arrows lead: they sit on the side the cluster goes to.
+        val start = (width - labelW - gap - arrows) / 2f
+        val labelX = if (onRight) start else start + arrows + gap
+        val arrowX = if (onRight) start + labelW + gap else start
+        canvas.drawText(label, labelX, cy - (text.ascent() + text.descent()) / 2f, text)
+        val toEdge = if (onRight) 1f else -1f
+        line.strokeWidth = 1.5f * dp
+        chevron.reset()
+        for (i in 0..1) {
+            val x = arrowX + arrows / 2f + (i * 4f - 2f) * dp
+            chevron.moveTo(x - 1.5f * dp * toEdge, cy - 3f * dp)
+            chevron.lineTo(x + 1.5f * dp * toEdge, cy)
+            chevron.lineTo(x - 1.5f * dp * toEdge, cy + 3f * dp)
+        }
+        canvas.drawPath(chevron, line)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -151,7 +193,7 @@ class EdgeTabView(context: Context) : View(context) {
     }
 
     private fun tapped() {
-        if (mode == Mode.HANDLE) {
+        if (mode != Mode.TAB) {
             performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             onHide?.invoke()
             return
@@ -170,7 +212,7 @@ class EdgeTabView(context: Context) : View(context) {
     /** A screen reader's double tap. */
     override fun performClick(): Boolean {
         super.performClick()
-        if (mode == Mode.HANDLE) onHide?.invoke() else onOpen?.invoke()
+        if (mode != Mode.TAB) onHide?.invoke() else onOpen?.invoke()
         return true
     }
 
@@ -179,6 +221,9 @@ class EdgeTabView(context: Context) : View(context) {
         const val TAB_WINDOW_W_DP = 30
         const val HANDLE_WINDOW_W_DP = 14
         const val WINDOW_H_DP = 56
+        /** The Hide pill's window: the drawn pill with room around it for a finger. */
+        const val PILL_WINDOW_W_DP = 64
+        const val PILL_WINDOW_H_DP = 36
         private const val TAB_W_DP = 14f
         private const val TAB_R_DP = 10f
         private const val HANDLE_W_DP = 10f
@@ -201,6 +246,8 @@ class EdgeTab(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
+    /** How far what is drawn over the button reaches past the top of its window: the Hide pill sits over that. */
+    private val drawnAbove: () -> Int,
     private val onOpen: () -> Unit,
     private val onHide: () -> Unit,
     private val onTapHint: () -> Unit,
@@ -217,7 +264,12 @@ class EdgeTab(
     /** Shows it as [mode] with the tab's [edgeColor] and [gold] line, adding the window if it is not up. */
     fun show(mode: EdgeTabView.Mode, edgeColor: Int, gold: Float?) {
         val bubble = bubble() ?: return
-        val width = ((if (mode == EdgeTabView.Mode.TAB) EdgeTabView.TAB_WINDOW_W_DP else EdgeTabView.HANDLE_WINDOW_W_DP) * dp).toInt()
+        val width = (when (mode) {
+            EdgeTabView.Mode.TAB -> EdgeTabView.TAB_WINDOW_W_DP
+            EdgeTabView.Mode.HANDLE -> EdgeTabView.HANDLE_WINDOW_W_DP
+            EdgeTabView.Mode.PILL -> EdgeTabView.PILL_WINDOW_W_DP
+        } * dp).toInt()
+        val height = pillHeight(mode)
         val v = view ?: EdgeTabView(service).also { made ->
             made.onOpen = onOpen
             made.onHide = onHide
@@ -231,13 +283,14 @@ class EdgeTab(
         if (v.edgeColor != edgeColor) v.edgeColor = edgeColor
         if (v.gold != gold) v.gold = gold
         val p = params ?: WindowManager.LayoutParams(
-            width, (EdgeTabView.WINDOW_H_DP * dp).toInt(),
+            width, height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
-        val resized = p.width != width
+        val resized = p.width != width || p.height != height
         p.width = width
+        p.height = height
         val moved = position(v, p, bubble)
         if (view == null) {
             wm.addView(v, p)
@@ -270,17 +323,24 @@ class EdgeTab(
         wm.addView(v, p)
     }
 
-    /** Fades the handle with the pills when they dim; the tab always shows in full. */
+    /** How far the Hide pill's window reaches past the top of the button's window, for the button's bounds. */
+    fun hideAbove(): Int = PillLayout(dp, ringDp, buttonDp, marginDp).hideAbove(drawnAbove(), pillHeight(EdgeTabView.Mode.PILL))
+
+    private fun pillHeight(mode: EdgeTabView.Mode) =
+        ((if (mode == EdgeTabView.Mode.PILL) EdgeTabView.PILL_WINDOW_H_DP else EdgeTabView.WINDOW_H_DP) * dp).toInt()
+
+    /** Fades the handle or the Hide pill with the pills when they dim; the tab always shows in full. */
     fun fade(alpha: Float, durationMs: Long) {
         handleAlpha = alpha
         val v = view ?: return
-        if (v.mode == EdgeTabView.Mode.HANDLE) v.animate().alpha(alpha).setDuration(durationMs).start()
+        if (v.mode != EdgeTabView.Mode.TAB) v.animate().alpha(alpha).setDuration(durationMs).start()
     }
 
     /** True when [p] moved. */
     private fun position(v: EdgeTabView, p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
         val layout = PillLayout(dp, ringDp, buttonDp, marginDp)
-        val spot = layout.edgeTab(bubble.x, bubble.y, p.width, p.height, screenW)
+        val spot = if (v.mode == EdgeTabView.Mode.PILL) layout.hidePill(bubble.x, bubble.y, p.width, p.height, drawnAbove())
+        else layout.edgeTab(bubble.x, bubble.y, p.width, p.height, screenW)
         val right = layout.onRight(bubble.x, screenW)
         if (v.onRight != right) v.onRight = right
         if (spot.x == p.x && spot.y == p.y) return false

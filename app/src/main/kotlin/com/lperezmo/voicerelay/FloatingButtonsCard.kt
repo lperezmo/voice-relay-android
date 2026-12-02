@@ -18,6 +18,7 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
 
     private val dimRow: SettingsUi.SwitchRow
     private val tuckRow: SettingsUi.SwitchRow
+    private val hideRows = mutableMapOf<Tuck.Hide, SettingsUi.RadioRow>()
     private val timerSayRow: SettingsUi.SwitchRow
     private val joystickRow: SettingsUi.SwitchRow
     private val autoSwitchRow: SettingsUi.SwitchRow
@@ -51,6 +52,18 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             env.refresh()
         }
         card.addView(tuckRow.view)
+        for ((hide, title, subtitle) in listOf(
+            Triple(Tuck.Hide.PILL, "Hide pill on top", "A small Hide pill sits over the button. Tap it to tuck everything away."),
+            Triple(Tuck.Hide.EDGE, "Strip on the edge", "Tap the slim strip between the button and the edge, or push the button toward the edge."),
+        )) {
+            val row = ui.radioRow(title, subtitle) {
+                settings.tuckHide = hide
+                WhisperAccessibilityService.instance?.refreshTuckAway()
+                env.refresh()
+            }
+            hideRows[hide] = row
+            card.addView(row.view)
+        }
 
         card.addView(ui.sectionTitle("Arrow joystick"))
         joystickRow = ui.switchRow("Show the arrow pad", "") {
@@ -167,8 +180,12 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
 
         tuckRow.switch.isChecked = settings.tuckAway
         tuckRow.subtitle.text = if (settings.tuckAway)
-            "The button and its pills fold into a small tab on the screen edge 30 seconds after you last touch them. Pull the tab inward to open. To tuck them away sooner, push the button toward the edge or tap the slim strip beside it."
+            "The button and its pills fold into a small tab on the screen edge 30 seconds after you last touch them. Pull the tab inward to open. Pick below how to tuck them away sooner."
         else "Off. The button and its pills stay on screen."
+        for ((hide, row) in hideRows) {
+            row.view.visibility = if (settings.tuckAway) View.VISIBLE else View.GONE
+            row.radio.isChecked = settings.tuckHide == hide
+        }
 
         joystickRow.switch.isChecked = settings.joystickEnabled
         joystickRow.subtitle.text = if (settings.joystickEnabled)
