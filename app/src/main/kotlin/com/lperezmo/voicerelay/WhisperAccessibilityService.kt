@@ -102,6 +102,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var arrowPad: ArrowPad
     /** The volume and Glyph pills that ride with the button ([FloatingPills]). */
     private lateinit var pills: FloatingPills
+    /** The tab on the screen edge for tuck away, and the handle beside the open button ([Tuck]). */
+    private lateinit var edge: EdgeTab
+    /** The Say stop on the timer track: the "hey timer" request without the phrase. Made the first time it is picked. */
+    private var sayFlow: TimerVoiceFlow? = null
     /** The microphone in a timer's row ([TimerRenameVoice]). */
     private lateinit var renameVoice: TimerRenameVoice
 
@@ -142,13 +146,20 @@ class WhisperAccessibilityService : AccessibilityService() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        edge = EdgeTab(
+            this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
+            bubble = { layoutParams },
+            onOpen = { setTucked(false) },
+            onHide = { tuckNow() },
+            onTapHint = { showFeedback("Pull the tab inward to open", 2000) },
+        )
         pills = FloatingPills(
             this, settings, VolumeController(this).apply { resumeDndTimer() },
             // Android forgets alarms over a reboot or an update; this sets the timers' again.
             TimerController.get(this).apply { resume() }, handler,
             ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
-            buttonsHidden = { buttonsHidden },
+            buttonsHidden = { buttonsHidden || tucked },
             onPillAdded = { settleBubble(); raiseBubble(); refreshDim() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
             onTimers = { next, done ->
@@ -160,6 +171,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             openAiKeySet = { secrets.getApiKey().isNotBlank() },
             onRenameVoice = { id -> renameVoice.tap(id) },
             rotation = rotation,
+            onSayTimer = { sayTimer() },
         )
         rotation.addListener { refreshLock() }
         renameVoice = TimerRenameVoice(
@@ -209,6 +221,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (hide) machine.finishRecording()
         buttonsHidden = hide
         if (hide) {
+            // The tab or the handle goes too; shown again, a tucked cluster comes back tucked.
+            handler.removeCallbacks(checkTuck)
+            edge.hide()
             handler.removeCallbacks(hideFeedback)
             feedbackView?.visibility = View.GONE
             pills.hidePopups()
@@ -218,7 +233,10 @@ class WhisperAccessibilityService : AccessibilityService() {
             // Hidden under a finger, the button may never see it lift.
             ring.pressed(false, SystemClock.uptimeMillis())
         } else {
-            overlayView?.visibility = View.VISIBLE
+            if (!tucked) {
+                ring.touched(SystemClock.uptimeMillis())
+                overlayView?.visibility = View.VISIBLE
+            }
             refreshJoystick()
             refreshVolumePill()
             refreshGlyphPill()
@@ -293,6 +311,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
+        sayFlow?.shutdown()
+        sayFlow = null
+        handler.removeCallbacks(checkTuck)
+        edge.hide()
         // A recording in progress is kept for a retry instead of thrown away.
         machine.destroy()
         voicePress.cancel()
@@ -490,6 +512,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     fun onTimerVoiceDone() {
         // A "hey timer" refused because the rename microphone holds the mic must not clear the rename's ring.
         if (::renameVoice.isInitialized && renameVoice.isBusy) return
+        // Nor may it clear the ring of a Say request that is still going.
+        if (sayFlow?.isRunning == true) return
         ring.voiceDone(SystemClock.uptimeMillis())
         button?.refresh()
         refreshDim()
@@ -527,10 +551,107 @@ class WhisperAccessibilityService : AccessibilityService() {
             val ms = if (dim) DIM_FADE_MS else WAKE_FADE_MS
             overlayView?.animate()?.alpha(alpha)?.setDuration(ms)?.start()
             pills.fade(alpha, ms)
+            edge.fade(alpha, ms)
         }
         // Only something that ends on its own needs a later look; every other change calls this itself.
         val due = ring.dimDueIn(now)
         if (enabled && !dim && due != null) handler.postDelayed(checkDim, due.coerceAtLeast(DIM_RECHECK_MS))
+        refreshTuck()
+    }
+
+    // --- Tuck away ---
+
+    /** True while the button and its pills are folded into the tab on the screen edge ([Tuck]). */
+    var tucked = false
+        private set
+    private val checkTuck = Runnable { refreshTuck() }
+
+    /**
+     * With [AppSettings.tuckAway] on: tucks the cluster away once it has been left alone long
+     * enough, opens it when something waits for a tap, and keeps the tab or the handle on the
+     * edge showing what the ring shows. [refreshDim] calls it on every touch and change.
+     */
+    private fun refreshTuck() {
+        handler.removeCallbacks(checkTuck)
+        if (buttonsHidden || overlayView == null) return edge.hide()
+        if (!settings.tuckAway) {
+            if (tucked) setTucked(false) else edge.hide()
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (tucked && ring.needsYou()) return setTucked(false)
+        val look = ring.look(now)
+        edge.show(if (tucked) EdgeTabView.Mode.TAB else EdgeTabView.Mode.HANDLE, Tuck.edgeColor(look), look.gold)
+        if (tucked) {
+            // A wake word or "hey timer" step ends on its own: repaint the tab when it does.
+            if (look.mode != ButtonRing.Mode.IDLE) ring.dimDueIn(now)?.let { handler.postDelayed(checkTuck, it.coerceAtLeast(1)) }
+            return
+        }
+        val due = ring.tuckDueIn(now, pills.popupsOpen()) ?: return
+        if (due <= 0) setTucked(true) else handler.postDelayed(checkTuck, due)
+    }
+
+    /** Folds the button and pills into the edge tab, or brings them back. */
+    private fun setTucked(tuck: Boolean) {
+        if (tuck == tucked) return
+        tucked = tuck
+        val now = SystemClock.uptimeMillis()
+        if (tuck) {
+            pills.hidePopups()
+            pills.hide()
+            overlayView?.visibility = View.GONE
+            // Hidden under a finger, the button may never see it lift.
+            ring.pressed(false, now)
+        } else {
+            // Opening counts as a touch: the wait before it tucks away again starts now.
+            ring.touched(now)
+            overlayView?.visibility = View.VISIBLE
+            refreshVolumePill()
+            refreshGlyphPill()
+            refreshTimerPill()
+            refreshRotateDot()
+        }
+        Log.i(TAG, if (tuck) "Buttons: tucked away" else "Buttons: opened from the tab")
+        refreshDim()
+    }
+
+    /** The handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
+    private fun tuckNow() {
+        if (!settings.tuckAway || buttonsHidden || tucked) return
+        if (!ring.canTuck(SystemClock.uptimeMillis())) {
+            showFeedback("It can tuck away once this is done", 2000)
+            return
+        }
+        setTucked(true)
+    }
+
+    /** The tuck away setting changed. Safe to call at any time. */
+    fun refreshTuckAway() = refreshDim()
+
+    // --- Say a timer ---
+
+    /** The Say stop was picked: one "hey timer" request, started by hand instead of by the phrase. */
+    private fun sayTimer() {
+        if (dictating) {
+            showFeedback("Finish dictating first", 2000)
+            return
+        }
+        // "hey timer" or the rename microphone is listening: a second request would talk over it.
+        if (MicGuard.holder() != null || (::renameVoice.isInitialized && renameVoice.isBusy)) {
+            showFeedback(MicGuard.SAY_BUSY, 2000)
+            return
+        }
+        if (secrets.getApiKey().isBlank() || secrets.getAnthropicKey().isBlank()) {
+            showFeedback("Say needs your OpenAI key and your Anthropic key. Add them in Voice Relay.", 3500)
+            return
+        }
+        val flow = sayFlow ?: TimerVoiceFlow(
+            this, settings,
+            onStatus = {},
+            onDone = { onTimerVoiceDone() },
+            onStage = { stage -> onTimerVoice(stage) },
+        ).also { sayFlow = it }
+        if (flow.start()) onWake(timer = true) else showFeedback("Still working on the last one", 2000)
     }
 
     // --- Overlay ---
@@ -614,6 +735,15 @@ class WhisperAccessibilityService : AccessibilityService() {
                     if (moved < TAP_THRESHOLD_DP * dp) {
                         // While a timer's new name is being recorded, a tap ends that recording instead.
                         if (!longPressed && !renameVoice.stopEarly()) machine.onTap(ev.downTime, ev.eventTime)
+                    } else if (settings.tuckAway && Tuck.isPush(
+                            ev.rawX - touchX, ev.rawY - touchY, bubbleBounds().isRight(startX), Tuck.PUSH_DP * dp,
+                        )
+                    ) {
+                        // Pushed into its edge: back where it was, then tucked away.
+                        params.x = startX
+                        params.y = startY
+                        settleBubble()
+                        tuckNow()
                     } else {
                         settleBubble()
                         saveBubblePosition()
@@ -740,6 +870,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         wm.removeViewImmediate(view)
         wm.addView(view, params)
+        edge.raise()
     }
 
     /** Keeps the feedback bubble, the volume pill and track, and the Glyph pill next to the button as it moves. */
@@ -749,6 +880,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             wm.updateViewLayout(feedbackView, it)
         }
         pills.follow(wm, bubble)
+        edge.place(bubble)
     }
 
     private fun removeOverlay() {

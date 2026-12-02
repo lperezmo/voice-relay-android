@@ -201,4 +201,15 @@ class PillLayoutTest {
             }
         }
     }
+
+
+    @Test fun `the edge tab is flush with the edge the button is docked to, level with it`() {
+        // Docked right on a 400 px screen: ring window at 336, its margin ends at the edge.
+        assertEquals(PillLayout.Spot(370, 500), layout.edgeTab(336, 500, 30, 56, 400))
+        assertEquals(PillLayout.Spot(386, 500), layout.edgeTab(336, 500, 14, 56, 400))
+        // Docked left: the ring window sits a margin in.
+        assertEquals(PillLayout.Spot(0, 500), layout.edgeTab(8, 500, 30, 56, 400))
+        // A taller or shorter window stays centred on the button.
+        assertEquals(506, layout.edgeTab(8, 500, 30, 44, 400).y)
+    }
 }

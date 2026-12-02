@@ -426,4 +426,23 @@ class TimersTest {
         t.down(100f, 100f, 1000)
         assertTrue(t.up(1100))
     }
+
+
+    @Test fun `the Say stop is the sixth stop only when it is turned on`() {
+        assertEquals(TimerText.TRACK_MINUTES, TimerText.trackStops(say = false))
+        assertEquals(listOf(5, 10, 15, 30, 0, TimerText.SAY_STOP), TimerText.trackStops(say = true))
+        assertEquals("Say", TimerText.trackLabel(TimerText.SAY_STOP))
+        assertEquals(TrackStops.TIMER_SAY.count, TimerText.trackStops(say = true).size)
+    }
+
+    @Test fun `six stops fit the track and the rail's ticks land on each`() {
+        val t = TrackStops.TIMER_SAY
+        assertEquals(31f, t.xDp(0))
+        assertEquals(231f, t.xDp(5))
+        // The same room at both ends of the 262 dp track.
+        assertEquals(t.xDp(0), 262f - t.xDp(5))
+        assertEquals(0f, t.stepDp % t.railStepDp)
+        assertEquals(5, t.at(260f))
+        assertEquals(4, t.at(195f))
+    }
 }

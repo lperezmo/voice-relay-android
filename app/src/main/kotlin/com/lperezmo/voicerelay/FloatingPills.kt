@@ -53,6 +53,8 @@ class FloatingPills(
     private val onRenameVoice: (id: Int) -> Unit = {},
     /** The screen's rotation hold, shared with Glyph's rotate shapes; the rotate dot sets it. */
     private val rotation: RotateForcer? = null,
+    /** The Say stop on the timer track was picked: listen for what timer to set. */
+    private val onSayTimer: () -> Unit = {},
 ) {
     private var pillView: VolumePillView? = null
     private var pillParams: WindowManager.LayoutParams? = null
@@ -190,6 +192,8 @@ class FloatingPills(
         }
         val alpha = if (live) pillAlpha * DOT_DIM else pillAlpha
         for (view in listOf(pillView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(if (live) 150L else 300L)?.start()
+        // The dial just closed: the idle clock starts again from here.
+        if (!live) onActivity()
     }
 
     /** What [fade] last asked for, so a pill shown while dimmed starts dimmed. */
@@ -558,7 +562,7 @@ class FloatingPills(
     private fun showPanel() {
         if (panel != null) return
         val bubble = bubble() ?: return
-        val view = TimerPanel(service).apply {
+        val view = TimerPanel(service, settings.timerSayStop).apply {
             onOutside = {
                 panelClosedOutsideAt = android.os.SystemClock.uptimeMillis()
                 hideTimerCards()
@@ -584,6 +588,7 @@ class FloatingPills(
                 closePanelSoon { hideTimerCards() }
             }
             track.onOwn = { closePanelSoon { hideTimerCards(); showOwnCard() } }
+            track.onSay = { closePanelSoon { hideTimerCards(); onSayTimer() } }
             track.onTap = { showFeedback("Taps do nothing. Draw a V: dip, slide to a time, rise.", FEEDBACK_MS) }
             track.onCancel = { showFeedback("Cancelled, no timer started", FEEDBACK_MS) }
         }
@@ -688,7 +693,7 @@ class FloatingPills(
     private fun hideTimerCards() {
         afterPick?.let { handler.removeCallbacks(it) }
         afterPick = null
-        if (panel != null || ownCard != null || renameCard != null) onActivity()
+        val wasOpen = panel != null || ownCard != null || renameCard != null
         panel?.let { wm.removeView(it) }
         panel = null
         panelParams = null
@@ -700,6 +705,8 @@ class FloatingPills(
         renameParams = null
         renameId = -1
         timerView?.active = false
+        // Last, so whoever hears it sees the panel and cards already gone.
+        if (wasOpen) onActivity()
     }
 
     /** Puts the panel or the card beside the button, measured first so its bottom lands on the button's top. */

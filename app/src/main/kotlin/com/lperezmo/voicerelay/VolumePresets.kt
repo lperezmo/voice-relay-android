@@ -114,6 +114,8 @@ class TrackStops(val count: Int, val firstDp: Float, val stepDp: Float, val rail
         val VOLUME = TrackStops(4, 41f, 60f, 10f)
         /** 5m, 10m, 15m, 30m, Own on the same 262 dp track; a tick every 12 dp lands on each stop. */
         val TIMER = TrackStops(5, 35f, 48f, 12f)
+        /** The same with a sixth stop, Say, when [AppSettings.timerSayStop] is on; a tick every 10 dp lands on each stop. */
+        val TIMER_SAY = TrackStops(6, 31f, 40f, 10f)
     }
 }
 

@@ -295,4 +295,64 @@ class ButtonRingTest {
             assertTrue(v in 0.5f..1f)
         }
     }
+
+
+    // --- Tuck away ---
+
+    @Test fun `an idle cluster tucks away 30 seconds after the last touch`() {
+        val ring = ButtonRing()
+        ring.touched(1_000)
+        assertEquals(Tuck.AFTER_MS, ring.tuckDueIn(1_000, popupsOpen = false))
+        assertEquals(10_000L, ring.tuckDueIn(21_000, popupsOpen = false))
+        assertEquals(0L, ring.tuckDueIn(31_000, popupsOpen = false))
+        assertEquals(0L, ring.tuckDueIn(90_000, popupsOpen = false))
+    }
+
+    @Test fun `it stays open under a finger, with a popup open and while dictating`() {
+        val ring = ButtonRing()
+        assertNull(ring.tuckDueIn(100_000, popupsOpen = true))
+        ring.pressed(true, 0)
+        assertNull(ring.tuckDueIn(100_000, popupsOpen = false))
+        ring.pressed(false, 0)
+        ring.dictation(Dictation.RECORDING, 0)
+        assertNull(ring.tuckDueIn(100_000, popupsOpen = false))
+        assertFalse(ring.canTuck(100_000))
+        ring.dictation(Dictation.WORKING, 0)
+        assertNull(ring.tuckDueIn(100_000, popupsOpen = false))
+        ring.dictation(Dictation.IDLE, 50_000)
+        assertEquals(Tuck.AFTER_MS, ring.tuckDueIn(50_000, popupsOpen = false))
+        assertTrue(ring.canTuck(50_000))
+    }
+
+    @Test fun `a finished timer or a failed dictation needs you, so it never tucks away`() {
+        val ring = ButtonRing()
+        assertFalse(ring.needsYou())
+        ring.timers(null, done = true, now = 0)
+        assertTrue(ring.needsYou())
+        assertNull(ring.tuckDueIn(100_000, popupsOpen = false))
+        assertFalse(ring.canTuck(100_000))
+        ring.timers(null, done = false, now = 100_000)
+        assertFalse(ring.needsYou())
+        ring.dictation(Dictation.FAILED, 100_000)
+        assertTrue(ring.needsYou())
+        assertNull(ring.tuckDueIn(200_000, popupsOpen = false))
+    }
+
+    @Test fun `a running timer does not keep it open`() {
+        val ring = ButtonRing()
+        ring.timers(0.5f, done = false, now = 0)
+        assertEquals(0L, ring.tuckDueIn(40_000, popupsOpen = false))
+        assertTrue(ring.canTuck(40_000))
+    }
+
+    @Test fun `hey timer keeps it open until the request is over, then the wait starts again`() {
+        val ring = ButtonRing()
+        ring.voice(Voice.LISTENING, 0)
+        assertFalse(ring.canTuck(5_000))
+        // Looked at again when the step's limit ends, not tucked meanwhile.
+        assertEquals(ButtonRing.limitMs(Voice.LISTENING) - 5_000, ring.tuckDueIn(5_000, popupsOpen = false))
+        ring.voiceDone(8_000)
+        assertTrue(ring.canTuck(8_000))
+        assertEquals(Tuck.AFTER_MS, ring.tuckDueIn(8_000, popupsOpen = false))
+    }
 }

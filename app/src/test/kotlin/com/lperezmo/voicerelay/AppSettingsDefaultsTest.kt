@@ -30,4 +30,11 @@ class AppSettingsDefaultsTest {
         // like the other extras, it only shows once turned on in Settings
         assertFalse(AppSettings.DEFAULT_ROTATE_DOT)
     }
+
+
+    @Test fun `tuck away and the Say stop stay off by default`() {
+        // like the other extras, they only show once turned on in Settings
+        assertFalse(AppSettings.DEFAULT_TUCK_AWAY)
+        assertFalse(AppSettings.DEFAULT_TIMER_SAY_STOP)
+    }
 }

@@ -39,6 +39,9 @@ abstract class VTrackView(context: Context, private val stops: TrackStops) : Vie
     /** A V was completed on stop [i]. */
     protected abstract fun picked(i: Int)
 
+    /** Anything drawn inside stop [i], whose middle is ([cx], [cy]); nothing by default. */
+    protected open fun drawInStop(canvas: Canvas, i: Int, cx: Float, cy: Float) {}
+
     protected val dp = context.resources.displayMetrics.density
     private val gesture = VGesture(DIP_DP * dp, RISE_DP * dp, TAP_SLOP_DP * dp) { x -> stops.at(x / dp) }
     private var applied = -1
@@ -91,6 +94,7 @@ abstract class VTrackView(context: Context, private val stops: TrackStops) : Vie
             }
             canvas.drawCircle(stopX(i), cy, radius, nodeFill)
             canvas.drawCircle(stopX(i), cy, radius - 1f * dp, nodeEdge)
+            drawInStop(canvas, i, stopX(i), cy)
             labelPaint.color = if (on || targeted) PillSkin.COLOR_TEXT else PillSkin.COLOR_TEXT_DIM
             canvas.drawText(label(i), stopX(i), LABEL_Y_DP * dp, labelPaint)
         }

@@ -17,6 +17,8 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
     private val activity = env.activity
 
     private val dimRow: SettingsUi.SwitchRow
+    private val tuckRow: SettingsUi.SwitchRow
+    private val timerSayRow: SettingsUi.SwitchRow
     private val joystickRow: SettingsUi.SwitchRow
     private val autoSwitchRow: SettingsUi.SwitchRow
     private val volumeRow: SettingsUi.SwitchRow
@@ -43,6 +45,12 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             env.refresh()
         }
         card.addView(dimRow.view)
+        tuckRow = ui.switchRow("Tuck away", "") {
+            settings.tuckAway = !settings.tuckAway
+            WhisperAccessibilityService.instance?.refreshTuckAway()
+            env.refresh()
+        }
+        card.addView(tuckRow.view)
 
         card.addView(ui.sectionTitle("Arrow joystick"))
         joystickRow = ui.switchRow("Show the arrow pad", "") {
@@ -105,6 +113,11 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             env.refresh()
         }
         card.addView(timerRenameRow.view)
+        timerSayRow = ui.switchRow("Say stop", "") {
+            settings.timerSayStop = !settings.timerSayStop
+            env.refresh()
+        }
+        card.addView(timerSayRow.view)
 
         card.addView(ui.sectionTitle("Glyph"))
         glyphRow = ui.switchRow("Show the Glyph pill", "") {
@@ -152,6 +165,11 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             "The button and its pills fade 3 seconds after you last touch them, and come back when you touch one or something happens."
         else "Off. The button and its pills always show in full."
 
+        tuckRow.switch.isChecked = settings.tuckAway
+        tuckRow.subtitle.text = if (settings.tuckAway)
+            "The button and its pills fold into a small tab on the screen edge 30 seconds after you last touch them. Pull the tab inward to open. To tuck them away sooner, push the button toward the edge or tap the slim strip beside it."
+        else "Off. The button and its pills stay on screen."
+
         joystickRow.switch.isChecked = settings.joystickEnabled
         joystickRow.subtitle.text = if (settings.joystickEnabled)
             "A draggable pad that sends arrow keys. Push the middle knob; drag the ring to move it."
@@ -189,6 +207,12 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
         timerRenameRow.subtitle.text = if (settings.timerRename)
             "A pencil and a microphone next to each timer's name, to type or say a new one. The microphone needs your OpenAI key."
         else "Off. Timers keep the name they started with."
+
+        timerSayRow.view.visibility = timerDetail
+        timerSayRow.switch.isChecked = settings.timerSayStop
+        timerSayRow.subtitle.text = if (settings.timerSayStop)
+            "A sixth stop on the timer track. Draw the V to Say, wait for the tone and say the timer, like after \"hey timer\" but without the phrase. Your words go to OpenAI and Anthropic; it needs both keys."
+        else "Off. Start a timer by saying it, without the \"hey timer\" phrase."
 
         val glyphInstalled = GlyphPillView.glyphInstalled(activity)
         val builtIn = settings.glyphBuiltIn

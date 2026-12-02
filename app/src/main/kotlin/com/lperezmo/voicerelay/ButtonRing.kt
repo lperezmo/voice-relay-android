@@ -262,6 +262,25 @@ class ButtonRing {
         return maxOf(activityAt + DIM_AFTER_MS - now, flashLeft, 0L)
     }
 
+    /** Something waits for a tap: a finished timer, or a failed dictation to retry. Tucked away, the cluster opens for it. */
+    fun needsYou(): Boolean = timerDone || dictation == Dictation.FAILED
+
+    /** True when nothing is going on that tucking away would hide or cut short. */
+    fun canTuck(now: Long): Boolean = !needsYou() && dictation == Dictation.IDLE && activeVoice(now) == null
+
+    /**
+     * How long until the open cluster should tuck itself away ([Tuck.AFTER_MS] after the last
+     * touch or change), 0 when it is due, or null while it must stay open until something
+     * else happens: a popup is open ([popupsOpen]), a finger is on the button, a dictation
+     * runs, or something waits for a tap ([needsYou]).
+     */
+    fun tuckDueIn(now: Long, popupsOpen: Boolean): Long? {
+        if (popupsOpen || pressed || needsYou() || dictation != Dictation.IDLE) return null
+        // A wake word or "hey timer" step ends on its own after its limit: look again then.
+        activeVoice(now)?.let { return (voiceLimitFrom + limitMs(it) - now).coerceAtLeast(1) }
+        return (activityAt + Tuck.AFTER_MS - now).coerceAtLeast(0)
+    }
+
     companion object {
         // Instrument colours (see .claude/briefs/visual-directions.md, #10).
         const val FILL = 0xDD1C1C1E.toInt()
