@@ -142,6 +142,14 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("timer_rename", DEFAULT_TIMER_RENAME)
         set(v) = prefs.edit().putBoolean("timer_rename", v).apply()
 
+    /**
+     * While a timer rings, pressing the power button stops it ([TimerPowerButton]). On by
+     * default ([DEFAULT_POWER_BUTTON_STOPS_RING]): Luis asked for it.
+     */
+    var powerButtonStopsRing: Boolean
+        get() = prefs.getBoolean("power_button_stops_ring", DEFAULT_POWER_BUTTON_STOPS_RING)
+        set(v) = prefs.edit().putBoolean("power_button_stops_ring", v).apply()
+
     /** The notification permission was asked once for the timer pill, which is on from the start. */
     var askedTimerNotifications: Boolean
         get() = prefs.getBoolean("asked_timer_notifications", false)
@@ -168,6 +176,14 @@ class AppSettings(context: Context) {
     var tuckHide: Tuck.Hide
         get() = Tuck.Hide.from(prefs.getString("tuck_hide", null))
         set(v) = prefs.edit().putString("tuck_hide", v.key).apply()
+
+    /**
+     * A small Settings pill under the button and its pills that opens Voice Relay ([SettingsPill]).
+     * On by default ([DEFAULT_SETTINGS_PILL]), like the Hide pill.
+     */
+    var settingsPillEnabled: Boolean
+        get() = prefs.getBoolean("settings_pill", DEFAULT_SETTINGS_PILL)
+        set(v) = prefs.edit().putBoolean("settings_pill", v).apply()
 
     /**
      * A sixth stop, Say, on the timer track: say what timer you want, as after "hey timer",
@@ -363,12 +379,14 @@ class AppSettings(context: Context) {
         const val DEFAULT_ASK_PAGE_MODEL = "claude-sonnet-5-5"
         const val DEFAULT_DIM_WHEN_IDLE = false
         const val DEFAULT_TUCK_AWAY = true
+        const val DEFAULT_SETTINGS_PILL = true
         const val DEFAULT_TIMER_SAY_STOP = false
         const val DEFAULT_TIMER_MODEL = "claude-opus-5-5"
         const val DEFAULT_LANGUAGES = ""
         const val DEFAULT_GLYPH_BUILT_IN = true
         const val DEFAULT_ASK_PAGE = false
         const val DEFAULT_TIMER_RENAME = false
+        const val DEFAULT_POWER_BUTTON_STOPS_RING = true
         const val DEFAULT_ROTATE_DOT = false
 
         const val SERVICE_OPENAI = "openai"

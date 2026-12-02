@@ -284,6 +284,15 @@ class Prefs(context: Context) {
         get() = p.getBoolean("learn_silently", false)
         set(v) = p.edit().putBoolean("learn_silently", v).apply()
 
+    /**
+     * "Draw on the lock screen": the canvas shows over the lock screen, where a shape can only
+     * print a label (see [LockedCanvas]). Left out of [toJson] and [apply] on purpose: an
+     * imported file must not be able to turn this on.
+     */
+    var drawWhenLocked: Boolean
+        get() = p.getBoolean("draw_when_locked", LockedCanvas.DEFAULT_ENABLED)
+        set(v) = p.edit().putBoolean("draw_when_locked", v).apply()
+
     init {
         // "Offer Learn this after a match" is gone: matches now run at once and a miss asks instead
         if (p.contains("offer_learn")) p.edit().remove("offer_learn").apply()

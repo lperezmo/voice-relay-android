@@ -26,6 +26,12 @@ class AppSettingsDefaultsTest {
         assertFalse(AppSettings.DEFAULT_TIMER_RENAME)
     }
 
+    @Test fun `power button stops the ring is on by default`() {
+        // an exception to off by default: Luis asked for the power button to stop a ringing timer,
+        // and it only does anything while one rings
+        assertTrue(AppSettings.DEFAULT_POWER_BUTTON_STOPS_RING)
+    }
+
     @Test fun `the rotate dot stays off by default`() {
         // like the other extras, it only shows once turned on in Settings
         assertFalse(AppSettings.DEFAULT_ROTATE_DOT)
@@ -36,5 +42,10 @@ class AppSettingsDefaultsTest {
         // Luis asked for tuck away on from the start; the Say stop only shows once turned on in Settings
         assertTrue(AppSettings.DEFAULT_TUCK_AWAY)
         assertFalse(AppSettings.DEFAULT_TIMER_SAY_STOP)
+    }
+
+    @Test fun `the Settings pill is on by default, like the Hide pill`() {
+        // Luis asked for it from the start, so the app is one tap away without the launcher
+        assertTrue(AppSettings.DEFAULT_SETTINGS_PILL)
     }
 }

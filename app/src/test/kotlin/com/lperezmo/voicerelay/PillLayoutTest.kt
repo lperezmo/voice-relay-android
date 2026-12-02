@@ -229,4 +229,40 @@ class PillLayoutTest {
         // Never off the top of the screen.
         assertEquals(0, layout.hidePill(336, 10, 64, 36, overPill).y)
     }
+
+    @Test fun `the Settings pill sits centred under the Glyph pill, or under the button with no pill`() {
+        val gap = PillLayout.PILL_GAP_DP
+        val body = PillLayout.SETTINGS_PILL_H_DP.toInt()
+        val underGlyph = layout.drawnBelow(glyphShown = true)
+        val underButton = layout.drawnBelow(glyphShown = false)
+        assertTrue(underButton <= 0)
+        assertTrue(underGlyph > underButton)
+        // A 72 x 36 window around the 20 px pill. With no Glyph pill, the drawn pill starts a gap under the button (bottom 550).
+        val alone = layout.settingsPill(336, 500, 72, 36, underButton, 400, 2000)
+        assertEquals(336 + (56 - 72) / 2, alone.x)
+        assertEquals(550 + gap, alone.y + (36 - body) / 2)
+        // Under the Glyph pill, which stays where it was: its drawn pill ends at 556 + 18, then a gap.
+        val glyphSpot = glyph(336, 500)
+        val under = layout.settingsPill(336, 500, 72, 36, underGlyph, 400, 2000)
+        assertEquals(glyph(336, 500), glyphSpot)
+        assertEquals(556 + 18 + gap, under.y + (36 - body) / 2)
+        assertEquals(under.y + 36 - 556, layout.settingsBelow(underGlyph, 36))
+    }
+
+    @Test fun `the Settings pill stays on the screen`() {
+        val under = layout.drawnBelow(glyphShown = true)
+        // Off the bottom and off either side, it is held in.
+        assertEquals(600 - 36, layout.settingsPill(300, 560, 72, 36, under, 400, 600).y)
+        assertEquals(0, layout.settingsPill(0, 300, 72, 36, under, 400, 600).x)
+        assertEquals(400 - 72, layout.settingsPill(400 - 56, 300, 72, 36, under, 400, 600).x)
+        // With its room in the button's bounds, the lowest the button goes still leaves the whole pill on screen.
+        for ((w, h) in screens) {
+            val below = maxOf(layout.below(true, true), layout.settingsBelow(under, 36))
+            val bounds = BubbleBounds(0, 0, w, h, 56, layout.above(true, true), below)
+            val lowest = bounds.clampY(h)
+            val spot = layout.settingsPill(8, lowest, 72, 36, under, w, h)
+            assertEquals(lowest + 56 + layout.settingsBelow(under, 36) - 36, spot.y)
+            assertTrue(spot.y + 36 <= h)
+        }
+    }
 }

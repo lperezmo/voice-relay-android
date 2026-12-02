@@ -11,6 +11,8 @@
         android:maxSdkVersion="32" />
     <!-- The same on Android 13 and up, where an app with timers gets it without asking. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Keeps the screen on while a timer rings, so the power button can stop it. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Wake word: an always-on microphone foreground service with a notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />

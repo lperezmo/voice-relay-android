@@ -41,6 +41,21 @@ class TimerController private constructor(private val context: Context) {
         ringtone?.stop()
         ringtone = null
     }
+    /** The ringtone ran its minute: what it rang for is no longer heard. */
+    private val ringtoneDone = Runnable {
+        stopRingtone.run()
+        synchronized(this@TimerController) { silenced += book.list.filter { it.done(now()) }.map { it.id } }
+        powerButton.refresh()
+    }
+    /** Done timers that no longer sound: their notification was swiped away, or the ringtone ran out. */
+    private val silenced = mutableSetOf<Int>()
+    /** "Power button stops the ring" ([TimerPowerButton]). */
+    private val powerButton = TimerPowerButton(context, this)
+
+    init {
+        // A timer may already be ringing when the app starts again.
+        main.post { powerButton.refresh() }
+    }
 
     /** False when Android has not allowed exact alarms: a timer may then ring late while the phone sleeps. */
     val exactAlarms: Boolean get() = alarms.canScheduleExactAlarms()
@@ -88,6 +103,7 @@ class TimerController private constructor(private val context: Context) {
     /** Stops a running timer or dismisses a done one. Returns it, or null if it was already gone. */
     @Synchronized fun stop(id: Int): TimerEntry? {
         val entry = book.find(id) ?: return null
+        silenced -= id
         save(book.remove(id))
         alarms.cancel(alarmIntent(id))
         notifications.cancel(NOTIFICATION_TAG, id)
@@ -112,6 +128,20 @@ class TimerController private constructor(private val context: Context) {
         shownFor(id)?.let { shownAt -> ring(entry, shownAt, update = true) }
         Log.i(TAG, "Timer: renamed #$id")
         return entry
+    }
+
+    /** False once a done timer's sound was silenced without stopping it (see [silenced]). */
+    @Synchronized fun sounding(id: Int): Boolean = id !in silenced
+
+    /** A done timer's notification was swiped away: it stays in the list but no longer sounds. */
+    @Synchronized fun silence(id: Int) {
+        if (book.find(id) == null || !silenced.add(id)) return
+        main.post { powerButton.refresh() }
+    }
+
+    /** "Power button stops the ring" was turned on or off. */
+    fun refreshPowerButton() {
+        main.post { powerButton.refresh() }
     }
 
     /** When this timer's "is done" notification went up, or null when it is not up (stopped, swiped, timed out). */
@@ -140,7 +170,10 @@ class TimerController private constructor(private val context: Context) {
     private fun save(next: Timers) {
         book = next
         prefs.edit().putString(KEY_BOOK, next.toJson()).apply()
-        main.post { for (listener in listeners) listener() }
+        main.post {
+            for (listener in listeners) listener()
+            powerButton.refresh()
+        }
     }
 
     private fun schedule(entry: TimerEntry) {
@@ -171,6 +204,11 @@ class TimerController private constructor(private val context: Context) {
      */
     private fun ring(entry: TimerEntry, shownAt: Long = now(), update: Boolean = false) {
         Log.i(TAG, "Timer: #${entry.id} is done, notification ${canNotify}${if (update) ", updated" else ""}")
+        if (!update) {
+            // Rings again after a minute more: it sounds again.
+            silenced -= entry.id
+            main.post { powerButton.refresh() }
+        }
         if (!canNotify) {
             if (!update) main.post { playRingtone() }
             return
@@ -186,6 +224,7 @@ class TimerController private constructor(private val context: Context) {
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .setDeleteIntent(receiverIntent(ACTION_SILENCED, entry.id))
             .setTimeoutAfter((shownAt + RING_MS - now()).coerceIn(1, RING_MS))
             .addExtras(Bundle().apply { putLong(EXTRA_SHOWN_AT, shownAt) })
             .setOnlyAlertOnce(update)
@@ -227,15 +266,15 @@ class TimerController private constructor(private val context: Context) {
         tone.isLooping = true
         tone.play()
         ringtone = tone
-        main.removeCallbacks(stopRingtone)
-        main.postDelayed(stopRingtone, RINGTONE_MS)
+        main.removeCallbacks(ringtoneDone)
+        main.postDelayed(ringtoneDone, RINGTONE_MS)
     }
 
     /** Stops the ringtone once no done timer is left. */
     private fun quietIfNothingRings() {
         val now = now()
         if (book.list.none { it.done(now) }) {
-            main.removeCallbacks(stopRingtone)
+            main.removeCallbacks(ringtoneDone)
             main.post(stopRingtone)
         }
     }
@@ -251,6 +290,8 @@ class TimerController private constructor(private val context: Context) {
         private const val RINGTONE_MS = 60_000L
         const val ACTION_FIRE = "com.lperezmo.voicerelay.TIMER_FIRE"
         const val ACTION_STOP = "com.lperezmo.voicerelay.TIMER_STOP"
+        /** The "is done" notification was swiped away. */
+        const val ACTION_SILENCED = "com.lperezmo.voicerelay.TIMER_SILENCED"
         const val EXTRA_ID = "id"
 
         @SuppressLint("StaticFieldLeak") // holds the application context only
@@ -262,7 +303,7 @@ class TimerController private constructor(private val context: Context) {
     }
 }
 
-/** A timer's alarm went off, Stop was tapped on its notification, or the permission for exact alarms changed. */
+/** A timer's alarm went off, Stop was tapped on its notification or it was swiped away, or the permission for exact alarms changed. */
 class TimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val timers = TimerController.get(context)
@@ -271,6 +312,7 @@ class TimerReceiver : BroadcastReceiver() {
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> timers.resume()
             TimerController.ACTION_FIRE -> timers.checkDue()
             TimerController.ACTION_STOP -> timers.stop(intent.getIntExtra(TimerController.EXTRA_ID, -1))
+            TimerController.ACTION_SILENCED -> timers.silence(intent.getIntExtra(TimerController.EXTRA_ID, -1))
         }
     }
 }

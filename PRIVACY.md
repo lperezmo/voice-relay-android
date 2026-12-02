@@ -135,7 +135,7 @@ moves, in any app, and keeps a reference to the last focused field in memory. It
 text only when you dictate into it, fix its grammar (that text is then sent to OpenAI, or to Anthropic when Claude is the cleanup
 service), or undo a
 change there. With Ask the Page on, it also takes one screenshot each time the built-in Glyph
-canvas opens (Android's accessibility screenshot, which is why the service declares
+canvas opens, except over the lock screen (Android's accessibility screenshot, which is why the service declares
 `canTakeScreenshot`), and notes the name, package name and screen title of the app under the
 canvas; only the circled parts (or the whole screen, when you tap the whole-screen button for that
 question) and that app line are sent, as described in

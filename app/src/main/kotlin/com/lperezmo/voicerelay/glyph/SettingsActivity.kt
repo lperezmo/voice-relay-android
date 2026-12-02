@@ -21,7 +21,8 @@ import com.lperezmo.voicerelay.glyph.recognizer.Samples
 
 /**
  * Glyph's one settings page: the shapes and what they do, how strict recognition is
- * (with a test canvas), the glitter and timing, the undo X, and backup to a file.
+ * (with a test canvas), the glitter and timing, the undo X, drawing on the lock screen, and
+ * backup to a file.
  */
 class SettingsActivity : Activity() {
     private companion object {
@@ -134,6 +135,13 @@ class SettingsActivity : Activity() {
         }
         learn.addView(undoBox)
         page.addView(learn)
+
+        // lock screen
+        val lock = Ui.card(this)
+        lock.addView(heading("Lock screen"))
+        lock.addView(switch(LockedCanvas.SETTING, prefs.drawWhenLocked) { prefs.drawWhenLocked = it })
+        lock.addView(Ui.text(this, LockedCanvas.SETTING_NOTE, 13f, Ui.MUTED))
+        page.addView(lock)
 
         // backup
         val backup = Ui.card(this)

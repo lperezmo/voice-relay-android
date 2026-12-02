@@ -19,7 +19,9 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
     private val dimRow: SettingsUi.SwitchRow
     private val tuckRow: SettingsUi.SwitchRow
     private val hideRows = mutableMapOf<Tuck.Hide, SettingsUi.RadioRow>()
+    private val settingsPillRow: SettingsUi.SwitchRow
     private val timerSayRow: SettingsUi.SwitchRow
+    private val timerPowerRow: SettingsUi.SwitchRow
     private val joystickRow: SettingsUi.SwitchRow
     private val autoSwitchRow: SettingsUi.SwitchRow
     private val volumeRow: SettingsUi.SwitchRow
@@ -64,6 +66,12 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             hideRows[hide] = row
             card.addView(row.view)
         }
+        settingsPillRow = ui.switchRow("Settings pill", "") {
+            settings.settingsPillEnabled = !settings.settingsPillEnabled
+            WhisperAccessibilityService.instance?.refreshSettingsPill()
+            env.refresh()
+        }
+        card.addView(settingsPillRow.view)
 
         card.addView(ui.sectionTitle("Arrow joystick"))
         joystickRow = ui.switchRow("Show the arrow pad", "") {
@@ -120,6 +128,12 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             openExactAlarms()
         }
         card.addView(timerExactRow.view)
+        timerPowerRow = ui.switchRow("Power button stops the ring", "") {
+            settings.powerButtonStopsRing = !settings.powerButtonStopsRing
+            TimerController.get(activity).refreshPowerButton()
+            env.refresh()
+        }
+        card.addView(timerPowerRow.view)
         timerRenameRow = ui.switchRow("Rename timers", "") {
             settings.timerRename = !settings.timerRename
             WhisperAccessibilityService.instance?.refreshTimerPill()
@@ -186,6 +200,10 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
             row.view.visibility = if (settings.tuckAway) View.VISIBLE else View.GONE
             row.radio.isChecked = settings.tuckHide == hide
         }
+        settingsPillRow.switch.isChecked = settings.settingsPillEnabled
+        settingsPillRow.subtitle.text = if (settings.settingsPillEnabled)
+            "A small Settings pill sits under the button. Tap it to open Voice Relay. It hides while the phone is locked."
+        else "Off. Open Voice Relay from the app drawer."
 
         joystickRow.switch.isChecked = settings.joystickEnabled
         joystickRow.subtitle.text = if (settings.joystickEnabled)
@@ -219,6 +237,12 @@ class FloatingButtonsCard(private val env: SettingsEnv, parent: LinearLayout) : 
         timerExactRow.view.visibility = timerDetail
         timerExactRow.show(timers.exactAlarms, if (timers.exactAlarms) "On: timers ring right when they end"
         else "Off: with the screen off a timer may ring late, by many minutes for a long one. Tap to allow alarms.")
+        // It stops "hey timer" timers too, so it shows while either can set one.
+        timerPowerRow.view.visibility = if (timerOn || settings.timerWakeEnabled) View.VISIBLE else View.GONE
+        timerPowerRow.switch.isChecked = settings.powerButtonStopsRing
+        timerPowerRow.subtitle.text = if (settings.powerButtonStopsRing)
+            "While a timer rings, press the power button to stop it. The screen stays on while it rings. If the screen was off, the first press wakes it and the second stops it."
+        else "Off. Stop a ringing timer with Stop on its notification or in the timer pill."
         timerRenameRow.view.visibility = timerDetail
         timerRenameRow.switch.isChecked = settings.timerRename
         timerRenameRow.subtitle.text = if (settings.timerRename)

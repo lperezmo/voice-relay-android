@@ -36,6 +36,9 @@ are off until you turn them on:
   reads "Timer" while nothing runs and shows a countdown while a timer runs. Tap it to see what is
   running, add a minute or stop one, and to start a timer with a V on its track: 5, 10, 15 or 30
   minutes, or your own time.
+- **Power button stops the ring** (on by default): while a timer rings, press the power button to
+  stop it. The screen stays on while it rings. If it was off, the first press wakes it and the
+  second stops it. A timer still counting down is never stopped this way.
 - **Say stop** (off by default): a sixth stop, Say, on the timer track. Draw the V to it, wait for
   the tone and say the timer, exactly like after "hey timer" but without the phrase, and with the
   wake word listener on or off.
@@ -48,6 +51,9 @@ are off until you turn them on:
 - **Flip the screen**, on the built-in canvas: give a shape "Flip the screen" and drawing it holds
   the screen the other way (upright or sideways); draw it again to turn it back. It stays that way
   until you draw a shape set to "Rotation back to auto". Needs the floating button on.
+- **Draw on the lock screen** (off by default), on the built-in canvas: with the phone locked, tap
+  the Glyph pill and draw the shape that prints a date label. It prints without unlocking, at most
+  5 labels until you unlock. Every other shape says "Unlock to do that".
 - **Rotate dot** (off by default): a small green dot under the pills. Hold it until a ring fills,
   then slide it around the mic: **Upright** or **Sideways** keeps the screen that way (a small
   amber lock shows on the mic), and **Auto** lets it turn with the phone again. It works with the
@@ -55,6 +61,8 @@ are off until you turn them on:
 - **Tuck away** (on by default): the button and its pills fold into a small tab on the screen
   edge 30 seconds after you last touch them. Pull the tab inward to open them. To tuck them away
   sooner, tap the Hide pill over them.
+- **Settings pill** (on by default): a small Settings pill under the button and its pills opens
+  Voice Relay, so you don't have to find it in the app drawer. It hides while the phone is locked.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -126,6 +134,7 @@ repository's releases (see [Signing](#signing-and-forks)).
 | Do Not Disturb access | The volume presets | Tapping the row in the Volume presets section |
 | Alarms and reminders | Ending the one-hour Do Not Disturb preset on time, and ringing timers on time | Granted at install on Android 13 and up. On Android 12, tapping the row in the Volume presets or Timers section (optional) |
 | Input method (Voice Relay arrows) | Sending arrow keys and Enter for the arrow pad (optional) | Enabled by hand in the system keyboard settings |
+| Keep the screen on | Holding the screen on while a timer rings, for **Power button stops the ring** | Granted at install |
 | Internet | Requests to OpenAI, and to Anthropic for Claude cleanup, Ask the Page and the timer phrase | Granted at install |
 
 Why a keyboard, and why accessibility: see [Why does it register a keyboard?](#why-does-it-register-a-keyboard)
@@ -452,6 +461,14 @@ Android 13 and up they are, from install; on Android 12 tap the row to allow the
 ring late while the phone sleeps. A finished timer rings for up to ten minutes; swiping its
 notification away silences it, and it stays in the pill's list until you dismiss it there.
 
+**Power button stops the ring** (on by default, in the same section) lets the power button stop a
+ringing timer, from the pill or from "hey timer". Android doesn't tell apps about the power
+button, only that the screen went off, which also happens when the screen times out. So while a
+timer rings the screen stays on (dimmed after the usual time) and can't time out, and the screen
+going off means you pressed. If the screen was off when it started ringing, the first press only
+wakes the screen; press again to stop it. Lift to wake or a tap on the screen never stops it. It
+works while the floating button or the wake word is on.
+
 ## Glyph pill
 
 A small **Glyph** pill (a gold star and "Glyph") rides under the dictate button, mirroring the
@@ -484,6 +501,21 @@ While the switch is on, the canvas also gets:
 They appear the first time Voice Relay or the canvas opens after install, and disappear again when
 you turn the switch off. To list apps for **Open an app**, the canvas
 can see every installed app that has a launcher icon (see [PRIVACY.md](PRIVACY.md)).
+
+### Drawing on the lock screen
+
+Off by default. Turn on **Draw on the lock screen** in **Shapes and settings**, and the Glyph pill
+opens the canvas over the lock screen too, for when your hands are busy. There a shape can do one
+thing: **print a date label** (it needs Fridge Labels). Nothing else is reachable:
+
+- Any other shape shows "Unlock to do that" and does nothing, not after you unlock either.
+- A drawing it does not recognise can be drawn again. There is no "Learn as" or "New shape", no
+  cog, no undo X and no Ask the Page, and nothing is learned from what you draw.
+- After **5 labels** it asks you to unlock first. Unlocking resets the count.
+
+Anyone holding the locked phone can print a date label this way, and nothing more. Unlock while
+the canvas is open and it becomes the usual canvas. The Quick Settings tile still asks you to
+unlock first. The setting is not part of an export, so importing a file never turns it on.
 
 ### Ask the Page
 
@@ -560,11 +592,13 @@ billed to your Anthropic account.
 | Dim when idle | off | Fades the button and its pills while nothing is going on. See [The ring](#the-ring). |
 | Tuck away | on | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
 | Tuck away, how to hide sooner | Hide pill on top | The Hide pill over the button, or a strip on the edge and a push toward it. |
+| Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
 | Show the arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Show the volume pill | off | See [Volume presets](#volume-presets). |
 | Timer pill | on | See [Timer pill](#timer-pill). |
 | Say stop | off | Shown while the timer pill is on. A sixth stop on the timer track that listens for a timer, like "hey timer" without the phrase. Needs both API keys. |
+| Power button stops the ring | on | Shown while the timer pill or "hey timer" is on. While a timer rings, the power button stops it, and the screen stays on until then. See [Timer pill](#timer-pill). |
 | Rename timers | off | Shown while the timer pill is on. A pencil and a microphone next to each timer's name, to type or say a new one. The microphone needs your OpenAI key. |
 | Show the Glyph pill | on | Hidden anyway while Glyph is not installed, unless the built-in canvas is on. See [Glyph pill](#glyph-pill). |
 | Use the built-in canvas | on | The pill opens Voice Relay's own Glyph canvas; adds the **Glyph** launcher icon and Quick Settings tile. See [The built-in Glyph canvas](#the-built-in-glyph-canvas). |
@@ -702,6 +736,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `WhisperAccessibilityService.kt` | Floating button, gestures, and the dictation state machine |
 | `ButtonRing.kt`, `ButtonRingView.kt` | The ring around the button: which state shows when (dictation, wake words, "hey timer", timers), its colours and timings, dimming when idle; and the view that draws it |
 | `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle |
+| `SettingsPill.kt` | The Settings pill under the button and its pills, which opens Voice Relay |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |
@@ -718,9 +753,10 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `VolumePillView.kt`, `VolumeTrackView.kt`, `VTrackView.kt` | The pill above the button and the four-stop track; the V track drawing and touch it shares with the timer track |
 | `TimerAssistant.kt`, `TimerVoice.kt`, `TimerVoiceFlow.kt` | "Hey timer": Claude's tools and the loop that runs them, when the speaker has stopped, the daily limit, and the glue to the mic, the network and the speaker |
 | `Timers.kt`, `TimerController.kt` | The timers Voice Relay runs itself: the list and its rules, saving, alarms, ringing |
+| `PowerPress.kt`, `TimerPowerButton.kt` | Power button stops the ring: telling a press from the screen timing out, and the screen watch and hold while a timer rings |
 | `TimerPillView.kt`, `TimerTrackView.kt`, `TimerCards.kt`, `PillSkin.kt` | The timer pill, its track of times, its panel and minutes card; the look all pills share |
 | `GlyphPillView.kt`, `GlyphGesture.kt` | The Glyph pill below the button, its tap and pull-down, and the sparkle |
-| `glyph/` | The built-in Glyph canvas: the canvas, shape recognizer (`recognizer/`), actions, Shapes and settings, the launcher icon alias and `GlyphTileService.kt`, and Ask the Page (lenses, the screen picture, the images sent, the cursive answer) |
+| `glyph/` | The built-in Glyph canvas: the canvas, shape recognizer (`recognizer/`), actions, Shapes and settings, the launcher icon alias and `GlyphTileService.kt`, what a drawing may do on the lock screen (`LockedCanvas.kt`), and Ask the Page (lenses, the screen picture, the images sent, the cursive answer) |
 | `WakeWord.kt` | Wake word keywords (phrase to phones, variants, checks), sensitivity, and the listen, pause, and resume state machine |
 | `WakeWordAi.kt` | Generate with AI: the prompt and schema for suggested pronunciations, and the checks on the answer |
 | `WakeWordService.kt` | Wake word foreground service: mic, keyword spotter, opening Claude, resuming music |
