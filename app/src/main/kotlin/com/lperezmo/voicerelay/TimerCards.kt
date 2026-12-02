@@ -85,10 +85,11 @@ private object TimerCardUi {
  * What a tap on the timer pill opens: the running timers ([list]) over the timer track
  * ([track]), where a V starts one. A touch outside the panel calls [onOutside].
  */
-class TimerPanel(context: Context) : LinearLayout(context) {
+class TimerPanel(context: Context, say: Boolean = false) : LinearLayout(context) {
 
     val list = TimerListCard(context)
-    val track = TimerTrackView(context)
+    /** With [say], the track has a sixth stop, Say. */
+    val track = TimerTrackView(context, say)
     var onOutside: (() -> Unit)? = null
 
     init {

@@ -157,7 +157,18 @@ object TimerText {
     const val OWN_LABEL = "Own"
 
     /** A track stop's name: "10m", or "Own" for 0. */
-    fun trackLabel(minutes: Int): String = if (minutes == 0) OWN_LABEL else "${minutes}m"
+    fun trackLabel(minutes: Int): String = when (minutes) {
+        0 -> OWN_LABEL
+        SAY_STOP -> SAY_LABEL
+        else -> "${minutes}m"
+    }
+
+    /** The Say stop on the timer track: say what timer you want instead of picking minutes. */
+    const val SAY_STOP = -1
+    const val SAY_LABEL = "Say"
+
+    /** The track's stops: [TRACK_MINUTES], with [SAY_STOP] at the end when [say] is on. */
+    fun trackStops(say: Boolean): List<Int> = if (say) TRACK_MINUTES + SAY_STOP else TRACK_MINUTES
     const val MIN_MINUTES = 1
     const val MAX_MINUTES = 1440
     const val DEFAULT_OWN_MINUTES = 12

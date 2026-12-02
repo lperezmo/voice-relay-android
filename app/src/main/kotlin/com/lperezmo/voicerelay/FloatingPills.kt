@@ -53,6 +53,8 @@ class FloatingPills(
     private val onRenameVoice: (id: Int) -> Unit = {},
     /** The screen's rotation hold, shared with Glyph's rotate shapes; the rotate dot sets it. */
     private val rotation: RotateForcer? = null,
+    /** The Say stop on the timer track was picked: listen for what timer to set. */
+    private val onSayTimer: () -> Unit = {},
 ) {
     private var pillView: VolumePillView? = null
     private var pillParams: WindowManager.LayoutParams? = null
@@ -558,7 +560,7 @@ class FloatingPills(
     private fun showPanel() {
         if (panel != null) return
         val bubble = bubble() ?: return
-        val view = TimerPanel(service).apply {
+        val view = TimerPanel(service, settings.timerSayStop).apply {
             onOutside = {
                 panelClosedOutsideAt = android.os.SystemClock.uptimeMillis()
                 hideTimerCards()
@@ -584,6 +586,7 @@ class FloatingPills(
                 closePanelSoon { hideTimerCards() }
             }
             track.onOwn = { closePanelSoon { hideTimerCards(); showOwnCard() } }
+            track.onSay = { closePanelSoon { hideTimerCards(); onSayTimer() } }
             track.onTap = { showFeedback("Taps do nothing. Draw a V: dip, slide to a time, rise.", FEEDBACK_MS) }
             track.onCancel = { showFeedback("Cancelled, no timer started", FEEDBACK_MS) }
         }

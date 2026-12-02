@@ -36,6 +36,9 @@ are off until you turn them on:
   reads "Timer" while nothing runs and shows a countdown while a timer runs. Tap it to see what is
   running, add a minute or stop one, and to start a timer with a V on its track: 5, 10, 15 or 30
   minutes, or your own time.
+- **Say stop** (off by default): a sixth stop, Say, on the timer track. Draw the V to it, wait for
+  the tone and say the timer, exactly like after "hey timer" but without the phrase, and with the
+  wake word listener on or off.
 - **Rename timers** (off by default): a pencil and a microphone next to each timer's name in the
   timer pill's list. Tap the pencil to type a new name, or the microphone to say one ("Pasta");
   OpenAI writes it down, with no Claude and no Anthropic key.
@@ -49,6 +52,9 @@ are off until you turn them on:
   then slide it around the mic: **Upright** or **Sideways** keeps the screen that way (a small
   amber lock shows on the mic), and **Auto** lets it turn with the phone again. It works with the
   Glyph rotate shapes: whichever you used last, the dot shows where the screen stands.
+- **Tuck away** (off by default): the button and its pills fold into a small tab on the screen
+  edge 30 seconds after you last touch them. Pull the tab inward to open them. To tuck them away
+  sooner, push the button toward the edge or tap the slim strip beside it.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -159,6 +165,18 @@ The ring around the button shows what is going on, with no extra pixels:
 **Dim when idle** (Settings, Floating buttons, off by default) fades the button and its pills 3
 seconds after you last touch them, while nothing is going on. A touch or anything on the ring
 brings them back.
+
+**Tuck away** (Settings, Floating buttons, off by default) folds the button and its pills into a
+small grey-green tab on the screen edge once they have been left alone for 30 seconds. It never
+does so while you dictate, while a panel is open or while "hey timer" is at work.
+
+- **Open:** pull the tab inward. Tapping it twice opens too.
+- **Tuck away sooner:** push the button toward its edge, or tap the slim strip with the arrow
+  between the button and the edge.
+- **While tucked:** a gold line up the tab's side is the next timer running out, and the tab's
+  edge turns blue or clay while "hey timer" listens and answers.
+- **It opens by itself** when a timer finishes or a dictation needs a retry, and stays open until
+  you have dealt with it.
 
 Where the text goes:
 
@@ -539,10 +557,12 @@ billed to your Anthropic account.
 | Resume music after Claude | on | Presses play once Claude is done, if music was playing when the wake word fired. |
 | Allow other apps to control Voice Relay | on | Whether Tasker, adb and other apps may send the [control intents](#turning-it-on-and-off-from-tasker). |
 | Dim when idle | off | Fades the button and its pills while nothing is going on. See [The ring](#the-ring). |
+| Tuck away | off | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
 | Show the arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Show the volume pill | off | See [Volume presets](#volume-presets). |
 | Timer pill | on | See [Timer pill](#timer-pill). |
+| Say stop | off | Shown while the timer pill is on. A sixth stop on the timer track that listens for a timer, like "hey timer" without the phrase. Needs both API keys. |
 | Rename timers | off | Shown while the timer pill is on. A pencil and a microphone next to each timer's name, to type or say a new one. The microphone needs your OpenAI key. |
 | Show the Glyph pill | on | Hidden anyway while Glyph is not installed, unless the built-in canvas is on. See [Glyph pill](#glyph-pill). |
 | Use the built-in canvas | on | The pill opens Voice Relay's own Glyph canvas; adds the **Glyph** launcher icon and Quick Settings tile. See [The built-in Glyph canvas](#the-built-in-glyph-canvas). |
@@ -679,6 +699,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 |---|---|
 | `WhisperAccessibilityService.kt` | Floating button, gestures, and the dictation state machine |
 | `ButtonRing.kt`, `ButtonRingView.kt` | The ring around the button: which state shows when (dictation, wake words, "hey timer", timers), its colours and timings, dimming when idle; and the view that draws it |
+| `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab and the handle on the screen edge |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |

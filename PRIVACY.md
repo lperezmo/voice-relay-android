@@ -94,6 +94,11 @@ The logs record timings, sizes and how many timers were set or cancelled, never 
 what was answered. With either key missing, the phrase records and
 sends nothing; it shows one notification saying which keys it needs.
 
+With **Say stop** on (also off by default), picking the Say stop on the timer track starts the
+same request by hand: the same recording, sent to the same two services in the same way, with the
+same daily limit. It works with the timer phrase on or off, and nothing is recorded unless you
+pick the stop.
+
 While it listens, the app reads Android's audio state (whether another app is recording, the
 audio mode, whether Android has silenced its own recording, and whether music is playing) to pause
 while the microphone is in use, to say in its notification when it cannot hear, and, if you allow

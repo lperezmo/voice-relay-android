@@ -126,6 +126,15 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         return maxOf(0, glyph, if (timerShown) timerOverhang() else 0)
     }
 
+    /**
+     * The edge tab's window ([EdgeTabView]), [width] x [height]: flush with the screen edge the
+     * button is docked to (the button sits a margin in from it), level with the button.
+     */
+    fun edgeTab(bubbleX: Int, bubbleY: Int, width: Int, height: Int, screenW: Int): Spot {
+        val x = if (onRight(bubbleX, screenW)) bubbleX + ring + margin - width else bubbleX - margin
+        return Spot(x, bubbleY + (ring - height) / 2)
+    }
+
     /** The timer pill's touch window is centred on the ring window and this much taller on each side. */
     private fun timerOverhang(): Int = maxOf(0, ((TIMER_H_DP * dp).toInt() - ring + 1) / 2)
 

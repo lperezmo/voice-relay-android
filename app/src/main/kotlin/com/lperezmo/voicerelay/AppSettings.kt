@@ -156,6 +156,22 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("dim_when_idle", DEFAULT_DIM_WHEN_IDLE)
         set(v) = prefs.edit().putBoolean("dim_when_idle", v).apply()
 
+    /**
+     * Tuck away: the button and its pills fold into a small tab on the screen edge after 30
+     * seconds untouched ([Tuck]). Off by default ([DEFAULT_TUCK_AWAY]).
+     */
+    var tuckAway: Boolean
+        get() = prefs.getBoolean("tuck_away", DEFAULT_TUCK_AWAY)
+        set(v) = prefs.edit().putBoolean("tuck_away", v).apply()
+
+    /**
+     * A sixth stop, Say, on the timer track: say what timer you want, as after "hey timer",
+     * without the phrase. Off by default ([DEFAULT_TIMER_SAY_STOP]).
+     */
+    var timerSayStop: Boolean
+        get() = prefs.getBoolean("timer_say_stop", DEFAULT_TIMER_SAY_STOP)
+        set(v) = prefs.edit().putBoolean("timer_say_stop", v).apply()
+
     /** The Glyph pill below the dictate button. Shown only while Glyph is installed. */
     var glyphPillEnabled: Boolean
         get() = prefs.getBoolean("glyph_pill", true)
@@ -341,6 +357,8 @@ class AppSettings(context: Context) {
         const val DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
         const val DEFAULT_ASK_PAGE_MODEL = "claude-sonnet-5-5"
         const val DEFAULT_DIM_WHEN_IDLE = false
+        const val DEFAULT_TUCK_AWAY = false
+        const val DEFAULT_TIMER_SAY_STOP = false
         const val DEFAULT_TIMER_MODEL = "claude-opus-5-5"
         const val DEFAULT_LANGUAGES = ""
         const val DEFAULT_GLYPH_BUILT_IN = true
