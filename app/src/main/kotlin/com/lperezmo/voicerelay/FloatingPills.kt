@@ -201,6 +201,8 @@ class FloatingPills(
 
     /** How far the shown pills reach over and under the button's ring window, for [BubbleBounds]. */
     fun above(): Int = maxOf(layout().above(pillView != null, timerView != null), dot?.above() ?: 0)
+    /** How far what is drawn over the button reaches past the top of the ring window: the Hide pill sits over that. */
+    fun drawnAbove(): Int = maxOf(layout().drawnAbove(pillView != null), dot?.above() ?: Int.MIN_VALUE)
     fun below(): Int = maxOf(layout().below(glyphView != null, timerView != null), dot?.below() ?: 0)
 
     /** How far the timer pill reaches beside the button, toward the middle of the screen (0 when it is not there). */

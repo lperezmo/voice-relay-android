@@ -149,6 +149,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         edge = EdgeTab(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
+            drawnAbove = { pills.drawnAbove() },
             onOpen = { setTucked(false) },
             onHide = { tuckNow() },
             onTapHint = { showFeedback("Pull the tab inward to open", 2000) },
@@ -581,7 +582,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         if (tucked && ring.needsYou()) return setTucked(false)
         val look = ring.look(now)
-        edge.show(if (tucked) EdgeTabView.Mode.TAB else EdgeTabView.Mode.HANDLE, Tuck.edgeColor(look), look.gold)
+        val open = if (settings.tuckHide == Tuck.Hide.PILL) EdgeTabView.Mode.PILL else EdgeTabView.Mode.HANDLE
+        // The volume track and the rotate dial open where the Hide pill sits: it steps aside for any popup.
+        if (!tucked && open == EdgeTabView.Mode.PILL && pills.popupsOpen()) edge.hide()
+        else edge.show(if (tucked) EdgeTabView.Mode.TAB else open, Tuck.edgeColor(look), look.gold)
         if (tucked) {
             // A wake word or "hey timer" step ends on its own: repaint the tab when it does.
             if (look.mode != ButtonRing.Mode.IDLE) ring.dimDueIn(now)?.let { handler.postDelayed(checkTuck, it.coerceAtLeast(1)) }
@@ -615,7 +619,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         refreshDim()
     }
 
-    /** The handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
+    /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
     private fun tuckNow() {
         if (!settings.tuckAway || buttonsHidden || tucked) return
         if (!ring.canTuck(SystemClock.uptimeMillis())) {
@@ -626,7 +630,11 @@ class WhisperAccessibilityService : AccessibilityService() {
     }
 
     /** The tuck away setting changed. Safe to call at any time. */
-    fun refreshTuckAway() = refreshDim()
+    fun refreshTuckAway() {
+        refreshDim()
+        // The Hide pill needs room over the button that the strip does not.
+        if (!buttonsHidden && !tucked) settleBubble()
+    }
 
     // --- Say a timer ---
 
@@ -735,7 +743,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     if (moved < TAP_THRESHOLD_DP * dp) {
                         // While a timer's new name is being recorded, a tap ends that recording instead.
                         if (!longPressed && !renameVoice.stopEarly()) machine.onTap(ev.downTime, ev.eventTime)
-                    } else if (settings.tuckAway && Tuck.isPush(
+                    } else if (settings.tuckAway && settings.tuckHide == Tuck.Hide.EDGE && Tuck.isPush(
                             ev.rawX - touchX, ev.rawY - touchY, bubbleBounds().isRight(startX), Tuck.PUSH_DP * dp,
                         )
                     ) {
@@ -831,9 +839,10 @@ class WhisperAccessibilityService : AccessibilityService() {
                 minOf(screenH, metrics.bounds.height() - insets.bottom),
             )
         }.getOrElse { android.graphics.Rect(0, 0, screenW, screenH) }
+        val hideAbove = if (settings.tuckAway && settings.tuckHide == Tuck.Hide.PILL) edge.hideAbove() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
-            ring = (RING_DP * dp).toInt(), above = pills.above(), below = pills.below(),
+            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = pills.below(),
         )
     }
 

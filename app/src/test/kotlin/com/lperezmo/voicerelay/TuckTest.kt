@@ -48,4 +48,11 @@ class TuckTest {
         assertEquals(Tuck.SAGE, Tuck.edgeColor(look))
         assertEquals(0.4f, look.gold)
     }
+
+    @Test fun `the Hide pill is the way to tuck away unless the strip was chosen`() {
+        assertEquals(Tuck.Hide.PILL, Tuck.Hide.from(null))
+        assertEquals(Tuck.Hide.PILL, Tuck.Hide.from("something else"))
+        assertEquals(Tuck.Hide.EDGE, Tuck.Hide.from(Tuck.Hide.EDGE.key))
+        assertEquals(Tuck.Hide.PILL, Tuck.Hide.from(Tuck.Hide.PILL.key))
+    }
 }

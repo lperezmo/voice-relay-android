@@ -5,8 +5,9 @@ import kotlin.math.abs
 /**
  * Tuck away: with [AppSettings.tuckAway] on, the button and its pills fold into a small tab
  * on the screen edge ([EdgeTabView]) once nothing has happened for [AFTER_MS]. Pulling the
- * tab inward opens them again. While they are open, pushing the button toward its edge, or
- * tapping the slim handle on that edge, tucks them away at once. When that is allowed is
+ * tab inward opens them again. While they are open, the Hide pill over them tucks them away
+ * at once; with [Hide.EDGE] chosen instead, pushing the button toward its edge or tapping the
+ * slim handle on that edge does. When that is allowed is
  * [ButtonRing.tuckDueIn]. These are the gestures and the tab's colours, kept free of Android
  * so they can be unit tested.
  */
@@ -19,6 +20,19 @@ object Tuck {
     const val PUSH_DP = 20f
     /** A finger that moved less than this tapped. */
     const val TAP_SLOP_DP = 8f
+
+    /** What tucks the open cluster away at once ([AppSettings.tuckHide]). */
+    enum class Hide(val key: String) {
+        /** A small Hide pill over the button and its pills. */
+        PILL("pill"),
+        /** A slim handle on the screen edge beside the button, and pushing the button into that edge. */
+        EDGE("edge");
+
+        companion object {
+            /** The choice saved as [key]; [PILL] for anything else. */
+            fun from(key: String?): Hide = entries.firstOrNull { it.key == key } ?: PILL
+        }
+    }
 
     /** The tab's own colour: a grey green nothing else on the phone uses for a status. */
     const val SAGE = 0xFF9DB8A8.toInt()

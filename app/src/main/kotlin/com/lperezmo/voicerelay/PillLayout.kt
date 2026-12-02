@@ -135,12 +135,35 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         return Spot(x, bubbleY + (ring - height) / 2)
     }
 
+    /**
+     * How far what is drawn over the button reaches past the top of the ring window: the volume
+     * pill when it is shown, else the button itself, which sits a little inside (so below 0).
+     */
+    fun drawnAbove(volumeShown: Boolean): Int {
+        val inset = (ring - button) / 2
+        return if (volumeShown) ((PILL_GAP_DP + VolumePillView.PILL_H_DP) * dp).toInt() - inset else -inset
+    }
+
+    /**
+     * The Hide pill's touch window ([EdgeTabView]), [width] x [height]: centred over the button,
+     * its drawn pill [PILL_GAP_DP] above whatever reaches [drawnAbove] px past the ring window's top.
+     */
+    fun hidePill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, drawnAbove: Int): Spot =
+        Spot(bubbleX + (ring - width) / 2, (bubbleY - hideAbove(drawnAbove, height)).coerceAtLeast(0))
+
+    /** How far the Hide pill's window, [height] tall, reaches past the top of the ring window, for [BubbleBounds]. */
+    fun hideAbove(drawnAbove: Int, height: Int): Int =
+        drawnAbove + (PILL_GAP_DP * dp).toInt() + (height + (HIDE_PILL_H_DP * dp).toInt()) / 2
+
     /** The timer pill's touch window is centred on the ring window and this much taller on each side. */
     private fun timerOverhang(): Int = maxOf(0, ((TIMER_H_DP * dp).toInt() - ring + 1) / 2)
 
     companion object {
         /** Space between each pill (volume above, Glyph below) and the dictate button. */
         const val PILL_GAP_DP = 6
+        /** The drawn Hide pill, in the middle of its touch window. */
+        const val HIDE_PILL_W_DP = 54f
+        const val HIDE_PILL_H_DP = 20f
         /** Space between the track and the volume pill. */
         const val TRACK_GAP_DP = 12
 

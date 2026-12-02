@@ -212,4 +212,21 @@ class PillLayoutTest {
         // A taller or shorter window stays centred on the button.
         assertEquals(506, layout.edgeTab(8, 500, 30, 44, 400).y)
     }
+
+    @Test fun `the Hide pill sits centred over the volume pill, or over the button with no pill`() {
+        val gap = PillLayout.PILL_GAP_DP
+        val body = PillLayout.HIDE_PILL_H_DP.toInt()
+        // What is drawn over the button: the volume pill, else the button itself, a little inside its window.
+        val overPill = layout.drawnAbove(volumeShown = true)
+        val overButton = layout.drawnAbove(volumeShown = false)
+        assertTrue(overButton <= 0)
+        assertTrue(overPill > overButton)
+        // A 64 x 36 window around the 20 px pill: the drawn pill ends a gap above what is under it.
+        val spot = layout.hidePill(336, 500, 64, 36, overPill)
+        assertEquals(336 + (56 - 64) / 2, spot.x)
+        assertEquals(500 - overPill - gap, spot.y + (36 + body) / 2)
+        assertEquals(500 - spot.y, layout.hideAbove(overPill, 36))
+        // Never off the top of the screen.
+        assertEquals(0, layout.hidePill(336, 10, 64, 36, overPill).y)
+    }
 }
