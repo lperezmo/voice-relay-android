@@ -33,6 +33,7 @@ class EdgeTabView(context: Context) : View(context) {
         set(v) {
             field = v
             contentDescription = if (v == Mode.TAB) "Voice Relay, tucked away. Pull inward to open." else "Tuck Voice Relay away"
+            updateExclusion()
             invalidate()
         }
     /** The edge it sits on. */
@@ -68,10 +69,14 @@ class EdgeTabView(context: Context) : View(context) {
         mode = Mode.TAB
     }
 
-    /** Swipes that start on the tab are the tab's, not the system's back gesture. */
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
+        updateExclusion()
+    }
+
+    /** Swipes that start on the tab are the tab's, not the system's back gesture. The handle leaves back alone. */
+    private fun updateExclusion() {
+        systemGestureExclusionRects = if (mode == Mode.TAB) listOf(Rect(0, 0, width, height)) else emptyList()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -202,6 +207,8 @@ class EdgeTab(
 ) {
     private var view: EdgeTabView? = null
     private var params: WindowManager.LayoutParams? = null
+    /** What [fade] last asked for, so a handle shown while the pills are dimmed starts dimmed. */
+    private var handleAlpha = 1f
 
     private val dp get() = service.resources.displayMetrics.density
     private val screenW get() = service.resources.displayMetrics.widthPixels
@@ -216,9 +223,10 @@ class EdgeTab(
             made.onHide = onHide
             made.onTapHint = onTapHint
         }
-        if (v.mode != mode) {
+        if (view == null || v.mode != mode) {
+            v.animate().cancel()
             v.mode = mode
-            v.alpha = 1f
+            v.alpha = if (mode == EdgeTabView.Mode.TAB) 1f else handleAlpha
         }
         if (v.edgeColor != edgeColor) v.edgeColor = edgeColor
         if (v.gold != gold) v.gold = gold
@@ -264,6 +272,7 @@ class EdgeTab(
 
     /** Fades the handle with the pills when they dim; the tab always shows in full. */
     fun fade(alpha: Float, durationMs: Long) {
+        handleAlpha = alpha
         val v = view ?: return
         if (v.mode == EdgeTabView.Mode.HANDLE) v.animate().alpha(alpha).setDuration(durationMs).start()
     }

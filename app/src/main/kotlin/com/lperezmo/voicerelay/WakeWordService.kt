@@ -550,6 +550,8 @@ class WakeWordService : Service() {
         val timerLabel = WakeWord.isTimerLabel(label)
         if (if (timerLabel) !settings.timerWakeEnabled else !settings.wakeWordEnabled) return
         val ringing = timerLabel && ringingTimers().isNotEmpty()
+        // The Say stop already has a timer request going: a second one would talk over it.
+        if (timerLabel && !ringing && MicGuard.holder() == MicGuard.HEY_TIMER) return
         val actions = controller.onKeyword(
             now(), musicActive, settings.wakeResumeMedia, timer = timerLabel, timerRinging = ringing,
         )

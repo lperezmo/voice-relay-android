@@ -192,6 +192,8 @@ class FloatingPills(
         }
         val alpha = if (live) pillAlpha * DOT_DIM else pillAlpha
         for (view in listOf(pillView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(if (live) 150L else 300L)?.start()
+        // The dial just closed: the idle clock starts again from here.
+        if (!live) onActivity()
     }
 
     /** What [fade] last asked for, so a pill shown while dimmed starts dimmed. */
@@ -691,7 +693,7 @@ class FloatingPills(
     private fun hideTimerCards() {
         afterPick?.let { handler.removeCallbacks(it) }
         afterPick = null
-        if (panel != null || ownCard != null || renameCard != null) onActivity()
+        val wasOpen = panel != null || ownCard != null || renameCard != null
         panel?.let { wm.removeView(it) }
         panel = null
         panelParams = null
@@ -703,6 +705,8 @@ class FloatingPills(
         renameParams = null
         renameId = -1
         timerView?.active = false
+        // Last, so whoever hears it sees the panel and cards already gone.
+        if (wasOpen) onActivity()
     }
 
     /** Puts the panel or the card beside the button, measured first so its bottom lands on the button's top. */

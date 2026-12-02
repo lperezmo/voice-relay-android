@@ -512,6 +512,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     fun onTimerVoiceDone() {
         // A "hey timer" refused because the rename microphone holds the mic must not clear the rename's ring.
         if (::renameVoice.isInitialized && renameVoice.isBusy) return
+        // Nor may it clear the ring of a Say request that is still going.
+        if (sayFlow?.isRunning == true) return
         ring.voiceDone(SystemClock.uptimeMillis())
         button?.refresh()
         refreshDim()
@@ -580,7 +582,11 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (tucked && ring.needsYou()) return setTucked(false)
         val look = ring.look(now)
         edge.show(if (tucked) EdgeTabView.Mode.TAB else EdgeTabView.Mode.HANDLE, Tuck.edgeColor(look), look.gold)
-        if (tucked) return
+        if (tucked) {
+            // A wake word or "hey timer" step ends on its own: repaint the tab when it does.
+            if (look.mode != ButtonRing.Mode.IDLE) ring.dimDueIn(now)?.let { handler.postDelayed(checkTuck, it.coerceAtLeast(1)) }
+            return
+        }
         val due = ring.tuckDueIn(now, pills.popupsOpen()) ?: return
         if (due <= 0) setTucked(true) else handler.postDelayed(checkTuck, due)
     }
@@ -628,6 +634,11 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun sayTimer() {
         if (dictating) {
             showFeedback("Finish dictating first", 2000)
+            return
+        }
+        // "hey timer" or the rename microphone is listening: a second request would talk over it.
+        if (MicGuard.holder() != null || (::renameVoice.isInitialized && renameVoice.isBusy)) {
+            showFeedback(MicGuard.SAY_BUSY, 2000)
             return
         }
         if (secrets.getApiKey().isBlank() || secrets.getAnthropicKey().isBlank()) {
