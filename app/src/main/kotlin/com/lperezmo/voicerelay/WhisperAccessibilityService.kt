@@ -161,6 +161,8 @@ class WhisperAccessibilityService : AccessibilityService() {
             onOpen = { setTucked(false) },
             onHide = { tuckNow() },
             onTapHint = { showFeedback("Pull the tab inward to open", 2000) },
+            onSlide = { dy -> slideTab(dy) },
+            onSlideEnd = { tabSlideFrom = null; saveBubblePosition() },
         )
         pills = FloatingPills(
             this, settings, VolumeController(this).apply { resumeDndTimer() },
@@ -674,6 +676,26 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         Log.i(TAG, if (tuck) "Buttons: tucked away" else "Buttons: opened from the tab")
         refreshDim()
+    }
+
+    /** Where the hidden button was when the tab began to slide, or null when it is not sliding. */
+    private var tabSlideFrom: Int? = null
+
+    /**
+     * The tucked tab is slid [dy] px along its edge: the hidden button goes with it, so the
+     * tab stays level with it and the cluster opens where the tab was left.
+     */
+    private fun slideTab(dy: Float) {
+        if (!tucked) return
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        val from = tabSlideFrom ?: params.y.also { tabSlideFrom = it }
+        val y = bubbleBounds().clampY(from + dy.toInt())
+        if (y == params.y) return
+        params.y = y
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        wm.updateViewLayout(view, params)
+        followBubble(wm, params)
     }
 
     /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */

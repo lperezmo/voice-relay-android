@@ -43,6 +43,7 @@
     </queries>
 
     <application
+        android:name=".VoiceRelayApp"
         android:allowBackup="false"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -60,7 +61,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Settings > About > Open-source licenses. -->
+        <!-- Home > Open-source licenses, at the bottom of the settings screen. -->
         <activity
             android:name=".LicensesActivity"
             android:exported="false" />

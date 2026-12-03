@@ -21,7 +21,7 @@ import kotlin.math.abs
 /**
  * What sits on the screen edge for tuck away ([Tuck]). As a [Mode.TAB] it is all that is left
  * of the tucked cluster: a small dark tab with the mark, pulled inward (or tapped twice) to
- * open. As a [Mode.HANDLE] it is a slim strip beside the open button, and as a [Mode.PILL] a
+ * open, or slid up or down to move it along the edge. As a [Mode.HANDLE] it is a slim strip beside the open button, and as a [Mode.PILL] a
  * small Hide pill over it; either is tapped to tuck away.
  * The tab's edge takes the ring's colour while something is going on, and a gold line up
  * its side shows how much of the next timer is left.
@@ -33,7 +33,7 @@ class EdgeTabView(context: Context) : View(context) {
     var mode = Mode.TAB
         set(v) {
             field = v
-            contentDescription = if (v == Mode.TAB) "Voice Relay, tucked away. Pull inward to open." else "Tuck Voice Relay away"
+            contentDescription = if (v == Mode.TAB) "Voice Relay, tucked away. Pull inward to open, slide up or down to move." else "Tuck Voice Relay away"
             updateExclusion()
             invalidate()
         }
@@ -50,6 +50,10 @@ class EdgeTabView(context: Context) : View(context) {
     var onHide: (() -> Unit)? = null
     /** The tab was tapped once, which does nothing. */
     var onTapHint: (() -> Unit)? = null
+    /** The tab is being slid along its edge: how far up (negative) or down the finger is from where it went down. */
+    var onSlide: ((Float) -> Unit)? = null
+    /** The finger let go of a tab that was slid. */
+    var onSlideEnd: (() -> Unit)? = null
 
     private val dp = context.resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ButtonRing.FILL }
@@ -68,6 +72,7 @@ class EdgeTabView(context: Context) : View(context) {
     private var downX = 0f
     private var downY = 0f
     private var fired = false
+    private var sliding = false
     private var lastTapAt = 0L
 
     init {
@@ -174,19 +179,29 @@ class EdgeTabView(context: Context) : View(context) {
                 downX = event.rawX
                 downY = event.rawY
                 fired = false
+                sliding = false
             }
             MotionEvent.ACTION_MOVE -> {
-                if (mode == Mode.TAB && !fired &&
-                    Tuck.isPull(event.rawX - downX, event.rawY - downY, onRight, Tuck.PULL_DP * dp)
-                ) {
-                    fired = true
-                    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    onOpen?.invoke()
+                val dx = event.rawX - downX
+                val dy = event.rawY - downY
+                if (mode == Mode.TAB && !fired) {
+                    // Whichever comes first decides: once it slides, a pull no longer opens it.
+                    if (!sliding && Tuck.isPull(dx, dy, onRight, Tuck.PULL_DP * dp)) {
+                        fired = true
+                        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onOpen?.invoke()
+                    } else if (sliding || Tuck.isSlide(dx, dy, onRight, Tuck.TAP_SLOP_DP * dp)) {
+                        sliding = true
+                        onSlide?.invoke(dy)
+                    }
                 }
             }
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
-                if (!fired && moved < Tuck.TAP_SLOP_DP * dp) tapped()
+                if (sliding) {
+                    sliding = false
+                    onSlideEnd?.invoke()
+                } else if (event.actionMasked == MotionEvent.ACTION_UP && !fired && moved < Tuck.TAP_SLOP_DP * dp) tapped()
             }
         }
         return true
@@ -251,6 +266,8 @@ class EdgeTab(
     private val onOpen: () -> Unit,
     private val onHide: () -> Unit,
     private val onTapHint: () -> Unit,
+    private val onSlide: (Float) -> Unit,
+    private val onSlideEnd: () -> Unit,
 ) {
     private var view: EdgeTabView? = null
     private var params: WindowManager.LayoutParams? = null
@@ -274,6 +291,8 @@ class EdgeTab(
             made.onOpen = onOpen
             made.onHide = onHide
             made.onTapHint = onTapHint
+            made.onSlide = onSlide
+            made.onSlideEnd = onSlideEnd
         }
         if (view == null || v.mode != mode) {
             v.animate().cancel()

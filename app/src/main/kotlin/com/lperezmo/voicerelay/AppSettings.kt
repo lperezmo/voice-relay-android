@@ -187,7 +187,8 @@ class AppSettings(context: Context) {
 
     /**
      * A sixth stop, Say, on the timer track: say what timer you want, as after "hey timer",
-     * without the phrase. Off by default ([DEFAULT_TIMER_SAY_STOP]).
+     * without the phrase. Settings calls it "Mic on the timer track". On by default
+     * ([DEFAULT_TIMER_SAY_STOP]); picked without both keys, it says which are missing.
      */
     var timerSayStop: Boolean
         get() = prefs.getBoolean("timer_say_stop", DEFAULT_TIMER_SAY_STOP)
@@ -371,6 +372,11 @@ class AppSettings(context: Context) {
         get() = splitList(prefs.getString("cached_claude_model_ids", "") ?: "")
         set(v) = prefs.edit().putString("cached_claude_model_ids", v.joinToString("\n")).apply()
 
+    /** Light, the system's, or night, for the settings screens. Applied in [VoiceRelayApp] and on change. */
+    var themeMode: ThemeMode
+        get() = ThemeMode.fromKey(prefs.getString("theme_mode", null) ?: DEFAULT_THEME_MODE)
+        set(v) = prefs.edit().putString("theme_mode", v.key).apply()
+
     companion object {
         const val DEFAULT_TRANSCRIPTION_MODEL = "gpt-transcribe"
         const val DEFAULT_LIVE_MODEL = "gpt-live-transcribe"
@@ -380,7 +386,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_DIM_WHEN_IDLE = false
         const val DEFAULT_TUCK_AWAY = true
         const val DEFAULT_SETTINGS_PILL = true
-        const val DEFAULT_TIMER_SAY_STOP = false
+        const val DEFAULT_TIMER_SAY_STOP = true
         const val DEFAULT_TIMER_MODEL = "claude-opus-5-5"
         const val DEFAULT_LANGUAGES = ""
         const val DEFAULT_GLYPH_BUILT_IN = true
@@ -388,6 +394,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_TIMER_RENAME = false
         const val DEFAULT_POWER_BUTTON_STOPS_RING = true
         const val DEFAULT_ROTATE_DOT = false
+        const val DEFAULT_THEME_MODE = "system"
 
         const val SERVICE_OPENAI = "openai"
         const val SERVICE_CLAUDE = "claude"

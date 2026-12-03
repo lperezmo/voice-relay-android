@@ -38,10 +38,10 @@ class AppSettingsDefaultsTest {
     }
 
 
-    @Test fun `tuck away is on by default and the Say stop stays off`() {
-        // Luis asked for tuck away on from the start; the Say stop only shows once turned on in Settings
+    @Test fun `tuck away and the mic on the timer track are on by default`() {
+        // Luis asked for both on from the start: he looked for the track's microphone twice while it was off
         assertTrue(AppSettings.DEFAULT_TUCK_AWAY)
-        assertFalse(AppSettings.DEFAULT_TIMER_SAY_STOP)
+        assertTrue(AppSettings.DEFAULT_TIMER_SAY_STOP)
     }
 
     @Test fun `the Settings pill is on by default, like the Hide pill`() {

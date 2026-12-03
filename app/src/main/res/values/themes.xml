@@ -10,10 +10,19 @@
         <item name="colorSecondaryContainer">@color/secondary_container</item>
         <item name="colorOnSecondaryContainer">@color/on_secondary_container</item>
         <item name="colorTertiary">@color/primary</item>
-        <!-- Teal-grey neutrals for switch tracks and outlines, instead of Material's default lavender. -->
+        <!-- Dialog buttons, text cursors and radio buttons: AppCompat reads these from colorAccent,
+             which Material leaves pointing at colorSecondary (grey here). -->
+        <item name="colorAccent">@color/accent</item>
+        <!-- Relay neutrals for switch tracks, outlines and surfaces, instead of Material's default lavender. -->
         <item name="colorSurfaceContainerHighest">@color/surface_container_highest</item>
         <item name="colorOutline">@color/outline</item>
-        
+        <item name="android:colorBackground">@color/page</item>
+        <item name="colorSurface">@color/card</item>
+        <item name="colorSurfaceContainerHigh">@color/card</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorError">@color/warn</item>
+
         <!-- Status / Navigation Bars -->
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">?android:attr/colorBackground</item>
