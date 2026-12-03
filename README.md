@@ -36,7 +36,10 @@ are off until you turn them on:
   reads "Timer" while nothing runs and shows a countdown while a timer runs. Tap it to see what is
   running, add a minute or stop one, and to start a timer with a V on its track: 5, 10, 15 or 30
   minutes, or your own time.
-- **Say stop** (off by default): a sixth stop, Say, on the timer track. Draw the V to it, wait for
+- **Power button stops the ring** (on by default): while a timer rings, press the power button to
+  stop it. The screen stays on while it rings. If it was off, the first press wakes it and the
+  second stops it. A timer still counting down is never stopped this way.
+- **Mic on the timer track** (on by default): a sixth stop, Say, with a small microphone on the timer track. Draw the V to it, wait for
   the tone and say the timer, exactly like after "hey timer" but without the phrase, and with the
   wake word listener on or off.
 - **Rename timers** (off by default): a pencil and a microphone next to each timer's name in the
@@ -48,6 +51,9 @@ are off until you turn them on:
 - **Flip the screen**, on the built-in canvas: give a shape "Flip the screen" and drawing it holds
   the screen the other way (upright or sideways); draw it again to turn it back. It stays that way
   until you draw a shape set to "Rotation back to auto". Needs the floating button on.
+- **Draw on the lock screen** (off by default), on the built-in canvas: with the phone locked, tap
+  the Glyph pill and draw the shape that prints a date label. It prints without unlocking, at most
+  5 labels until you unlock. Every other shape says "Unlock to do that".
 - **Rotate dot** (off by default): a small green dot under the pills. Hold it until a ring fills,
   then slide it around the mic: **Upright** or **Sideways** keeps the screen that way (a small
   amber lock shows on the mic), and **Auto** lets it turn with the phone again. It works with the
@@ -55,6 +61,8 @@ are off until you turn them on:
 - **Tuck away** (on by default): the button and its pills fold into a small tab on the screen
   edge 30 seconds after you last touch them. Pull the tab inward to open them. To tuck them away
   sooner, tap the Hide pill over them.
+- **Settings pill** (on by default): a small Settings pill under the button and its pills opens
+  Voice Relay, so you don't have to find it in the app drawer. It hides while the phone is locked.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -86,16 +94,18 @@ describe what the app works with.
 **What it costs.** You pay OpenAI directly for what you use. With the default model,
 transcription is about $0.0045 per minute of audio, and cleanup or a grammar fix adds a small
 fraction of a cent each. Ten minutes of dictation a day comes to roughly $1.50 a month. Live
-transcription (off by default) costs about $0.017 per minute. The app keeps its own estimate in
-**Settings > Usage**; your OpenAI usage page is the actual bill.
+transcription (off by default) costs about $0.017 per minute. The app keeps its own estimate on
+its **Home** tab, under **Usage**; your OpenAI usage page is the actual bill.
 
 ## Install
 
 1. On the phone, download `voice-relay-vX.Y.Z.apk` from the
    [latest release](https://github.com/lperezmo/voice-relay-android/releases/latest) and open
    it. Allow installs from your browser or file manager when Android asks.
-2. Open **Voice Relay**, allow the **microphone**, and tap **API key** to paste your OpenAI key.
-3. Tap **Accessibility service**, read the explanation, and turn on Voice Relay.
+2. Open **Voice Relay**, allow the **microphone**, and under **API keys** tap **Set** next to OpenAI
+   to paste your OpenAI key.
+3. Under **Setup**, tap **Turn on** next to **Accessibility service**, read the explanation, and
+   turn on Voice Relay.
 
    **On Android 13 and newer the switch may be greyed out** ("Restricted setting"). Android does
    this for apps installed from a browser or file manager. Go to **Settings > Apps > Voice Relay**,
@@ -126,6 +136,7 @@ repository's releases (see [Signing](#signing-and-forks)).
 | Do Not Disturb access | The volume presets | Tapping the row in the Volume presets section |
 | Alarms and reminders | Ending the one-hour Do Not Disturb preset on time, and ringing timers on time | Granted at install on Android 13 and up. On Android 12, tapping the row in the Volume presets or Timers section (optional) |
 | Input method (Voice Relay arrows) | Sending arrow keys and Enter for the arrow pad (optional) | Enabled by hand in the system keyboard settings |
+| Keep the screen on | Holding the screen on while a timer rings, for **Power button stops the ring** | Granted at install |
 | Internet | Requests to OpenAI, and to Anthropic for Claude cleanup, Ask the Page and the timer phrase | Granted at install |
 
 Why a keyboard, and why accessibility: see [Why does it register a keyboard?](#why-does-it-register-a-keyboard)
@@ -162,16 +173,17 @@ The ring around the button shows what is going on, with no extra pixels:
 | Thin gold arc inside the ticks | The next timer to end; it shrinks as the time runs out. |
 | Whole ring flashing gold | A timer finished. It stays gold until you stop it (with the timer pill off, only while the timer rings, up to 10 minutes). |
 
-**Dim when idle** (Settings, Floating buttons, off by default) fades the button and its pills 3
+**Dim when idle** (Buttons tab, off by default) fades the button and its pills 3
 seconds after you last touch them, while nothing is going on. A touch or anything on the ring
 brings them back.
 
-**Tuck away** (Settings, Floating buttons, on by default) folds the button and its pills into a
+**Tuck away** (Buttons tab, on by default) folds the button and its pills into a
 small grey-green tab on the screen edge once they have been left alone for 30 seconds. It never
 does so while you dictate, while a panel is open or while "hey timer" is at work.
 
 - **Open:** pull the tab inward. Tapping it twice opens too.
-- **Tuck away sooner:** tap the small Hide pill over the button. In Settings you can swap it for
+- **Move it:** slide the tab up or down its edge. The button opens where you left the tab.
+- **Tuck away sooner:** tap the small Hide pill over the button. On the Buttons tab you can swap it for
   a slim strip between the button and the edge; with the strip, pushing the button toward its
   edge tucks it away too.
 - **While tucked:** a gold line up the tab's side is the next timer running out, and the tab's
@@ -215,7 +227,7 @@ it.
 
 ## Wake word
 
-Off by default. Turn on the **Wake word** switch (its title shows the phrase, "hey claude" until
+Off by default. On the Voice tab, turn on the **Wake word** switch (its title shows the phrase, "hey claude" until
 you change it) and say the phrase from any app to open the Claude app on a new chat in voice
 mode. With "claude" in the phrase,
 "cloud" and "clod" work too, for accents where Claude comes out that way. It is
@@ -273,7 +285,7 @@ one tap turns it back on.
 
 ### Timers by voice
 
-Off by default. **Timers by voice** (in the Wake word card) turns on a second wake phrase with
+Off by default. **Timers by voice** (on the Voice tab) turns on a second wake phrase with
 its own switch, "hey timer" until you change it under **Timer phrase**. The wake word keeps opening Claude;
 this one does the work inside Voice Relay. Both are heard by the same listener at the same time,
 with the same sensitivity, and either can be on without the other. It works with the screen
@@ -312,7 +324,7 @@ intent can turn it on.
 
 It needs both keys: OpenAI for the speech and Anthropic for Claude. With one missing it does
 nothing, and tells you once in a notification. Each request is one transcription and a few short
-Claude requests, counted in **Settings > Usage**, and there is a limit of 100 requests a day so a
+Claude requests, counted under **Usage** on Home, and there is a limit of 100 requests a day so a
 phrase that misfires cannot run up a bill.
 
 ### Turning it on and off from Tasker
@@ -339,7 +351,7 @@ permissions are granted; before that it is ignored, so another app cannot switch
 on by itself. `WAKE_OFF` always works.
 
 Any app on the phone can send these intents, not only Tasker. If you do not use them, turn off
-**Allow other apps to control Voice Relay** (under the wake word settings, on by default): every
+**Allow other apps to control Voice Relay** (Home, **Other apps**, on by default): every
 action is then ignored, and the log says so.
 
 ### Hiding the buttons for a screen recording
@@ -350,11 +362,12 @@ first. Hiding is not saved, so the buttons come back if the service restarts. If
 off (a force stop turns it off), the tile reads **Service off, tap to fix** and opens
 Accessibility settings.
 
-The app has the same switch under **Status**: **Show the floating buttons**.
+The app has the same switch on the Buttons tab, **Show the floating buttons**, and a **Hide
+buttons** button on Home.
 
 ## The arrow pad
 
-Off by default. Turn on **Show the arrow pad** and a second, transparent control appears: a thin
+Off by default. Turn on **Arrow pad** (Buttons tab) and a second, transparent control appears: a thin
 ring with a thin knob in the middle, 92dp across, drawn as hairlines so it does not hide what is
 underneath. It sends arrow keys, for remote desktop sessions and terminals where a phone keyboard
 has no arrow row.
@@ -392,7 +405,7 @@ That warning is generic and applies to every keyboard; this one has no code that
 
 ## Volume presets
 
-Off by default. Turn on **Show the volume pill** and a small oval rides on top of the dictate
+Off by default. Turn on **Volume pill** (Buttons tab) and a small oval rides on top of the dictate
 button, showing which preset is on with its short name and four level bars (none lit for DND, one
 for Mute, two for Medium, all four for Loud). Tap it to open a four-stop track:
 
@@ -420,7 +433,7 @@ touched.
 
 On by default: a third small pill rides with the dictate button, upright beside it on the side
 facing the middle of the screen, between the volume and Glyph pills (turn it off with **Timer pill**
-in Settings, Floating buttons, Timers). Voice Relay runs these timers itself, so it can list them, extend
+on the Buttons tab). Voice Relay runs these timers itself, so it can list them, extend
 them and stop them; they are not the clock app's timers.
 
 - **Tap the pill** to open the timer panel toward the middle of the screen. On top, every timer,
@@ -432,7 +445,7 @@ them and stop them; they are not the clock app's timers.
   start by accident. Holding or dragging the pill does nothing.
 - **Own** opens a small card for a time of your own: −5, −1, a minutes field you can type in, +1,
   +5, then Cancel or Start.
-- **Rename a timer** (with **Rename timers** on in Settings, Floating buttons, Timers): each timer
+- **Rename a timer** (with **Rename timers** on, on the Timer pill's page in the Buttons tab): each timer
   in the list has a pencil and a microphone after its name. The pencil opens a small card with the
   name to edit, then Cancel or Save. The microphone listens for a short name, stops by itself when
   you stop talking, and OpenAI writes it down (it needs your OpenAI key and is not counted in the
@@ -452,6 +465,14 @@ Android 13 and up they are, from install; on Android 12 tap the row to allow the
 ring late while the phone sleeps. A finished timer rings for up to ten minutes; swiping its
 notification away silences it, and it stays in the pill's list until you dismiss it there.
 
+**Power button stops the ring** (on by default, in the same section) lets the power button stop a
+ringing timer, from the pill or from "hey timer". Android doesn't tell apps about the power
+button, only that the screen went off, which also happens when the screen times out. So while a
+timer rings the screen stays on (dimmed after the usual time) and can't time out, and the screen
+going off means you pressed. If the screen was off when it started ringing, the first press only
+wakes the screen; press again to stop it. Lift to wake or a tap on the screen never stops it. It
+works while the floating button or the wake word is on.
+
 ## Glyph pill
 
 A small **Glyph** pill (a gold star and "Glyph") rides under the dictate button, mirroring the
@@ -461,13 +482,13 @@ the current app (the pull fires as soon as the finger has moved about
 
 By default the pill opens the [built-in canvas](#the-built-in-glyph-canvas). With **Use the
 built-in canvas** turned off, it opens Glyph with the `com.lperezmo.glyph.OPEN_CANVAS` intent, so
-it needs a Glyph build that has it; with no Glyph, or an older one, the pill stays hidden. Turn it off with **Show the Glyph pill**. A swipe down on the
+it needs a Glyph build that has it; with no Glyph, or an older one, the pill stays hidden. Turn it off with **Glyph pill** (Buttons tab). A swipe down on the
 mic itself is not a trigger, because any drag there moves the button.
 
 ### The built-in Glyph canvas
 
 On by default (the separate Glyph app is being retired). With **Use the built-in canvas** on
-(under **Show the Glyph pill**) the pill opens Voice Relay's own copy of the Glyph canvas, so the
+(on the Glyph pill's page in the Buttons tab) the pill opens Voice Relay's own copy of the Glyph canvas, so the
 Glyph app is not needed; the pill then shows whether Glyph is installed or not. It works the same way: draw a shape, and the action
 you gave it runs (open an app or a link, send the clipboard to Phone Relay, turn the wake word on
 or off, print a date label, flip the screen or set rotation back to auto). **Shapes and settings** is where you teach shapes, pick what each one
@@ -485,10 +506,26 @@ They appear the first time Voice Relay or the canvas opens after install, and di
 you turn the switch off. To list apps for **Open an app**, the canvas
 can see every installed app that has a launcher icon (see [PRIVACY.md](PRIVACY.md)).
 
+### Drawing on the lock screen
+
+Off by default. Turn on **Draw on the lock screen** in **Shapes and settings**, and the Glyph pill
+opens the canvas over the lock screen too, for when your hands are busy. There a shape can do one
+thing: **print a date label** (it needs Fridge Labels). Nothing else is reachable:
+
+- Any other shape shows "Unlock to do that" and does nothing, not after you unlock either.
+- A drawing it does not recognise can be drawn again. There is no "Learn as" or "New shape", no
+  cog, no undo X and no Ask the Page, and nothing is learned from what you draw.
+- After **5 labels** it asks you to unlock first. Unlocking resets the count.
+
+Anyone holding the locked phone can print a date label this way, and nothing more. Unlock while
+the canvas is open and it becomes the usual canvas. The Quick Settings tile still asks you to
+unlock first. The setting is not part of an export, so importing a file never turns it on.
+
 ### Ask the Page
 
-Off by default, and only there while the built-in canvas is on. Turn on **Ask the Page**, and give
-it an Anthropic API key when it asks (the same key as [Claude for cleanup](#claude-for-cleanup)).
+Off by default, and only there while the built-in canvas is on. Turn on **Ask the Page** (on the
+Glyph pill's page in the Buttons tab), and give it an Anthropic API key when it asks (the same key
+as [Claude for cleanup](#claude-for-cleanup), kept on Home under **API keys**).
 Then:
 
 1. Open the canvas and draw **?** (the shape whose action is Ask the Page). The canvas stays open
@@ -536,15 +573,22 @@ billed to your Anthropic account.
 
 ## Settings
 
+Settings has four tabs. **Home** says whether dictation is ready, lists the permissions under
+**Setup** with a button for any that needs fixing, and holds both API keys and the usage estimate.
+**Dictation** has transcription and cleanup, **Voice** the wake word and timers by voice, and
+**Buttons** the floating button and its pills. A pill that is on has a line under it that opens
+its own page.
+
 | Setting | Default | Notes |
 |---|---|---|
-| API key | none | Stored encrypted with an Android Keystore key. |
+| Theme | System | Light, System or Night: the sun, phone and moon on Home. The Glyph screens stay dark. |
+| OpenAI API key | none | Set on Home, under API keys. Stored encrypted with an Android Keystore key. |
 | Live transcription | off | Streams the audio to OpenAI's Realtime API (`gpt-live-transcribe`) while you talk, so the text is ready about 0.5 s after you stop, however long you spoke. About $0.017/min instead of $0.0045/min. If the stream fails, the same recording goes through the standard upload. |
 | Transcription model | `gpt-transcribe` | The picker lists the speech models your key can use, plus **Other** for any model id. |
 | Languages | empty (auto-detect) | Two-letter codes, such as `en, es`. Sent as hints so mixed-language dictation is recognized. |
 | Vocabulary | empty | Names and terms to spell exactly, one per line or comma-separated; a whole list can be pasted in. Put the ones you say most first: the transcription model gets the first ones that fit about 800 characters (its hint is short), and the cleanup and grammar-fix instructions get all of them, with an instruction never to swap one for a word that sounds like it ("bun", not "bon"). |
 | Cleanup service | OpenAI | **Claude, by Anthropic** sends cleanup and grammar fixes to Claude instead. Speech to text always stays on OpenAI. See [Claude for cleanup](#claude-for-cleanup). |
-| Anthropic API key | none | Shown when Claude is the cleanup service, and under Ask the Page when it is on. One key for both. Stored encrypted like the OpenAI key. |
+| Anthropic API key | none | Set on Home, under API keys. Used by Claude cleanup, Ask the Page and timers by voice; one key for all. Stored encrypted like the OpenAI key. |
 | Cleanup model | `gpt-6-luna`, or `claude-sonnet-5-5` for Claude | Also used for grammar fixes, with the lowest reasoning effort for speed. The picker lists the models the selected service's key can use. |
 | Clean up transcript | on | Fixes grammar, punctuation, and filler words after transcription. |
 | Cleanup prompt | Simple | **Dev** also turns spoken commands into shell commands; **Custom** is your own text. |
@@ -559,14 +603,16 @@ billed to your Anthropic account.
 | Allow other apps to control Voice Relay | on | Whether Tasker, adb and other apps may send the [control intents](#turning-it-on-and-off-from-tasker). |
 | Dim when idle | off | Fades the button and its pills while nothing is going on. See [The ring](#the-ring). |
 | Tuck away | on | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
-| Tuck away, how to hide sooner | Hide pill on top | The Hide pill over the button, or a strip on the edge and a push toward it. |
-| Show the arrow pad | off | See [The arrow pad](#the-arrow-pad). |
+| Tuck sooner with | Hide pill | The Hide pill over the button, or an edge strip and a push toward it. |
+| Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
+| Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
-| Show the volume pill | off | See [Volume presets](#volume-presets). |
+| Volume pill | off | See [Volume presets](#volume-presets). |
 | Timer pill | on | See [Timer pill](#timer-pill). |
-| Say stop | off | Shown while the timer pill is on. A sixth stop on the timer track that listens for a timer, like "hey timer" without the phrase. Needs both API keys. |
+| Mic on the timer track | on | Shown while the timer pill is on. A sixth stop on the timer track that listens for a timer, like "hey timer" without the phrase. Needs both API keys. |
+| Power button stops the ring | on | Shown while the timer pill or "hey timer" is on. While a timer rings, the power button stops it, and the screen stays on until then. See [Timer pill](#timer-pill). |
 | Rename timers | off | Shown while the timer pill is on. A pencil and a microphone next to each timer's name, to type or say a new one. The microphone needs your OpenAI key. |
-| Show the Glyph pill | on | Hidden anyway while Glyph is not installed, unless the built-in canvas is on. See [Glyph pill](#glyph-pill). |
+| Glyph pill | on | Hidden anyway while Glyph is not installed, unless the built-in canvas is on. See [Glyph pill](#glyph-pill). |
 | Use the built-in canvas | on | The pill opens Voice Relay's own Glyph canvas; adds the **Glyph** launcher icon and Quick Settings tile. See [The built-in Glyph canvas](#the-built-in-glyph-canvas). |
 | Ask the Page | off | Shown while the built-in canvas is on. Draw ? and write a question; Claude answers on the page. See [Ask the Page](#ask-the-page). |
 
@@ -575,8 +621,9 @@ billed to your Anthropic account.
 OpenAI always does the speech to text. To have Claude do the cleanup and the grammar fix instead:
 
 1. Get an API key from the [Claude Console](https://platform.claude.com/).
-2. In **Cleanup**, tap **Cleanup service** and choose **Claude, by Anthropic**. Paste the key when
-   it asks (or tap **Anthropic API key** later).
+2. On the **Dictation** tab, under **Cleanup**, tap **Edit** next to **Service and model**, then
+   **Cleanup service**, and choose **Claude, by Anthropic**. Paste the key when it asks (or set it
+   later on Home, under **API keys**).
 3. Optionally tap **Cleanup model** to switch between Haiku 5.5 (fastest and cheapest), Sonnet 5.5
    (the default) and Opus 5.5 (most careful, costs the most), or pick any other Claude model your key can use.
 
@@ -584,10 +631,10 @@ The same prompts and vocabulary are used. If the Claude call fails, is refused, 
 key is set, dictation inserts the raw transcript with a note, as it does when OpenAI cleanup fails;
 the transcript is not sent to OpenAI's text model instead. Switch back to **OpenAI** at any time.
 
-The **Usage** section counts dictations, minutes of audio, cleanup and grammar-fix calls, and an
-estimated cost for this month and since the last reset (tap it to reset). Timer requests by voice
-are counted too: each recording as a dictation and each Claude request with the cleanups. **About > Open-source
-licenses** shows the app's license and the notices for the software it includes.
+The **Usage** card on Home counts dictations, minutes of audio, cleanup and grammar-fix calls, and an
+estimated cost for this month and since the last reset (**Reset** starts over). Timer requests by voice
+are counted too: each recording as a dictation and each Claude request with the cleanups. **Open-source licenses**,
+at the bottom of Home, shows the app's license and the notices for the software it includes.
 
 ## Privacy and security
 
@@ -617,7 +664,7 @@ vulnerabilities privately, as SECURITY.md describes.
   accept inserted text, or no field was focused. Paste it by hand. In Termux, swipe the
   extra-keys row to switch to its text input box and dictate there.
 - **The button turns amber with "Failed: ...".** The message is OpenAI's. An invalid or revoked
-  key needs replacing under **API key**; a quota or billing message means the OpenAI account is
+  key needs replacing on Home, under **API keys**; a quota or billing message means the OpenAI account is
   out of credit or over its limit. The recording is saved: tap the button to retry, or hold and
   confirm to discard it.
 - **The wake word does not open Claude.** Allow **Display over other apps** (the row under the
@@ -702,6 +749,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `WhisperAccessibilityService.kt` | Floating button, gestures, and the dictation state machine |
 | `ButtonRing.kt`, `ButtonRingView.kt` | The ring around the button: which state shows when (dictation, wake words, "hey timer", timers), its colours and timings, dimming when idle; and the view that draws it |
 | `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle |
+| `SettingsPill.kt` | The Settings pill under the button and its pills, which opens Voice Relay |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |
@@ -718,18 +766,21 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `VolumePillView.kt`, `VolumeTrackView.kt`, `VTrackView.kt` | The pill above the button and the four-stop track; the V track drawing and touch it shares with the timer track |
 | `TimerAssistant.kt`, `TimerVoice.kt`, `TimerVoiceFlow.kt` | "Hey timer": Claude's tools and the loop that runs them, when the speaker has stopped, the daily limit, and the glue to the mic, the network and the speaker |
 | `Timers.kt`, `TimerController.kt` | The timers Voice Relay runs itself: the list and its rules, saving, alarms, ringing |
+| `PowerPress.kt`, `TimerPowerButton.kt` | Power button stops the ring: telling a press from the screen timing out, and the screen watch and hold while a timer rings |
 | `TimerPillView.kt`, `TimerTrackView.kt`, `TimerCards.kt`, `PillSkin.kt` | The timer pill, its track of times, its panel and minutes card; the look all pills share |
 | `GlyphPillView.kt`, `GlyphGesture.kt` | The Glyph pill below the button, its tap and pull-down, and the sparkle |
-| `glyph/` | The built-in Glyph canvas: the canvas, shape recognizer (`recognizer/`), actions, Shapes and settings, the launcher icon alias and `GlyphTileService.kt`, and Ask the Page (lenses, the screen picture, the images sent, the cursive answer) |
+| `glyph/` | The built-in Glyph canvas: the canvas, shape recognizer (`recognizer/`), actions, Shapes and settings, the launcher icon alias and `GlyphTileService.kt`, what a drawing may do on the lock screen (`LockedCanvas.kt`), and Ask the Page (lenses, the screen picture, the images sent, the cursive answer) |
 | `WakeWord.kt` | Wake word keywords (phrase to phones, variants, checks), sensitivity, and the listen, pause, and resume state machine |
 | `WakeWordAi.kt` | Generate with AI: the prompt and schema for suggested pronunciations, and the checks on the answer |
 | `WakeWordService.kt` | Wake word foreground service: mic, keyword spotter, opening Claude, resuming music |
 | `MicHearing.kt` | Whether the wake word's mic hears anything (silenced by Android, or only zeros), for its notification |
 | `WakeControlActivity.kt` | Invisible activity behind the Tasker `WAKE_ON` / `WAKE_OFF` / `WAKE_TOGGLE` / `TIMER_ON` / `TIMER_OFF` / `TIMER_TOGGLE` / `CLAUDE_VOICE` / `BUTTONS_*` intents, off when other apps may not control Voice Relay |
 | `assets/wake/cmudict.txt.gzip` | CMUdict, to spell a typed wake phrase as the model's phones (`HH EY1 K L AO1 D`); built by `scripts/build_cmudict.py` |
-| `MainActivity.kt`, `LicensesActivity.kt` | Settings screen (wiring and permission requests), and the open-source licenses screen |
-| `SettingsUi.kt`, `SettingsCard.kt` | The settings screen's view builders (cards, rows, switch, radio and status rows) and what each card is given |
-| `StatusCards.kt`, `SpeechCard.kt`, `CleanupCard.kt`, `WakeWordCard.kt`, `FloatingButtonsCard.kt`, `MoreCards.kt` | One settings card each: status and setup, OpenAI, cleanup and the grammar fix, wake word, floating buttons, and other apps, usage and about |
+| `MainActivity.kt`, `LicensesActivity.kt` | Settings screen (the four tabs, the bottom bar, permission requests and the wake word switches), and the open-source licenses screen |
+| `TabPage.kt`, `TabBar.kt`, `SettingsTabs.kt` | What a tab may ask of the screen, a tab with its detail pages, the bottom bar, and the tab and page names |
+| `SettingsUi.kt`, `ThemeMode.kt`, `VoiceRelayApp.kt` | The settings screen's view builders (cards, rows, buttons, segments, the theme toggle), and the light, system or night theme applied at start |
+| `HomeTab.kt`, `DictationTab.kt`, `VoiceTab.kt`, `ButtonsTab.kt`, `ButtonsDetails.kt` | One tab each, and the Buttons tab's pages for the timer, Glyph, volume and arrow pad pills |
+| `SetupChecks.kt`, `HomeLogic.kt`, `DictationText.kt`, `VoiceText.kt`, `ButtonsText.kt` | The tabs' texts and checks, kept Android-free and unit tested |
 | `SettingsDialogs.kt`, `WakePhraseDialog.kt` | The settings screen's dialogs: keys, models, languages, vocabulary, prompts, and the wake phrase editor |
 | `Usage.kt` | Usage counter and list-price cost estimate |
 | `AppSettings.kt`, `SecretStore.kt`, `Prompts.kt` | Settings, encrypted API keys, cleanup prompts |

@@ -4,7 +4,7 @@ Voice Relay is licensed under the Apache License, Version 2.0: see
 [LICENSE](LICENSE) and [NOTICE](NOTICE). The APK also contains the third-party software listed
 here. Each keeps its own license. Where a license asks for its text to travel with the binary, the
 text is below or in the [`licenses/`](licenses) folder, and all of it is also inside the app under
-**Settings > About > Open-source licenses**.
+**Open-source licenses**, at the bottom of the Home tab.
 
 Several components below use the Apache License, Version 2.0. Its full text is the same as
 [LICENSE](LICENSE) and is not repeated for each one.

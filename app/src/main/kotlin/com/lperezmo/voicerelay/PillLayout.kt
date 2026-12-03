@@ -155,6 +155,31 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     fun hideAbove(drawnAbove: Int, height: Int): Int =
         drawnAbove + (PILL_GAP_DP * dp).toInt() + (height + (HIDE_PILL_H_DP * dp).toInt()) / 2
 
+    /**
+     * How far what is drawn under the button reaches past the bottom of the ring window: the
+     * Glyph pill when it is shown, else the button itself, which sits a little inside (so below 0).
+     */
+    fun drawnBelow(glyphShown: Boolean): Int {
+        val inset = (ring - button) / 2
+        return if (glyphShown) ((PILL_GAP_DP + GlyphPillView.PILL_H_DP) * dp).toInt() - inset else -inset
+    }
+
+    /**
+     * The Settings pill's touch window ([SettingsPillView]), [width] x [height]: centred under the
+     * button, its drawn pill [PILL_GAP_DP] below whatever reaches [drawnBelow] px past the ring
+     * window's bottom, so it is always the last thing down and never moves the pills above it.
+     * Kept on the screen.
+     */
+    fun settingsPill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, drawnBelow: Int, screenW: Int, screenH: Int): Spot =
+        Spot(
+            (bubbleX + (ring - width) / 2).coerceIn(0, maxOf(0, screenW - width)),
+            (bubbleY + ring + settingsBelow(drawnBelow, height) - height).coerceIn(0, maxOf(0, screenH - height)),
+        )
+
+    /** How far the Settings pill's window, [height] tall, reaches past the bottom of the ring window, for [BubbleBounds]. */
+    fun settingsBelow(drawnBelow: Int, height: Int): Int =
+        drawnBelow + (PILL_GAP_DP * dp).toInt() + (height + (SETTINGS_PILL_H_DP * dp).toInt()) / 2
+
     /** The timer pill's touch window is centred on the ring window and this much taller on each side. */
     private fun timerOverhang(): Int = maxOf(0, ((TIMER_H_DP * dp).toInt() - ring + 1) / 2)
 
@@ -164,6 +189,9 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         /** The drawn Hide pill, in the middle of its touch window. */
         const val HIDE_PILL_W_DP = 54f
         const val HIDE_PILL_H_DP = 20f
+        /** The drawn Settings pill under the button, as tall as the Hide pill and a little wider for its word. */
+        const val SETTINGS_PILL_W_DP = 64f
+        const val SETTINGS_PILL_H_DP = HIDE_PILL_H_DP
         /** Space between the track and the volume pill. */
         const val TRACK_GAP_DP = 12
 

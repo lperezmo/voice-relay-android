@@ -28,6 +28,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.lperezmo.voicerelay.DictationMachine.Fb
 import com.lperezmo.voicerelay.DictationMachine.State
+import com.lperezmo.voicerelay.glyph.LockedCanvas
 import kotlin.math.abs
 
 /**
@@ -78,11 +79,17 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     private val machine = DictationMachine(DictationEffects(), ViewConfiguration.getDoubleTapTimeout().toLong())
 
-    /** Unlock resets the locked-recording count; locking mid-dictation caps the running recording. */
+    /**
+     * Unlock resets the locked-recording count and Glyph's locked-print count; locking
+     * mid-dictation caps the running recording.
+     */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_USER_PRESENT -> machine.onUnlock()
+                Intent.ACTION_USER_PRESENT -> {
+                    machine.onUnlock()
+                    LockedCanvas.shared.onUnlock()
+                }
                 Intent.ACTION_SCREEN_OFF -> {
                     machine.onScreenOff()
                     pills.hidePopups()
@@ -104,6 +111,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var pills: FloatingPills
     /** The tab on the screen edge for tuck away, and the handle beside the open button ([Tuck]). */
     private lateinit var edge: EdgeTab
+    private lateinit var settingsPill: SettingsPill
     /** The Say stop on the timer track: the "hey timer" request without the phrase. Made the first time it is picked. */
     private var sayFlow: TimerVoiceFlow? = null
     /** The microphone in a timer's row ([TimerRenameVoice]). */
@@ -153,6 +161,8 @@ class WhisperAccessibilityService : AccessibilityService() {
             onOpen = { setTucked(false) },
             onHide = { tuckNow() },
             onTapHint = { showFeedback("Pull the tab inward to open", 2000) },
+            onSlide = { dy -> slideTab(dy) },
+            onSlideEnd = { tabSlideFrom = null; saveBubblePosition() },
         )
         pills = FloatingPills(
             this, settings, VolumeController(this).apply { resumeDndTimer() },
@@ -175,6 +185,13 @@ class WhisperAccessibilityService : AccessibilityService() {
             onSayTimer = { sayTimer() },
         )
         rotation.addListener { refreshLock() }
+        settingsPill = SettingsPill(
+            this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
+            bubble = { layoutParams },
+            drawnBelow = { pills.drawnBelow() },
+            onTap = { openSettings() },
+            onLockChanged = { refreshDim() },
+        )
         renameVoice = TimerRenameVoice(
             this, settings, handler,
             openAiKey = { secrets.getApiKey() },
@@ -192,6 +209,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         refreshRotateDot()
         ButtonsTileService.requestUpdate(this)
         pills.start()
+        settingsPill.start()
         // If a crash or an update left the arrows keyboard selected, undo that now.
         arrowPad.restorePreviousKeyboard()
         // Android rebinds this service after a reboot or an app update, which is the
@@ -225,6 +243,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             // The tab or the handle goes too; shown again, a tucked cluster comes back tucked.
             handler.removeCallbacks(checkTuck)
             edge.hide()
+            settingsPill.hide()
             handler.removeCallbacks(hideFeedback)
             feedbackView?.visibility = View.GONE
             pills.hidePopups()
@@ -260,7 +279,11 @@ class WhisperAccessibilityService : AccessibilityService() {
     fun refreshVolumePill() = pills.refreshVolume()
 
     /** Shows the Glyph pill when the setting is on and Glyph is installed, else hides it. Safe to call at any time. */
-    fun refreshGlyphPill() = pills.refreshGlyph()
+    fun refreshGlyphPill() {
+        pills.refreshGlyph()
+        // The Settings pill sits under the Glyph pill: it moves up or down with it.
+        if (::settingsPill.isInitialized) layoutParams?.let { settingsPill.place(it) }
+    }
 
     /**
      * Shows or hides the timer pill to match the setting, or moves it after its position
@@ -316,6 +339,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         sayFlow = null
         handler.removeCallbacks(checkTuck)
         edge.hide()
+        if (::settingsPill.isInitialized) settingsPill.stop()
         // A recording in progress is kept for a retry instead of thrown away.
         machine.destroy()
         voicePress.cancel()
@@ -553,11 +577,46 @@ class WhisperAccessibilityService : AccessibilityService() {
             overlayView?.animate()?.alpha(alpha)?.setDuration(ms)?.start()
             pills.fade(alpha, ms)
             edge.fade(alpha, ms)
+            settingsPill.fade(alpha, ms)
         }
         // Only something that ends on its own needs a later look; every other change calls this itself.
         val due = ring.dimDueIn(now)
         if (enabled && !dim && due != null) handler.postDelayed(checkDim, due.coerceAtLeast(DIM_RECHECK_MS))
         refreshTuck()
+        showSettingsPill()
+    }
+
+    // --- Settings pill ---
+
+    /** Shows the Settings pill under the cluster whenever the Hide pill would show, unless the phone is locked. */
+    private fun showSettingsPill() {
+        if (!::settingsPill.isInitialized) return
+        val shown = SettingsPill.shows(
+            enabled = settings.settingsPillEnabled,
+            clusterHidden = buttonsHidden || overlayView == null,
+            tucked = tucked,
+            popupsOpen = pills.popupsOpen(),
+            locked = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked,
+        )
+        if (shown) settingsPill.show() else settingsPill.hide()
+    }
+
+    /** The Settings pill was tapped: open Voice Relay, closing whatever the pills have open. */
+    private fun openSettings() {
+        touched()
+        pills.hidePopups()
+        try {
+            startActivity(SettingsPill.openAppIntent(this))
+        } catch (e: android.content.ActivityNotFoundException) {
+            Log.w(TAG, "Could not open the app", e)
+        }
+    }
+
+    /** The Settings pill setting changed. Safe to call at any time. */
+    fun refreshSettingsPill() {
+        refreshDim()
+        // The pill needs room under the button.
+        if (!buttonsHidden && !tucked) settleBubble()
     }
 
     // --- Tuck away ---
@@ -617,6 +676,26 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         Log.i(TAG, if (tuck) "Buttons: tucked away" else "Buttons: opened from the tab")
         refreshDim()
+    }
+
+    /** Where the hidden button was when the tab began to slide, or null when it is not sliding. */
+    private var tabSlideFrom: Int? = null
+
+    /**
+     * The tucked tab is slid [dy] px along its edge: the hidden button goes with it, so the
+     * tab stays level with it and the cluster opens where the tab was left.
+     */
+    private fun slideTab(dy: Float) {
+        if (!tucked) return
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        val from = tabSlideFrom ?: params.y.also { tabSlideFrom = it }
+        val y = bubbleBounds().clampY(from + dy.toInt())
+        if (y == params.y) return
+        params.y = y
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        wm.updateViewLayout(view, params)
+        followBubble(wm, params)
     }
 
     /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
@@ -840,9 +919,10 @@ class WhisperAccessibilityService : AccessibilityService() {
             )
         }.getOrElse { android.graphics.Rect(0, 0, screenW, screenH) }
         val hideAbove = if (settings.tuckAway && settings.tuckHide == Tuck.Hide.PILL) edge.hideAbove() else 0
+        val settingsBelow = if (settings.settingsPillEnabled && ::settingsPill.isInitialized) settingsPill.below() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
-            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = pills.below(),
+            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow),
         )
     }
 
@@ -880,6 +960,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         wm.removeViewImmediate(view)
         wm.addView(view, params)
         edge.raise()
+        if (::settingsPill.isInitialized) settingsPill.raise()
     }
 
     /** Keeps the feedback bubble, the volume pill and track, and the Glyph pill next to the button as it moves. */
@@ -890,6 +971,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         pills.follow(wm, bubble)
         edge.place(bubble)
+        if (::settingsPill.isInitialized) settingsPill.place(bubble)
     }
 
     private fun removeOverlay() {

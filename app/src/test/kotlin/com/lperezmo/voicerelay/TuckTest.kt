@@ -55,4 +55,15 @@ class TuckTest {
         assertEquals(Tuck.Hide.EDGE, Tuck.Hide.from(Tuck.Hide.EDGE.key))
         assertEquals(Tuck.Hide.PILL, Tuck.Hide.from(Tuck.Hide.PILL.key))
     }
+
+    @Test fun `a drag up or down slides the tab, a pull inward does not`() {
+        assertTrue(Tuck.isSlide(dx = 0f, dy = 30f, onRight = true, min = 8f))
+        assertTrue(Tuck.isSlide(dx = -5f, dy = -30f, onRight = true, min = 8f))
+        assertTrue("toward the edge still slides", Tuck.isSlide(dx = 10f, dy = 12f, onRight = true, min = 8f))
+        assertFalse("too short", Tuck.isSlide(dx = 0f, dy = 7f, onRight = true, min = 8f))
+        assertFalse("more inward than down: a pull", Tuck.isSlide(dx = -20f, dy = 10f, onRight = true, min = 8f))
+        assertFalse(Tuck.isSlide(dx = 20f, dy = 10f, onRight = false, min = 8f))
+        // never both at once
+        assertFalse(Tuck.isPull(dx = -15f, dy = 40f, onRight = true, min = 12f))
+    }
 }

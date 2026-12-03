@@ -13,7 +13,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Settings > About > Open-source licenses: the app's LICENSE and NOTICE, the
+ * Home > Open-source licenses: the app's LICENSE and NOTICE, the
  * third-party notices, and the full license texts they point to. The build copies
  * those files from the repository root into assets/licenses/ (see licenseAssets in
  * app/build.gradle.kts), so the app always shows the same text as the repository.

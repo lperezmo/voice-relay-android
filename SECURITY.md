@@ -44,6 +44,13 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   clipboard history.
 - **Limits on the lock screen.** A recording started while locked stops after 2 minutes, and after
   5 recordings the button asks you to unlock.
+- **The Glyph canvas stays behind the lock screen** unless you turn on **Draw on the lock screen**
+  (off by default). With it on, the canvas shows over the lock screen and a shape can do one
+  thing there: print a date label, 5 at most until you unlock. What may run there is one list in
+  `LockedCanvas.kt`. The lock state is checked again at the moment a shape would run, and not
+  knowing it counts as locked. While locked the canvas opens no app, link or settings page,
+  learns nothing, changes no shape, takes no screenshot and has no Ask the Page; any other shape
+  says "Unlock to do that" and is not kept for later.
 - **Releases are signed**, and only built from tagged commits on `main` by GitHub Actions.
   Pull-request builds never see the signing key.
 
@@ -60,6 +67,8 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   same page go to Anthropic. Whatever is inside a lit
   loop is sent, so do not circle anything you would not paste into a chat with Claude, and do not
   tap the whole-screen button over anything you would not.
+- **Anyone holding your locked phone, if you turn on Draw on the lock screen.** They can print a
+  date label on your printer, up to 5 until the phone is unlocked, and nothing else.
 - **Other apps on the phone, for these exported entry points:**
   - **Fix grammar** in the text-selection menu (`FixGrammarActivity`, the `PROCESS_TEXT` intent)
     has to be reachable by every app, so any installed app can send it text and spend your OpenAI
@@ -80,7 +89,9 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
     canvas through the launcher icon, as a launcher does; that shows the canvas and, with **Ask the
     Page** on, also takes the one in-memory screenshot described above (dropped when the canvas
     closes). It sends nothing until you write on it. The tile can only be bound by the system. The canvas activity
-    itself is not exported.
+    itself is not exported. With **Draw on the lock screen** on, an app that Android lets start
+    activities while the phone is locked could also bring the canvas up over the lock screen, in
+    its label-only mode; someone still has to draw the shape.
 - **The Claude app.** Once the wake word opens it, what it can do on your phone is up to the
   Claude app and the permissions you gave it, not Voice Relay.
 - **The build.** Official APKs come from this repository's GitHub releases. The wake word's native

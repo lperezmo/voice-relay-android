@@ -5,7 +5,7 @@ import kotlin.math.abs
 /**
  * Tuck away: with [AppSettings.tuckAway] on, the button and its pills fold into a small tab
  * on the screen edge ([EdgeTabView]) once nothing has happened for [AFTER_MS]. Pulling the
- * tab inward opens them again. While they are open, the Hide pill over them tucks them away
+ * tab inward opens them again; sliding it up or down moves it along the edge, still tucked. While they are open, the Hide pill over them tucks them away
  * at once; with [Hide.EDGE] chosen instead, pushing the button toward its edge or tapping the
  * slim handle on that edge does. When that is allowed is
  * [ButtonRing.tuckDueIn]. These are the gestures and the tab's colours, kept free of Android
@@ -45,6 +45,12 @@ object Tuck {
         val into = inward(dx, onRight)
         return into >= min && abs(dy) <= into
     }
+
+    /**
+     * A drag of ([dx], [dy]) px that went at least [min] px up or down, and more that way than
+     * inward: the tab is being slid along its edge, out of the way, not pulled open.
+     */
+    fun isSlide(dx: Float, dy: Float, onRight: Boolean, min: Float): Boolean = abs(dy) >= min && abs(dy) > inward(dx, onRight)
 
     /** A drag of ([dx], [dy]) px that went at least [min] px toward the edge, and more that way than up or down. */
     fun isPush(dx: Float, dy: Float, onRight: Boolean, min: Float): Boolean = isPull(-dx, dy, onRight, min)

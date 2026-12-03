@@ -2,7 +2,10 @@ package com.lperezmo.voicerelay.glyph
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -25,9 +28,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.lperezmo.voicerelay.AppSettings
 import com.lperezmo.voicerelay.R
 import com.lperezmo.voicerelay.SecretStore
+import com.lperezmo.voicerelay.glyph.recognizer.Match
 import com.lperezmo.voicerelay.glyph.recognizer.Miss
 import com.lperezmo.voicerelay.glyph.recognizer.PDollar
 import com.lperezmo.voicerelay.glyph.recognizer.Pt
@@ -55,6 +60,15 @@ import com.lperezmo.voicerelay.glyph.recognizer.Samples
  * which app that is, [PageContext]; not from the tile, where neither is taken), and only
  * then shows itself (at most [GRAB_WAIT_MS] later). Drawing "?" ([Action.Ask]) then turns the
  * canvas into a page instead of running an action; see [PageController].
+ *
+ * With "Draw on the lock screen" on ([Prefs.drawWhenLocked]) and the phone locked, the canvas
+ * shows over the lock screen ([overLock]) and does only what [LockedCanvas] allows: a shape on
+ * its list runs (today, printing a date label), any other says "Unlock to do that". There is no
+ * cog, no handle, no miss card, no learning, no undo X, no test mode, no screenshot and no Ask
+ * the Page there, and nothing is opened ([startActivityForResult]). What the canvas looks like
+ * is set when it opens; what a drawing may do is decided from the lock state at the moment it
+ * would do it ([lockedNow]), so a phone that locks or unlocks under an open canvas is handled
+ * either way. Unlocking under that canvas turns it back into the usual one ([leaveLockScreen]).
  */
 class CanvasActivity : Activity() {
     companion object {
@@ -67,6 +81,8 @@ class CanvasActivity : Activity() {
         private const val COG_HINT_OPENS = 3
         /** Longest the canvas waits for the Ask the Page screenshot before showing itself. */
         private const val GRAB_WAIT_MS = 150L
+        /** How long a locked canvas shows what it did, or would not do, before it closes. */
+        private const val LOCKED_SAY_MS = 1800L
     }
 
     private lateinit var prefs: Prefs
@@ -81,6 +97,24 @@ class CanvasActivity : Activity() {
     private var shown = false
     private var page: PageController? = null
 
+    /**
+     * This canvas opened over the lock screen ("Draw on the lock screen" on, phone locked) and
+     * the phone has not been unlocked since. It decides how the canvas looks and that it may show
+     * there; what a drawing may do is always asked again ([lockedNow]).
+     */
+    private var overLock = false
+    /** [say] has put a message where the hint was; the next stroke fades it. */
+    private var said = false
+
+    /** The phone was unlocked under a canvas that opened over the lock screen. */
+    private val unlocked = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            LockedCanvas.shared.onUnlock()
+            leaveLockScreen()
+        }
+    }
+    private var watchingUnlock = false
+
     /** When the miss card's wait runs out: close the canvas, or in test mode just put the card away. */
     private val missTimeout = Runnable { if (test) hideMissCard() else close(fade = true) }
 
@@ -91,11 +125,27 @@ class CanvasActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         settings = AppSettings(this)
-        // the pill can open the canvas before the settings screen ever ran: add the launcher
-        // icon and tile if the (default-on) setting wants them. Only ever enables here, so the
-        // alias this activity may have been started through is never switched off under it.
-        GlyphTileService.sync(this, enableOnly = true)
-        test = intent.getBooleanExtra(EXTRA_TEST, false)
+        // Decided on every open and set both ways: only a canvas opened with "Draw on the lock
+        // screen" on and the phone locked may show over the lock screen. Nothing in the manifest
+        // says so, so with the setting off the canvas stays behind the lock screen as before.
+        overLock = LockedCanvas.showOverLockScreen(
+            enabled = prefs.drawWhenLocked,
+            keyguardLocked = LockState.keyguardLocked(this),
+            fromTile = intent.getBooleanExtra(EXTRA_FROM_TILE, false),
+        )
+        setShowWhenLocked(overLock)
+        if (overLock) {
+            ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
+            watchingUnlock = true
+        } else {
+            // the pill can open the canvas before the settings screen ever ran: add the launcher
+            // icon and tile if the (default-on) setting wants them. Only ever enables here, so the
+            // alias this activity may have been started through is never switched off under it.
+            // Not over the lock screen, where nothing is changed.
+            GlyphTileService.sync(this, enableOnly = true)
+        }
+        // no test mode over the lock screen: its miss card teaches
+        test = !overLock && intent.getBooleanExtra(EXTRA_TEST, false)
         window.setDecorFitsSystemWindows(false)
         val density = resources.displayMetrics.density
 
@@ -104,7 +154,11 @@ class CanvasActivity : Activity() {
         root.addView(draw, FrameLayout.LayoutParams(-1, -1))
 
         hint = TextView(this).apply {
-            text = if (test) "Test mode: draw a shape. Nothing will run.\nTap to close." else "Draw a shape"
+            text = when {
+                overLock -> LockedCanvas.HINT
+                test -> "Test mode: draw a shape. Nothing will run.\nTap to close."
+                else -> "Draw a shape"
+            }
             setTextColor(Color.argb(200, 255, 236, 200))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (test) 16f else 15f)
             gravity = Gravity.CENTER
@@ -147,11 +201,13 @@ class CanvasActivity : Activity() {
         // 28 dp cog inside a 48 dp touch target; after a moment it shrinks to a faint dot that still takes taps
         val gearSize = (48 * density).toInt()
         root.addView(gear, FrameLayout.LayoutParams(gearSize, gearSize, Gravity.BOTTOM or Gravity.END))
+        // no way into shapes and settings from the lock screen
+        if (overLock) gear.visibility = View.GONE
         gear.postDelayed({
             gear.animate().alpha(0.35f).scaleX(0.4f).scaleY(0.4f).setDuration(400).start()
         }, COG_BRIGHT_MS)
 
-        val handle = if (!test && openedFromLauncher()) settingsHandle(density) else null
+        val handle = if (!test && !overLock && openedFromLauncher()) settingsHandle(density) else null
         handle?.let { root.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)) }
 
         root.setOnApplyWindowInsetsListener { _, insets ->
@@ -170,7 +226,7 @@ class CanvasActivity : Activity() {
             insets
         }
 
-        if (!test && prefs.cogHints < COG_HINT_OPENS) {
+        if (!test && !overLock && prefs.cogHints < COG_HINT_OPENS) {
             prefs.cogHints = prefs.cogHints + 1
             Toast.makeText(this, "Cog opens shapes and settings", Toast.LENGTH_SHORT).show()
         }
@@ -188,7 +244,15 @@ class CanvasActivity : Activity() {
             hint.animate().alpha(0f).setDuration(150).start()
             handle?.animate()?.alpha(0f)?.setDuration(150)?.withEndAction { handle.visibility = View.GONE }?.start()
         }
-        draw.onStrokeStart = { hideMissCard() }
+        draw.onStrokeStart = {
+            hideMissCard()
+            // the unlock may have gone unnoticed (it came just before this canvas opened)
+            if (overLock && !lockedNow()) leaveLockScreen()
+            if (said) {
+                said = false
+                hint.animate().alpha(0f).setDuration(150).start()
+            }
+        }
         // a touch outside the miss card while it is up closes the canvas
         draw.onBusyTouch = { if (card.visibility == View.VISIBLE && !test) close(fade = true) }
         draw.onTap = { close(fade = true) }
@@ -197,7 +261,8 @@ class CanvasActivity : Activity() {
         // From the Quick Settings tile the shade may still be closing, so a screenshot now could
         // hold the shade instead of the app: no screenshot then, and circles stay ink.
         val fromTile = intent.getBooleanExtra(EXTRA_FROM_TILE, false)
-        if (settings.askPageEnabled && !test && !fromTile) {
+        // Nor over the lock screen: Ask the Page does not run there, and nothing looks at that screen.
+        if (settings.askPageEnabled && !test && !fromTile && !overLock) {
             // the screenshot must show the app underneath, not this canvas: stay invisible until it is taken
             root.visibility = View.INVISIBLE
             ScreenGrab.take { reveal() }
@@ -231,6 +296,7 @@ class CanvasActivity : Activity() {
 
     private fun openSettings() {
         if (closing) return
+        if (lockedNow()) return refuseLocked(LockedCanvas.UNLOCK_FIRST)
         startActivity(Intent(this, SettingsActivity::class.java))
         close(fade = false)
     }
@@ -278,7 +344,16 @@ class CanvasActivity : Activity() {
         val matched = shape != null && best.score >= threshold
         val near = Miss.learnChoices(ranked, threshold).mapNotNull { m -> shapes.firstOrNull { it.id == m.key }?.let { it to m.score } }
 
+        // Asked now, when the drawing would do something, not when the canvas opened: the
+        // phone may have locked since. Not knowing counts as locked.
+        val locked = lockedNow()
+
         if (test) {
+            if (locked) {
+                // test mode runs nothing, and its miss card teaches: neither belongs on a locked phone
+                close(fade = false)
+                return
+            }
             showTestResult(ranked.mapNotNull { m -> shapes.firstOrNull { it.id == m.key }?.let { it to m.score } }, threshold, tooSmall)
             if (matched) {
                 draw.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -291,36 +366,125 @@ class CanvasActivity : Activity() {
             return
         }
 
-        if (matched && shape!!.action == Action.Ask && settings.askPageEnabled) {
-            askThePage()
+        if (!matched) {
+            draw.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            when {
+                tooSmall -> {
+                    draw.fadeLine(260) {}
+                    close(fade = true)
+                }
+                locked -> {
+                    // no "Learn as" and no "New shape" on a locked phone: just another try
+                    draw.fadeLine(350) { draw.reset() }
+                    say(LockedCanvas.MISS)
+                }
+                else -> {
+                    draw.fadeLine(260) {}
+                    showMissCard(near, points)
+                }
+            }
             return
         }
 
-        if (matched) {
+        when (val decision = LockedCanvas.shared.onMatch(prefs.drawWhenLocked, locked, shape.action)) {
+            LockedCanvas.Decision.Unlocked -> runMatch(shape, points, ranked)
+            is LockedCanvas.Decision.Run -> runLocked(shape.action, decision)
+            is LockedCanvas.Decision.Refuse -> refuseLocked(decision.message)
+        }
+    }
+
+    /** A match on an unlocked phone: the action runs at once, with learning and the undo X. */
+    private fun runMatch(shape: Shape, points: List<Pt>, ranked: List<Match>) {
+        if (shape.action == Action.Ask && settings.askPageEnabled) {
+            askThePage()
+            return
+        }
+        draw.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        draw.celebrate()
+        val learned = if (prefs.learnSilently) Store.learn(this, shape.id, points) else null
+        Actions.run(this, shape.action)
+        // a small X for a few seconds to say "wrong shape" (see UndoX)
+        UndoX.offer(this, LastMatch.Entry(points, ranked, shape.id, shape.name, UndoX.pastTense(shape.action), learned))
+        // the burst plays while the action starts; anything that covers the canvas closes it sooner
+        draw.postDelayed({ close(fade = false) }, if (prefs.glitter && motion) CELEBRATE_MS else 0L)
+    }
+
+    // ---- on the lock screen ------------------------------------------------------------
+
+    /**
+     * Whether the phone counts as locked right now ([LockedCanvas.locked]): the lock screen is
+     * up, also under this canvas, or Android will not say.
+     */
+    private fun lockedNow(): Boolean = LockedCanvas.locked(LockState.keyguardLocked(this))
+
+    /**
+     * The phone was unlocked under a canvas that opened over the lock screen: from here on it
+     * is the usual canvas, with its cog, and it can no longer show over the lock screen. Ask
+     * the Page then works as from the tile, with no picture of the screen.
+     */
+    private fun leaveLockScreen() {
+        if (!overLock) return
+        overLock = false
+        setShowWhenLocked(false)
+        if (closing) return
+        gear.visibility = View.VISIBLE
+        if (!said && hint.text.toString() == LockedCanvas.HINT) hint.text = "Draw a shape"
+    }
+
+    /**
+     * A shape [LockedCanvas] lets a locked phone run. The action and nothing else: the drawing
+     * is not learned, and there is no undo X (nothing to take back, and its sheet teaches).
+     */
+    private fun runLocked(action: Action, decision: LockedCanvas.Decision.Run) {
+        if (Actions.run(this, action)) {
             draw.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             draw.celebrate()
-            val learned = if (prefs.learnSilently) Store.learn(this, shape!!.id, points) else null
-            Actions.run(this, shape!!.action)
-            // a small X for a few seconds to say "wrong shape" (see UndoX)
-            UndoX.offer(this, LastMatch.Entry(points, ranked, shape.id, shape.name, UndoX.pastTense(shape.action), learned))
-            // the burst plays while the action starts; anything that covers the canvas closes it sooner
-            draw.postDelayed({ close(fade = false) }, if (prefs.glitter && motion) CELEBRATE_MS else 0L)
+            say(LockedCanvas.printed(decision.remaining))
         } else {
+            LockedCanvas.shared.refund()
             draw.performHapticFeedback(HapticFeedbackConstants.REJECT)
-            if (tooSmall) {
-                draw.fadeLine(260) {}
-                close(fade = true)
-            } else {
-                draw.fadeLine(260) {}
-                showMissCard(near, points)
-            }
+            draw.fadeLine(260) {}
+            say(LockedCanvas.PRINT_FAILED)
         }
+        draw.postDelayed({ close(fade = true) }, LOCKED_SAY_MS)
+    }
+
+    /** The phone is locked and this is not for a locked phone: say so, do nothing, close. */
+    private fun refuseLocked(message: String) {
+        draw.performHapticFeedback(HapticFeedbackConstants.REJECT)
+        draw.fadeLine(260) {}
+        hideMissCard()
+        say(message)
+        draw.postDelayed({ close(fade = true) }, LOCKED_SAY_MS)
+    }
+
+    /** A line on the canvas itself, where the hint sits: a toast may not show over the lock screen. */
+    private fun say(text: String) {
+        said = true
+        hint.typeface = Typeface.DEFAULT
+        hint.text = text
+        hint.animate().cancel()
+        hint.alpha = 1f
+    }
+
+    /**
+     * Every way this activity starts another one ends up here. While the phone is locked the
+     * canvas opens nothing, whatever asked: an activity started now would sit behind the lock
+     * screen and come up after the unlock.
+     */
+    override fun startActivityForResult(intent: Intent?, requestCode: Int, options: Bundle?) {
+        if (lockedNow()) {
+            Log.w(Actions.TAG, "not opened: the phone is locked")
+            return
+        }
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     // ---- Ask the Page ------------------------------------------------------------------
 
     /** "?" was drawn: no action, no undo X; the canvas stays open as the page. */
     private fun askThePage() {
+        if (lockedNow()) return refuseLocked(LockedCanvas.UNLOCK_FIRST)
         val key = SecretStore(this).getAnthropicKey()
         if (key.isBlank()) {
             draw.performHapticFeedback(HapticFeedbackConstants.REJECT)
@@ -357,6 +521,7 @@ class CanvasActivity : Activity() {
 
     /** "Not sure.", then "Learn as" each near shape (best first, score shown faintly), "New shape" and "Dismiss". */
     private fun showMissCard(near: List<Pair<Shape, Float>>, points: List<Pt>) {
+        if (lockedNow()) return
         card.removeAllViews()
         card.addView(TextView(this).apply {
             text = "Not sure."
@@ -411,6 +576,7 @@ class CanvasActivity : Activity() {
     /** Add the drawing to [shape] as a learned sample, sparkle, and close (in test mode, stay). */
     private fun learnAs(shape: Shape, points: List<Pt>) {
         if (closing) return
+        if (lockedNow()) return refuseLocked(LockedCanvas.UNLOCK_FIRST)
         card.removeCallbacks(missTimeout)
         for (i in 0 until card.childCount) card.getChildAt(i).isEnabled = false
         val ok = Store.learn(this, shape.id, points) != null
@@ -426,6 +592,7 @@ class CanvasActivity : Activity() {
     /** Teach a new shape that starts with this drawing as sample 1. */
     private fun newShape(points: List<Pt>) {
         if (closing) return
+        if (lockedNow()) return refuseLocked(LockedCanvas.UNLOCK_FIRST)
         card.removeCallbacks(missTimeout)
         val flat = FloatArray(points.size * 3)
         points.forEachIndexed { i, p ->
@@ -518,7 +685,17 @@ class CanvasActivity : Activity() {
         super.onBackPressed()
     }
 
-    // Leaving the canvas for anything else (home, recents, another app) closes it.
+    override fun onResume() {
+        super.onResume()
+        // the setting went off while this canvas was over the lock screen: it does not stay there
+        if (overLock && !prefs.drawWhenLocked) {
+            setShowWhenLocked(false)
+            close(fade = false)
+        }
+    }
+
+    // Leaving the canvas for anything else (home, recents, another app) closes it. So does the
+    // screen going off, which is how a canvas over the lock screen ends when the phone is put down.
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
@@ -528,6 +705,10 @@ class CanvasActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (watchingUnlock) {
+            watchingUnlock = false
+            try { unregisterReceiver(unlocked) } catch (_: IllegalArgumentException) {}
+        }
         endPage()
         super.onDestroy()
     }
