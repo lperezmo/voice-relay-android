@@ -8,8 +8,8 @@ import kotlin.math.abs
  * tab inward opens them again; sliding it up or down moves it along the edge, still tucked. While they are open, the Hide pill over them tucks them away
  * at once; with [Hide.EDGE] chosen instead, pushing the button toward its edge or tapping the
  * slim handle on that edge does. When that is allowed is
- * [ButtonRing.tuckDueIn]. These are the gestures and the tab's colours, kept free of Android
- * so they can be unit tested.
+ * [ButtonRing.tuckDueIn]. On the lock screen it does not tuck away at all ([heldOut]). These
+ * are the gestures and the tab's colours, kept free of Android so they can be unit tested.
  */
 object Tuck {
     /** How long the open cluster waits untouched before it tucks itself away. */
@@ -33,6 +33,14 @@ object Tuck {
             fun from(key: String?): Hide = entries.firstOrNull { it.key == key } ?: PILL
         }
     }
+
+    /**
+     * True while the cluster stays out, full size, and nothing tucks it away: the phone shows
+     * the lock screen ([keyguardLocked]), or the screen is off ([interactive] false), so it is
+     * already out when the phone wakes. Tucking away is for the unlocked phone in use; reached
+     * for while locked, for a quick voice note or the volume, the button should be easy to hit.
+     */
+    fun heldOut(interactive: Boolean, keyguardLocked: Boolean): Boolean = !interactive || keyguardLocked
 
     /** The tab's own colour: a grey green nothing else on the phone uses for a status. */
     const val SAGE = 0xFF9DB8A8.toInt()

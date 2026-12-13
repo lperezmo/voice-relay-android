@@ -18,13 +18,13 @@ object ButtonsText {
         else -> "The mic and its pills, like the Quick Settings tile."
     }
 
-    const val DIM = "Fades 3 seconds after you last touch them."
+    const val DIM = "Fades 3 seconds after you last touch them. Not while locked."
 
     /** On: the mock's short line. Off: today's text. */
     fun dim(on: Boolean): String = if (on) DIM else "Off. The button and its pills always show in full."
 
     fun tuck(on: Boolean): String =
-        if (on) "Folds into a small tab on the screen edge after 30 seconds."
+        if (on) "Folds into a small tab on the screen edge after 30 seconds. Stays out while locked."
         else "Off. The button and its pills stay on screen."
 
     fun tuckNote(hide: Tuck.Hide): String = when (hide) {
