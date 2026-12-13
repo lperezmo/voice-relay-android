@@ -68,6 +68,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         private const val DIM_RECHECK_MS = 1000L
         /** While the lock screen is up, how often it is looked at again. */
         private const val LOCK_RECHECK_MS = 1000L
+        /** A touch this recent keeps the cluster open at unlock: longer than a double tap takes. */
+        private const val UNLOCK_GRACE_MS = 1500L
+        /** A finger seen down on a pill longer ago than this is taken to have lifted unseen. */
+        private const val FINGER_STALE_MS = 10_000L
         private const val COLOR_FEEDBACK_BG = 0xEE1C1C1E.toInt()
         private const val COLOR_CONFIRM_BG = 0xEE991B1B.toInt()
     }
@@ -189,6 +193,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             onRenameVoice = { id -> renameVoice.tap(id) },
             rotation = rotation,
             onSayTimer = { sayTimer() },
+            onFinger = { down -> fingerOnPill(down) },
         )
         rotation.addListener { refreshLock() }
         settingsPill = SettingsPill(
@@ -557,14 +562,57 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val checkDim = Runnable { refreshDim() }
 
     private fun touched() {
-        ring.touched(SystemClock.uptimeMillis())
+        val now = SystemClock.uptimeMillis()
+        skipUnlockTuck(now)
+        lastTouchAt = now
+        ring.touched(now)
         refreshDim()
     }
 
     /** A finger went down on the button or came up: it stays bright while held or dragged. */
     private fun pressed(down: Boolean) {
-        ring.pressed(down, SystemClock.uptimeMillis())
+        val now = SystemClock.uptimeMillis()
+        skipUnlockTuck(now)
+        lastTouchAt = now
+        ring.pressed(down, now)
         refreshDim()
+    }
+
+    /** When a finger last went down on or came up from the button or a pill. */
+    private var lastTouchAt = -UNLOCK_GRACE_MS
+    /** When a finger went down on a pill and has not come up yet; null with none. */
+    private var pillFingerAt: Long? = null
+
+    /**
+     * A finger went down on a pill or came up. The pills act on a touch only once it ends, so
+     * this is how a tuck on unlock knows not to pull a pill out from under a finger.
+     */
+    private fun fingerOnPill(down: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        skipUnlockTuck(now)
+        lastTouchAt = now
+        pillFingerAt = if (down) now else null
+    }
+
+    /**
+     * True when the cluster may tuck away for the unlock that was just seen: nothing is going
+     * on, no finger is on a pill, and nothing was touched in the last [UNLOCK_GRACE_MS] (a tap
+     * just before the unlock was seen may be the first of a double tap).
+     */
+    private fun canTuckOnUnlock(now: Long): Boolean {
+        val fingerOnPill = pillFingerAt?.let { now - it < FINGER_STALE_MS } == true
+        return ring.canTuck(now) && !fingerOnPill && now - lastTouchAt >= UNLOCK_GRACE_MS
+    }
+
+    /**
+     * A touch on the cluster is under way: if it is what first sees the unlock, it must not tuck
+     * the cluster away under the finger (a pill would still open its panel over a tucked
+     * cluster). The 30 seconds run from the touch instead.
+     */
+    private fun skipUnlockTuck(now: Long) {
+        if (!::settings.isInitialized) return
+        syncLockHold(now)
+        tuckOnUnlock = false
     }
 
     /**
@@ -645,10 +693,13 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** True while the lock screen is up with the screen on, as last looked at by [syncLockHold]. */
     private var lockScreenUp = false
 
+    /** Set when the hold for the lock screen ends: the next [refreshTuck] tucks the cluster away if it can. */
+    private var tuckOnUnlock = false
+
     /**
      * Looks at whether the phone is locked or the screen is off. When that ends (unlocked), the
-     * wait before the cluster tucks away starts over, so it does not fold away the moment the
-     * phone opens. Looked at live on every refresh, so a missed broadcast only delays it.
+     * cluster tucks away at once ([tuckOnUnlock]); if something keeps it open then, the usual
+     * wait starts over instead. Looked at live on every refresh, so a missed broadcast only delays it.
      */
     private fun syncLockHold(now: Long) {
         val interactive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
@@ -657,6 +708,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val held = Tuck.heldOut(interactive, keyguardLocked)
         if (held == lockHeld) return
         lockHeld = held
+        tuckOnUnlock = !held
         if (!held) ring.touched(now)
         Log.i(TAG, if (held) "Buttons: held out for the lock screen" else "Buttons: unlocked, tuck away resumes")
     }
@@ -670,6 +722,9 @@ class WhisperAccessibilityService : AccessibilityService() {
      */
     private fun refreshTuck() {
         handler.removeCallbacks(checkTuck)
+        // Only the refresh right after the unlock acts on it, so a later one never tucks early.
+        val justUnlocked = tuckOnUnlock
+        tuckOnUnlock = false
         if (buttonsHidden || overlayView == null) return edge.hide()
         if (!settings.tuckAway) {
             if (tucked) setTucked(false) else edge.hide()
@@ -692,7 +747,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             return
         }
         val due = ring.tuckDueIn(now, pills.popupsOpen()) ?: return
-        if (due <= 0) setTucked(true) else handler.postDelayed(checkTuck, due)
+        // Just unlocked: tuck away now, unless a finger is on it or just was, a panel is open or
+        // something is going on (tuckDueIn null or canTuckOnUnlock false); then the 30 seconds run as usual.
+        if (due <= 0 || (justUnlocked && canTuckOnUnlock(now))) setTucked(true) else handler.postDelayed(checkTuck, due)
     }
 
     /** Folds the button and pills into the edge tab, or brings them back. */
@@ -742,8 +799,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
     private fun tuckNow() {
         if (!settings.tuckAway || buttonsHidden || tucked) return
-        // The Hide pill or the strip may still show from before the phone locked: look now.
+        // The Hide pill or the strip may still show from before the phone locked: look now. This
+        // tap decides by itself, so an unlock it is the first to see does not tuck later as well.
         syncLockHold(SystemClock.uptimeMillis())
+        tuckOnUnlock = false
         if (lockHeld) {
             refreshDim()
             showFeedback("It stays out while the phone is locked", 2000)
