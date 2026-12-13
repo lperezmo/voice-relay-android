@@ -66,4 +66,11 @@ class TuckTest {
         // never both at once
         assertFalse(Tuck.isPull(dx = -15f, dy = 40f, onRight = true, min = 12f))
     }
+
+    @Test fun `on the lock screen or with the screen off the cluster stays out`() {
+        assertTrue(Tuck.heldOut(interactive = true, keyguardLocked = true))
+        assertTrue("screen off, lock not in yet", Tuck.heldOut(interactive = false, keyguardLocked = false))
+        assertTrue(Tuck.heldOut(interactive = false, keyguardLocked = true))
+        assertFalse("unlocked and in use: tuck away as usual", Tuck.heldOut(interactive = true, keyguardLocked = false))
+    }
 }

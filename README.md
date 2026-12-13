@@ -60,7 +60,7 @@ are off until you turn them on:
   Glyph rotate shapes: whichever you used last, the dot shows where the screen stands.
 - **Tuck away** (on by default): the button and its pills fold into a small tab on the screen
   edge 30 seconds after you last touch them. Pull the tab inward to open them. To tuck them away
-  sooner, tap the Hide pill over them.
+  sooner, tap the Hide pill over them. On the lock screen they stay out, full size.
 - **Settings pill** (on by default): a small Settings pill under the button and its pills opens
   Voice Relay, so you don't have to find it in the app drawer. It hides while the phone is locked.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
@@ -190,6 +190,9 @@ does so while you dictate, while a panel is open or while "hey timer" is at work
   edge turns blue or clay while "hey timer" listens and answers.
 - **It opens by itself** when a timer finishes or a dictation needs a retry, and stays open until
   you have dealt with it.
+- **On the lock screen** it stays out, full size, so a quick voice note or a volume change is
+  easy to hit. A tucked cluster opens as the screen goes off, there is no Hide pill or strip
+  while locked, and once you unlock the 30 seconds start over.
 
 Where the text goes:
 

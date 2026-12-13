@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -65,6 +66,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         private const val WAKE_FADE_MS = 120L
         /** While something keeps the cluster awake, how often dimming is looked at again. */
         private const val DIM_RECHECK_MS = 1000L
+        /** After an unlock, when the lock screen is looked at once more. */
+        private const val LOCK_RECHECK_MS = 1000L
         private const val COLOR_FEEDBACK_BG = 0xEE1C1C1E.toInt()
         private const val COLOR_CONFIRM_BG = 0xEE991B1B.toInt()
     }
@@ -81,7 +84,8 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * Unlock resets the locked-recording count and Glyph's locked-print count; locking
-     * mid-dictation caps the running recording.
+     * mid-dictation caps the running recording. Each also looks again at whether the cluster
+     * is held out for the lock screen ([Tuck.heldOut]).
      */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -89,12 +93,16 @@ class WhisperAccessibilityService : AccessibilityService() {
                 Intent.ACTION_USER_PRESENT -> {
                     machine.onUnlock()
                     LockedCanvas.shared.onUnlock()
+                    // The keyguard can still read locked for a moment as it goes: look once more.
+                    handler.removeCallbacks(recheckLock)
+                    handler.postDelayed(recheckLock, LOCK_RECHECK_MS)
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     machine.onScreenOff()
                     pills.hidePopups()
                 }
             }
+            refreshDim()
         }
     }
 
@@ -151,6 +159,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -338,6 +347,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         sayFlow?.shutdown()
         sayFlow = null
         handler.removeCallbacks(checkTuck)
+        handler.removeCallbacks(recheckLock)
         edge.hide()
         if (::settingsPill.isInitialized) settingsPill.stop()
         // A recording in progress is kept for a retry instead of thrown away.
@@ -568,6 +578,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (!::settings.isInitialized || !::pills.isInitialized || overlayView == null) return
         handler.removeCallbacks(checkDim)
         val now = SystemClock.uptimeMillis()
+        syncLockHold(now)
         val enabled = settings.dimWhenIdle && !buttonsHidden
         val dim = ring.dimmed(now, enabled, pills.popupsOpen())
         if (dim != dimmed) {
@@ -624,12 +635,34 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** True while the button and its pills are folded into the tab on the screen edge ([Tuck]). */
     var tucked = false
         private set
-    private val checkTuck = Runnable { refreshTuck() }
+    private val checkTuck = Runnable { refreshDim() }
+    private val recheckLock = Runnable { refreshDim() }
+
+    /** True while the lock screen shows or the screen is off ([Tuck.heldOut]), as last looked at by [syncLockHold]. */
+    private var lockHeld = false
+
+    /**
+     * Looks at whether the phone is locked or the screen is off. When that ends (unlocked), the
+     * wait before the cluster tucks away starts over, so it does not fold away the moment the
+     * phone opens. Looked at live on every refresh, so a missed broadcast only delays it.
+     */
+    private fun syncLockHold(now: Long) {
+        val held = Tuck.heldOut(
+            interactive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive,
+            keyguardLocked = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked,
+        )
+        if (held == lockHeld) return
+        lockHeld = held
+        if (!held) ring.touched(now)
+        Log.i(TAG, if (held) "Buttons: held out for the lock screen" else "Buttons: unlocked, tuck away resumes")
+    }
 
     /**
      * With [AppSettings.tuckAway] on: tucks the cluster away once it has been left alone long
      * enough, opens it when something waits for a tap, and keeps the tab or the handle on the
-     * edge showing what the ring shows. [refreshDim] calls it on every touch and change.
+     * edge showing what the ring shows. While the phone is locked or the screen is off
+     * ([lockHeld]) it opens the cluster and shows no Hide pill or handle: nothing tucks it away
+     * there. [refreshDim] calls it on every touch and change.
      */
     private fun refreshTuck() {
         handler.removeCallbacks(checkTuck)
@@ -637,6 +670,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (!settings.tuckAway) {
             if (tucked) setTucked(false) else edge.hide()
             return
+        }
+        if (lockHeld) {
+            if (tucked) return setTucked(false)
+            return edge.hide()
         }
         val now = SystemClock.uptimeMillis()
         if (tucked && ring.needsYou()) return setTucked(false)
@@ -701,6 +738,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
     private fun tuckNow() {
         if (!settings.tuckAway || buttonsHidden || tucked) return
+        if (lockHeld) {
+            showFeedback("It stays out while the phone is locked", 2000)
+            return
+        }
         if (!ring.canTuck(SystemClock.uptimeMillis())) {
             showFeedback("It can tuck away once this is done", 2000)
             return

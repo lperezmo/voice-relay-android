@@ -24,7 +24,7 @@ object ButtonsText {
     fun dim(on: Boolean): String = if (on) DIM else "Off. The button and its pills always show in full."
 
     fun tuck(on: Boolean): String =
-        if (on) "Folds into a small tab on the screen edge after 30 seconds."
+        if (on) "Folds into a small tab on the screen edge after 30 seconds. Stays out while locked."
         else "Off. The button and its pills stay on screen."
 
     fun tuckNote(hide: Tuck.Hide): String = when (hide) {
