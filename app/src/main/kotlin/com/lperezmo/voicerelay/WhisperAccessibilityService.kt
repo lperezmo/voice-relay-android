@@ -645,10 +645,13 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** True while the lock screen is up with the screen on, as last looked at by [syncLockHold]. */
     private var lockScreenUp = false
 
+    /** Set when the hold for the lock screen ends: the next [refreshTuck] tucks the cluster away if it can. */
+    private var tuckOnUnlock = false
+
     /**
      * Looks at whether the phone is locked or the screen is off. When that ends (unlocked), the
-     * wait before the cluster tucks away starts over, so it does not fold away the moment the
-     * phone opens. Looked at live on every refresh, so a missed broadcast only delays it.
+     * cluster tucks away at once ([tuckOnUnlock]); if something keeps it open then, the usual
+     * wait starts over instead. Looked at live on every refresh, so a missed broadcast only delays it.
      */
     private fun syncLockHold(now: Long) {
         val interactive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
@@ -657,6 +660,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val held = Tuck.heldOut(interactive, keyguardLocked)
         if (held == lockHeld) return
         lockHeld = held
+        tuckOnUnlock = !held
         if (!held) ring.touched(now)
         Log.i(TAG, if (held) "Buttons: held out for the lock screen" else "Buttons: unlocked, tuck away resumes")
     }
@@ -670,6 +674,9 @@ class WhisperAccessibilityService : AccessibilityService() {
      */
     private fun refreshTuck() {
         handler.removeCallbacks(checkTuck)
+        // Only the refresh right after the unlock acts on it, so a later one never tucks early.
+        val justUnlocked = tuckOnUnlock
+        tuckOnUnlock = false
         if (buttonsHidden || overlayView == null) return edge.hide()
         if (!settings.tuckAway) {
             if (tucked) setTucked(false) else edge.hide()
@@ -692,7 +699,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             return
         }
         val due = ring.tuckDueIn(now, pills.popupsOpen()) ?: return
-        if (due <= 0) setTucked(true) else handler.postDelayed(checkTuck, due)
+        // Just unlocked: tuck away now, unless a finger is on it, a panel is open or something is
+        // going on (tuckDueIn null or canTuck false); then the 30 seconds run as usual.
+        if (due <= 0 || (justUnlocked && ring.canTuck(now))) setTucked(true) else handler.postDelayed(checkTuck, due)
     }
 
     /** Folds the button and pills into the edge tab, or brings them back. */
