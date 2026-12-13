@@ -66,7 +66,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         private const val WAKE_FADE_MS = 120L
         /** While something keeps the cluster awake, how often dimming is looked at again. */
         private const val DIM_RECHECK_MS = 1000L
-        /** After an unlock, when the lock screen is looked at once more. */
+        /** While the lock screen is up, how often it is looked at again. */
         private const val LOCK_RECHECK_MS = 1000L
         private const val COLOR_FEEDBACK_BG = 0xEE1C1C1E.toInt()
         private const val COLOR_CONFIRM_BG = 0xEE991B1B.toInt()
@@ -93,9 +93,6 @@ class WhisperAccessibilityService : AccessibilityService() {
                 Intent.ACTION_USER_PRESENT -> {
                     machine.onUnlock()
                     LockedCanvas.shared.onUnlock()
-                    // The keyguard can still read locked for a moment as it goes: look once more.
-                    handler.removeCallbacks(recheckLock)
-                    handler.postDelayed(recheckLock, LOCK_RECHECK_MS)
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     machine.onScreenOff()
@@ -579,7 +576,12 @@ class WhisperAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(checkDim)
         val now = SystemClock.uptimeMillis()
         syncLockHold(now)
-        val enabled = settings.dimWhenIdle && !buttonsHidden
+        // The keyguard can still read locked for a moment after an unlock, and a broadcast can be
+        // missed: while the lock screen is up, look again every second until it goes.
+        handler.removeCallbacks(recheckLock)
+        if (lockScreenUp) handler.postDelayed(recheckLock, LOCK_RECHECK_MS)
+        // Held out for the lock screen, the button and its pills show in full, not faded.
+        val enabled = settings.dimWhenIdle && !buttonsHidden && !lockHeld
         val dim = ring.dimmed(now, enabled, pills.popupsOpen())
         if (dim != dimmed) {
             dimmed = dim
@@ -640,6 +642,8 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /** True while the lock screen shows or the screen is off ([Tuck.heldOut]), as last looked at by [syncLockHold]. */
     private var lockHeld = false
+    /** True while the lock screen is up with the screen on, as last looked at by [syncLockHold]. */
+    private var lockScreenUp = false
 
     /**
      * Looks at whether the phone is locked or the screen is off. When that ends (unlocked), the
@@ -647,10 +651,10 @@ class WhisperAccessibilityService : AccessibilityService() {
      * phone opens. Looked at live on every refresh, so a missed broadcast only delays it.
      */
     private fun syncLockHold(now: Long) {
-        val held = Tuck.heldOut(
-            interactive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive,
-            keyguardLocked = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked,
-        )
+        val interactive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+        val keyguardLocked = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+        lockScreenUp = interactive && keyguardLocked
+        val held = Tuck.heldOut(interactive, keyguardLocked)
         if (held == lockHeld) return
         lockHeld = held
         if (!held) ring.touched(now)
@@ -738,7 +742,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
     private fun tuckNow() {
         if (!settings.tuckAway || buttonsHidden || tucked) return
+        // The Hide pill or the strip may still show from before the phone locked: look now.
+        syncLockHold(SystemClock.uptimeMillis())
         if (lockHeld) {
+            refreshDim()
             showFeedback("It stays out while the phone is locked", 2000)
             return
         }
