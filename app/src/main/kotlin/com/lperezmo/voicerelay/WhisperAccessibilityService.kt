@@ -557,14 +557,29 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val checkDim = Runnable { refreshDim() }
 
     private fun touched() {
-        ring.touched(SystemClock.uptimeMillis())
+        val now = SystemClock.uptimeMillis()
+        skipUnlockTuck(now)
+        ring.touched(now)
         refreshDim()
     }
 
     /** A finger went down on the button or came up: it stays bright while held or dragged. */
     private fun pressed(down: Boolean) {
-        ring.pressed(down, SystemClock.uptimeMillis())
+        val now = SystemClock.uptimeMillis()
+        skipUnlockTuck(now)
+        ring.pressed(down, now)
         refreshDim()
+    }
+
+    /**
+     * A touch on the cluster is under way: if it is what first sees the unlock, it must not tuck
+     * the cluster away under the finger (a pill would still open its panel over a tucked
+     * cluster). The 30 seconds run from the touch instead.
+     */
+    private fun skipUnlockTuck(now: Long) {
+        if (!::settings.isInitialized) return
+        syncLockHold(now)
+        tuckOnUnlock = false
     }
 
     /**
@@ -751,8 +766,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
     private fun tuckNow() {
         if (!settings.tuckAway || buttonsHidden || tucked) return
-        // The Hide pill or the strip may still show from before the phone locked: look now.
+        // The Hide pill or the strip may still show from before the phone locked: look now. This
+        // tap decides by itself, so an unlock it is the first to see does not tuck later as well.
         syncLockHold(SystemClock.uptimeMillis())
+        tuckOnUnlock = false
         if (lockHeld) {
             refreshDim()
             showFeedback("It stays out while the phone is locked", 2000)
