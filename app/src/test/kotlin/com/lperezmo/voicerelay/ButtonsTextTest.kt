@@ -21,7 +21,7 @@ class ButtonsTextTest {
     }
 
     @Test fun `dim when idle keeps its off text`() {
-        assertEquals("Fades 3 seconds after you last touch them.", ButtonsText.dim(true))
+        assertEquals("Fades 3 seconds after you last touch them. Not while locked.", ButtonsText.dim(true))
         assertEquals("Off. The button and its pills always show in full.", ButtonsText.dim(false))
     }
 

@@ -175,7 +175,7 @@ The ring around the button shows what is going on, with no extra pixels:
 
 **Dim when idle** (Buttons tab, off by default) fades the button and its pills 3
 seconds after you last touch them, while nothing is going on. A touch or anything on the ring
-brings them back.
+brings them back. On the lock screen they stay in full.
 
 **Tuck away** (Buttons tab, on by default) folds the button and its pills into a
 small grey-green tab on the screen edge once they have been left alone for 30 seconds. It never
