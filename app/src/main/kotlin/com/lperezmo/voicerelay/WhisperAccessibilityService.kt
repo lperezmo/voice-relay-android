@@ -68,6 +68,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         private const val DIM_RECHECK_MS = 1000L
         /** While the lock screen is up, how often it is looked at again. */
         private const val LOCK_RECHECK_MS = 1000L
+        /** A touch this recent keeps the cluster open at unlock: longer than a double tap takes. */
+        private const val UNLOCK_GRACE_MS = 1500L
+        /** A finger seen down on a pill longer ago than this is taken to have lifted unseen. */
+        private const val FINGER_STALE_MS = 10_000L
         private const val COLOR_FEEDBACK_BG = 0xEE1C1C1E.toInt()
         private const val COLOR_CONFIRM_BG = 0xEE991B1B.toInt()
     }
@@ -189,6 +193,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             onRenameVoice = { id -> renameVoice.tap(id) },
             rotation = rotation,
             onSayTimer = { sayTimer() },
+            onFinger = { down -> fingerOnPill(down) },
         )
         rotation.addListener { refreshLock() }
         settingsPill = SettingsPill(
@@ -559,6 +564,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun touched() {
         val now = SystemClock.uptimeMillis()
         skipUnlockTuck(now)
+        lastTouchAt = now
         ring.touched(now)
         refreshDim()
     }
@@ -567,8 +573,35 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun pressed(down: Boolean) {
         val now = SystemClock.uptimeMillis()
         skipUnlockTuck(now)
+        lastTouchAt = now
         ring.pressed(down, now)
         refreshDim()
+    }
+
+    /** When a finger last went down on or came up from the button or a pill. */
+    private var lastTouchAt = -UNLOCK_GRACE_MS
+    /** When a finger went down on a pill and has not come up yet; null with none. */
+    private var pillFingerAt: Long? = null
+
+    /**
+     * A finger went down on a pill or came up. The pills act on a touch only once it ends, so
+     * this is how a tuck on unlock knows not to pull a pill out from under a finger.
+     */
+    private fun fingerOnPill(down: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        skipUnlockTuck(now)
+        lastTouchAt = now
+        pillFingerAt = if (down) now else null
+    }
+
+    /**
+     * True when the cluster may tuck away for the unlock that was just seen: nothing is going
+     * on, no finger is on a pill, and nothing was touched in the last [UNLOCK_GRACE_MS] (a tap
+     * just before the unlock was seen may be the first of a double tap).
+     */
+    private fun canTuckOnUnlock(now: Long): Boolean {
+        val fingerOnPill = pillFingerAt?.let { now - it < FINGER_STALE_MS } == true
+        return ring.canTuck(now) && !fingerOnPill && now - lastTouchAt >= UNLOCK_GRACE_MS
     }
 
     /**
@@ -714,9 +747,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             return
         }
         val due = ring.tuckDueIn(now, pills.popupsOpen()) ?: return
-        // Just unlocked: tuck away now, unless a finger is on it, a panel is open or something is
-        // going on (tuckDueIn null or canTuck false); then the 30 seconds run as usual.
-        if (due <= 0 || (justUnlocked && ring.canTuck(now))) setTucked(true) else handler.postDelayed(checkTuck, due)
+        // Just unlocked: tuck away now, unless a finger is on it or just was, a panel is open or
+        // something is going on (tuckDueIn null or canTuckOnUnlock false); then the 30 seconds run as usual.
+        if (due <= 0 || (justUnlocked && canTuckOnUnlock(now))) setTucked(true) else handler.postDelayed(checkTuck, due)
     }
 
     /** Folds the button and pills into the edge tab, or brings them back. */

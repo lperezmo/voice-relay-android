@@ -10,6 +10,7 @@ import android.os.Handler
 import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
@@ -55,7 +56,18 @@ class FloatingPills(
     private val rotation: RotateForcer? = null,
     /** The Say stop on the timer track was picked: listen for what timer to set. */
     private val onSayTimer: () -> Unit = {},
+    /** A finger went down on a pill ([down] true) or came up, before the pill acts on it. */
+    private val onFinger: (down: Boolean) -> Unit = {},
 ) {
+    /** Reports a finger on [view] going down and coming up through [onFinger]; the view still handles the touch. */
+    private fun watchFinger(view: View) = view.setOnTouchListener { _, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> onFinger(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onFinger(false)
+        }
+        false
+    }
+
     private var pillView: VolumePillView? = null
     private var pillParams: WindowManager.LayoutParams? = null
     private var trackView: VolumeTrackView? = null
@@ -286,6 +298,7 @@ class FloatingPills(
             }
         }
         view.alpha = pillAlpha
+        watchFinger(view)
         wm.addView(view, params)
         pillView = view
         pillParams = params
@@ -416,6 +429,7 @@ class FloatingPills(
         positionGlyphPill(params, bubble)
         val view = GlyphPillView(service).apply { onFire = { openGlyph() } }
         view.alpha = pillAlpha
+        watchFinger(view)
         wm.addView(view, params)
         glyphView = view
         glyphParams = params
@@ -493,6 +507,7 @@ class FloatingPills(
         timerParams = params
         positionTimerPill(params, bubble)
         view.alpha = pillAlpha
+        watchFinger(view)
         wm.addView(view, params)
         renderTimers()
         pillAdded()

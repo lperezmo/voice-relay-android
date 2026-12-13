@@ -192,8 +192,8 @@ does so while you dictate, while a panel is open or while "hey timer" is at work
   you have dealt with it.
 - **On the lock screen** it stays out, full size, so a quick voice note or a volume change is
   easy to hit. A tucked cluster opens as the screen goes off, there is no Hide pill or strip
-  while locked, and it tucks away again as soon as you unlock (unless you are touching it, a
-  panel is open or something is going on, in which case the 30 seconds start over).
+  while locked, and it tucks away again as soon as you unlock (unless your finger is on it or
+  just was, a panel is open or something is going on, in which case the 30 seconds start over).
 
 Where the text goes:
 
