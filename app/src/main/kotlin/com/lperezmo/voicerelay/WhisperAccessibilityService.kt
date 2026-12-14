@@ -687,7 +687,10 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     // --- Target pill: where dictation is typed ---
 
-    /** Shows the target pill under the Settings pill, by the same rules, once a computer is paired. */
+    /**
+     * Shows the target pill once a computer is paired, whenever the cluster is open. Unlike the
+     * Settings pill it stays on the lock screen: dictation works there, so where it goes must show.
+     */
     private fun showTargetPill() {
         if (!::targetPill.isInitialized) return
         val open = SettingsPill.shows(
@@ -695,14 +698,20 @@ class WhisperAccessibilityService : AccessibilityService() {
             clusterHidden = buttonsHidden || overlayView == null,
             tucked = tucked,
             popupsOpen = pills.popupsOpen(),
-            locked = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked,
+            locked = false,
         )
         if (open) targetPill.show() else targetPill.hide()
     }
 
-    /** How far what is drawn above the target pill reaches past the button's window: the Glyph pill, then the Settings pill. */
-    private fun targetDrawnBelow(): Int = pills.drawnBelow() +
-        if (settings.settingsPillEnabled) ((PillLayout.PILL_GAP_DP + PillLayout.SETTINGS_PILL_H_DP) * dp).toInt() else 0
+    /**
+     * How far what is drawn above the target pill reaches past the button's window: the Glyph
+     * pill, then the Settings pill when it shows (it does not on the lock screen, so the target
+     * pill moves up into its place there).
+     */
+    private fun targetDrawnBelow(): Int {
+        val settingsShown = settings.settingsPillEnabled && !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+        return pills.drawnBelow() + if (settingsShown) ((PillLayout.PILL_GAP_DP + PillLayout.SETTINGS_PILL_H_DP) * dp).toInt() else 0
+    }
 
     /**
      * The paired computers or the chosen target changed (in Settings, on the tile or on the
