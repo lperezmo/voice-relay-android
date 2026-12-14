@@ -25,6 +25,16 @@ text-selection menu), the selected text, or the focused field's text when nothin
 is sent directly from the device to OpenAI, or to Anthropic when Claude is the cleanup service,
 and the corrected text is returned.
 
+## Type on a computer (optional, off by default)
+
+Nothing is sent to a computer until you pair one and choose it under **Dictation types on**. While a
+computer is chosen, the final text of each dictation (after transcription and cleanup) is sent from
+the phone straight to that computer over your local network, instead of being typed on the phone.
+The connection is encrypted, and the phone accepts only the certificate of the computer you paired.
+The pairing details (the computer's name, address, secret token and certificate fingerprint) are
+stored encrypted on the phone, like the API keys. The receiver on the computer types the text and
+keeps no copy; its log holds counts and timings only. No server in between is involved.
+
 ## Ask the Page (optional, off by default)
 
 Ask the Page works on the built-in Glyph canvas and is off until you turn it on. When it is on and

@@ -1,0 +1,12 @@
+[Unit]
+Description=Voice Relay receiver (types text dictated on the phone)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/voice-relay-receiver/voice_relay_receiver.py serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

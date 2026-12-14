@@ -176,6 +176,18 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
             (bubbleY + ring + settingsBelow(drawnBelow, height) - height).coerceIn(0, maxOf(0, screenH - height)),
         )
 
+    /**
+     * The target track ([TargetTrackView]), [width] x [height], for a target pill whose window
+     * spans [pillTop] to [pillBottom]: under the pill when the screen has the room, else over it,
+     * and flush with the button's outer edge like the volume track, so it opens toward the middle.
+     */
+    fun targetTrack(bubbleX: Int, pillTop: Int, pillBottom: Int, width: Int, height: Int, screenW: Int, screenH: Int): Spot {
+        val x = if (onRight(bubbleX, screenW)) bubbleX + (ring + button) / 2 - width else bubbleX + (ring - button) / 2
+        val under = pillBottom - (TARGET_TRACK_OVERLAP_DP * dp).toInt()
+        val y = if (under + height <= screenH - margin) under else pillTop + (TARGET_TRACK_OVERLAP_DP * dp).toInt() - height
+        return Spot(x.coerceIn(margin, maxOf(margin, screenW - width - margin)), y.coerceAtLeast(margin))
+    }
+
     /** How far the Settings pill's window, [height] tall, reaches past the bottom of the ring window, for [BubbleBounds]. */
     fun settingsBelow(drawnBelow: Int, height: Int): Int =
         drawnBelow + (PILL_GAP_DP * dp).toInt() + (height + (SETTINGS_PILL_H_DP * dp).toInt()) / 2
@@ -192,6 +204,8 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         /** The drawn Settings pill under the button, as tall as the Hide pill and a little wider for its word. */
         const val SETTINGS_PILL_W_DP = 64f
         const val SETTINGS_PILL_H_DP = HIDE_PILL_H_DP
+        /** The target pill's window has room around the drawn pill; the track sits this far into it. */
+        const val TARGET_TRACK_OVERLAP_DP = 4
         /** Space between the track and the volume pill. */
         const val TRACK_GAP_DP = 12
 

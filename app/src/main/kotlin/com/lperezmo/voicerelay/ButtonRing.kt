@@ -53,6 +53,9 @@ class ButtonRing {
         val animating: Boolean,
     )
 
+    /** Dictation goes to a paired computer: the idle track is tinted so the mode shows at a glance. */
+    var toComputer = false
+
     private var dictation = Dictation.IDLE
     private var dictationAt = 0L
     private var voice: Voice? = null
@@ -189,7 +192,10 @@ class ButtonRing {
         var levelColor: Int? = null
         var moving = true
         when (mode) {
-            Mode.IDLE -> moving = false
+            Mode.IDLE -> {
+                moving = false
+                if (toComputer) track = COMPUTER_TRACK
+            }
             Mode.RECORDING -> {
                 mic = RED
                 levelColor = RED
@@ -297,6 +303,9 @@ class ButtonRing {
         const val AMBER = 0xFFD97706.toInt()
         const val GOLD = 0xFFF2C46D.toInt()
         const val GREEN = 0xFF3FB68B.toInt()
+        /** Violet: dictation is typed on a computer. The pill's edge, and the idle track at part strength. */
+        const val VIOLET = 0xFFA78BFA.toInt()
+        const val COMPUTER_TRACK = 0xB3A78BFA.toInt()
 
         // Geometry, in dp, for a 44 dp button.
         const val TRACK_R_DP = 19.5f

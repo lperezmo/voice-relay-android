@@ -28,6 +28,17 @@ class ButtonRingTest {
         assertEquals(ButtonRing.WHITE, look.mic)
     }
 
+    @Test fun `with a computer chosen the idle track is violet, still, and gives way to a recording`() {
+        val ring = ButtonRing()
+        ring.toComputer = true
+        val idle = ring.look(10_000)
+        assertEquals(Mode.IDLE, idle.mode)
+        assertEquals(rgb(ButtonRing.VIOLET), rgb(idle.track!!))
+        assertFalse(idle.animating)
+        ring.dictation(Dictation.RECORDING, 10_000)
+        assertNull(ring.look(11_000).track)
+    }
+
     @Test fun `recording draws a red arc that counts the minute, with a red mic and level ring`() {
         val ring = ButtonRing()
         ring.dictation(Dictation.RECORDING, 0)

@@ -116,6 +116,16 @@ class TrackStops(val count: Int, val firstDp: Float, val stepDp: Float, val rail
         val TIMER = TrackStops(5, 35f, 48f, 12f)
         /** The same with a sixth stop, Say, when [AppSettings.timerSayStop] is on; a tick every 10 dp lands on each stop. */
         val TIMER_SAY = TrackStops(6, 31f, 40f, 10f)
+
+        /**
+         * The target track's stops (this phone and the computers that answer), [count] of them,
+         * spread evenly about the middle of the same 262 dp track, at most 120 dp apart.
+         */
+        fun target(count: Int): TrackStops {
+            val n = count.coerceAtLeast(1)
+            val step = if (n == 1) 120f else minOf(120f, (200f / (n - 1) / 10f).toInt() * 10f)
+            return TrackStops(n, 131f - step * (n - 1) / 2f, step, 10f)
+        }
     }
 }
 

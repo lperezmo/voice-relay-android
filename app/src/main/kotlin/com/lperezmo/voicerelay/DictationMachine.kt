@@ -87,6 +87,13 @@ class DictationMachine(
         fun replace(replacement: String): Boolean
     }
 
+    /** A paired computer that types the text instead of this phone ([ComputerClient]). */
+    interface ComputerTarget {
+        val name: String
+        /** Blocking. Null when the computer typed [text], else what went wrong, ready to show. */
+        fun type(text: String): String?
+    }
+
     interface Effects {
         // Settings and keys. Read at the moment the machine needs them.
         fun apiKey(): String
@@ -120,6 +127,8 @@ class DictationMachine(
         fun readFixTarget(): FixTarget?
         suspend fun inject(text: String): TextInjector.Outcome
         fun copyToClipboard(text: String)
+        /** The computer dictation is typed on, or null for this phone. */
+        fun computer(): ComputerTarget? = null
         val canUndo: Boolean
         fun undo(): TextInjector.UndoResult
 
@@ -383,8 +392,10 @@ class DictationMachine(
     private fun startLiveTyping(session: LiveSession) {
         partial.clear()
         pendingDraft = null
-        draft = fx.beginDraft()
-        fx.logInfo("Live typing: ${if (draft != null) "into the focused field" else "no editable field"}")
+        // Words for a computer are sent once, when they are final: nothing is typed on the phone.
+        val toComputer = fx.computer() != null
+        draft = if (toComputer) null else fx.beginDraft()
+        fx.logInfo("Live typing: ${if (toComputer) "off, the text goes to a computer" else if (draft != null) "into the focused field" else "no editable field"}")
         session.onDelta = { piece ->
             fx.post {
                 partial.append(piece)
@@ -682,6 +693,17 @@ class DictationMachine(
                 fx.copyToClipboard(text)
                 return fx.showFeedback("The field changed while you were dictating, final text copied to clipboard", 3500)
             }
+        }
+        val computer = if (draft == null || draft.typed == 0) fx.computer() else null
+        if (computer != null) {
+            val error = withContext(io) { computer.type(text) }
+            if (error == null) {
+                fx.delivered()
+                return fx.showFeedback(note ?: Computers.typed(computer.name))
+            }
+            // Not typed there: the words are kept, on the clipboard.
+            fx.copyToClipboard(text)
+            return fx.showFeedback("$error\n${Computers.COPIED_INSTEAD}", 4500)
         }
         val message = when (fx.inject(text)) {
             TextInjector.Outcome.INSERTED -> return offerUndo(note ?: "Inserted")
