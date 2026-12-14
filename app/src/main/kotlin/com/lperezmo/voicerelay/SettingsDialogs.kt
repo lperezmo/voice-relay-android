@@ -121,6 +121,79 @@ class SettingsDialogs(
     }
 
     /** OpenAI or Claude for cleanup and the grammar fix. Choosing Claude with no key asks for one. */
+    // --- Type on a computer ---
+
+    private fun computers() = Computers.fromJson(secrets.getComputers())
+
+    private fun typeOn(fingerprint: String) {
+        settings.typeOn = fingerprint
+        ComputerTileService.requestUpdate(activity)
+        refresh()
+    }
+
+    fun pickTypeOn() {
+        val list = computers()
+        if (list.isEmpty()) return promptAddComputer()
+        val names = listOf(Computers.THIS_PHONE) + list.map { it.name }
+        val current = list.indexOfFirst { it.fingerprint == settings.typeOn } + 1
+        AlertDialog.Builder(activity)
+            .setTitle("Dictation types on")
+            .setSingleChoiceItems(names.toTypedArray(), current) { dialog, which ->
+                dialog.dismiss()
+                typeOn(if (which == 0) "" else list[which - 1].fingerprint)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    fun promptAddComputer() {
+        val input = editText("voicerelay://computer?...", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        AlertDialog.Builder(activity)
+            .setTitle("Add a computer")
+            .setMessage(
+                "On the computer, run the Voice Relay receiver's setup. It shows a pairing link and a QR code. " +
+                    "Scan the code with the camera, or paste the link here."
+            )
+            .setView(padded(input))
+            .setPositiveButton("Add") { _, _ ->
+                val computer = Computers.parseLink(input.text.toString())
+                if (computer == null) toast("That is not a pairing link") else confirmAddComputer(computer)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Asks before a computer is added: a link can come from anywhere, and dictation would go to it. */
+    fun confirmAddComputer(computer: Computer) {
+        AlertDialog.Builder(activity)
+            .setTitle("Add this computer?")
+            .setMessage(Computers.confirmAdd(computer))
+            .setPositiveButton("Add and type there") { _, _ ->
+                secrets.setComputers(Computers.toJson(Computers.add(computers(), computer)))
+                typeOn(computer.fingerprint)
+                thread {
+                    val error = ComputerClient(computer).ping()
+                    activity.runOnUiThread { toast(error ?: "${computer.name} is ready") }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    fun pickRemoveComputer() {
+        val list = computers()
+        if (list.isEmpty()) return
+        AlertDialog.Builder(activity)
+            .setTitle("Remove a computer")
+            .setItems(list.map { it.name }.toTypedArray()) { _, which ->
+                val gone = list[which]
+                secrets.setComputers(Computers.toJson(Computers.remove(list, gone.fingerprint)))
+                typeOn(if (settings.typeOn == gone.fingerprint) "" else settings.typeOn)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     fun pickCleanupService() {
         val services = listOf(AppSettings.SERVICE_OPENAI, AppSettings.SERVICE_CLAUDE)
         AlertDialog.Builder(activity)

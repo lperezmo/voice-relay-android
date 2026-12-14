@@ -187,6 +187,16 @@ class DictationMachineTest {
             return injectOutcome
         }
         override fun copyToClipboard(text: String) { clipboard += text }
+        var computerError: String? = null
+        var computerOn = false
+        val sentToComputer = mutableListOf<String>()
+        override fun computer(): DictationMachine.ComputerTarget? = if (!computerOn) null else object : DictationMachine.ComputerTarget {
+            override val name = "Box"
+            override fun type(text: String): String? {
+                sentToComputer += text
+                return computerError
+            }
+        }
         override fun undo() = undoResult
 
         override fun showState(state: State) { states += state }
@@ -262,6 +272,38 @@ class DictationMachineTest {
     }
 
     private fun failed(msg: String = "offline") = OpenAiClient.Result(null, msg, 500)
+
+    // --- Type on a computer ---
+
+    @Test fun `with a computer chosen the text is typed there and not on the phone`() {
+        fx.computerOn = true
+        dictate()
+        assertEquals(listOf("hello"), fx.sentToComputer)
+        assertTrue(fx.injected.isEmpty())
+        assertTrue(fx.clipboard.isEmpty())
+        assertEquals("Typed on Box", lastFeedback())
+        assertEquals(State.IDLE, machine.state)
+    }
+
+    @Test fun `when the computer cannot be reached the text is kept on the clipboard`() {
+        fx.computerOn = true
+        fx.computerError = "Could not reach Box"
+        dictate()
+        assertTrue(fx.injected.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
+        assertEquals("Could not reach Box\nCopied to the clipboard instead", lastFeedback())
+    }
+
+    @Test fun `live words for a computer are not typed on the phone while talking`() {
+        fx.computerOn = true
+        fx.liveOn = true
+        val draft = FakeDraft()
+        fx.draft = draft
+        dictate()
+        assertTrue(draft.updates.isEmpty())
+        assertEquals(listOf("live words"), fx.sentToComputer)
+        assertTrue(fx.injected.isEmpty())
+    }
 
     // --- Taps ---
 

@@ -4,6 +4,7 @@
     <string name="accessibility_description">Shows the floating dictation button and types your dictated text into the field you are using. It watches which text field is focused so it knows where to type, and reads the text of a field only when you dictate into it, fix its grammar, or undo a change there. With Ask the Page on, it takes one picture of the screen when the Glyph canvas opens; the picture stays in memory, only the parts you circle (or the whole screen, when you tap the whole-screen button for that question) go to Anthropic with your handwriting, and it is gone when the canvas closes. The name of the app under the canvas and its screen title go with the question, as text.</string>
     <string name="fix_grammar">Fix grammar</string>
     <string name="buttons_tile_label">Voice Relay buttons</string>
+    <string name="computer_tile_label">Type on computer</string>
     <string name="buttons_tile_shown">Showing</string>
     <string name="buttons_tile_hidden">Hidden</string>
     <string name="buttons_tile_service_off">Service off, tap to fix</string>

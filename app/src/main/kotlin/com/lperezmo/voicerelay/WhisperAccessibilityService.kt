@@ -465,6 +465,15 @@ class WhisperAccessibilityService : AccessibilityService() {
 
         override suspend fun inject(text: String) = injector.inject(text)
         override fun copyToClipboard(text: String) = injector.copyToClipboard(text)
+        override fun computer(): DictationMachine.ComputerTarget? {
+            val typeOn = settings.typeOn
+            if (typeOn.isBlank()) return null
+            val computer = Computers.target(Computers.fromJson(secrets.getComputers()), typeOn) ?: return null
+            return object : DictationMachine.ComputerTarget {
+                override val name get() = computer.name
+                override fun type(text: String) = ComputerClient(computer).type(text)
+            }
+        }
         override val canUndo get() = injector.canUndo
         override fun undo() = injector.undo()
 

@@ -35,6 +35,10 @@ class DictationTab(host: SettingsHost) : TabPage(host, Tab.DICTATION, "Dictation
     // D3 Grammar fix
     private val fixRow: SettingsUi.Row
 
+    // D4 Type on a computer
+    private val typeOnRow: SettingsUi.Row
+    private val removeComputerRow: SettingsUi.Row
+
     /** Whether the Service and model fold is open; null until the first refresh (or a restore) decides. */
     private var serviceOpen: Boolean? = null
 
@@ -89,6 +93,17 @@ class DictationTab(host: SettingsHost) : TabPage(host, Tab.DICTATION, "Dictation
         fixRow = ui.row("Fix prompt") { dialogs.promptFixPrompt() }
         twoLines(fixRow)
         grammar.add(ui.group(fixRow.view, ui.note(DictationText.FIX_NOTE)))
+
+        val computer = ui.card(column, "Type on a computer")
+        typeOnRow = ui.row("Dictation types on") { dialogs.pickTypeOn() }
+        twoLines(typeOnRow)
+        computer.add(typeOnRow.view)
+        val addRow = ui.row("Add a computer", Computers.ADD_ROW) { dialogs.promptAddComputer() }
+        addRow.subtitle.maxLines = 3
+        computer.add(addRow.view)
+        removeComputerRow = ui.row("Remove a computer") { dialogs.pickRemoveComputer() }
+        twoLines(removeComputerRow)
+        computer.add(ui.group(removeComputerRow.view, ui.note(Computers.CARD_NOTE)))
     }
 
     override fun refresh() {
@@ -132,6 +147,11 @@ class DictationTab(host: SettingsHost) : TabPage(host, Tab.DICTATION, "Dictation
         cleanupModelRow.sub(modelLabel)
 
         fixRow.sub(settings.fixPrompt)
+
+        val computers = Computers.fromJson(host.secrets.getComputers())
+        typeOnRow.sub(Computers.typeOnRow(computers, settings.typeOn))
+        removeComputerRow.view.visibility = if (computers.isEmpty()) View.GONE else View.VISIBLE
+        removeComputerRow.sub(Computers.removeRow(computers))
     }
 
     override fun onSave(out: Bundle) {

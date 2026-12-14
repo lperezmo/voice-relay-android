@@ -59,6 +59,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A pairing link from the computer receiver (voicerelay://computer?...), scanned as a
+                 QR code or tapped. It only opens a dialog that asks before anything is added. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="voicerelay" android:host="computer" />
+            </intent-filter>
         </activity>
 
         <!-- Home > Open-source licenses, at the bottom of the settings screen. -->
@@ -138,6 +146,21 @@
             android:exported="true"
             android:icon="@drawable/ic_voice_mark"
             android:label="@string/buttons_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <!-- Quick Settings tile: switch dictation between this phone and a paired computer. -->
+        <service
+            android:name=".ComputerTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_voice_mark"
+            android:label="@string/computer_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

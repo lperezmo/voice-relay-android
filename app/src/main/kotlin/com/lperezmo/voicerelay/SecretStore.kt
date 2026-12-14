@@ -32,6 +32,11 @@ class SecretStore(context: Context) {
 
     fun setAnthropicKey(value: String) = encrypt(ANTHROPIC_CIPHERTEXT, value)
 
+    /** The paired computers ([Computers.toJson]); kept here because each holds its receiver's token. */
+    fun getComputers(): String = decrypt(COMPUTERS_CIPHERTEXT)
+
+    fun setComputers(json: String) = encrypt(COMPUTERS_CIPHERTEXT, json)
+
     private fun decrypt(name: String): String {
         val stored = prefs.getString(name, null) ?: return ""
         return try {
@@ -83,6 +88,7 @@ class SecretStore(context: Context) {
         const val PREFS = "voicerelay"
         const val KEY_CIPHERTEXT = "api_key_enc"
         const val ANTHROPIC_CIPHERTEXT = "anthropic_key_enc"
+        const val COMPUTERS_CIPHERTEXT = "computers_enc"
         const val LEGACY_PLAINTEXT = "api_key"
         const val ALIAS = "voicerelay_api_key"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"

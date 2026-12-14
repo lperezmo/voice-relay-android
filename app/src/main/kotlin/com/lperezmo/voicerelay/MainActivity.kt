@@ -94,6 +94,21 @@ class MainActivity : AppCompatActivity(), SettingsHost {
         refresh()
         for (page in pages.values) page.restore(savedInstanceState)
         updateBack()
+        if (savedInstanceState == null) pairFrom(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pairFrom(intent)
+    }
+
+    /** A pairing link opened from the camera or a browser: show the Dictation tab and ask before adding. */
+    private fun pairFrom(intent: Intent?) {
+        val computer = Computers.parseLink(intent?.dataString) ?: return
+        // Handled once: a rotation must not ask again.
+        intent?.data = null
+        select(Tab.DICTATION)
+        dialogs.confirmAddComputer(computer)
     }
 
     private fun askAtLaunch() {

@@ -25,6 +25,14 @@ class AppSettings(context: Context) {
         get() = prefs.getString("live_model", null) ?: DEFAULT_LIVE_MODEL
         set(v) = prefs.edit().putString("live_model", v).apply()
 
+    /**
+     * Where dictation is typed: blank for this phone, or the fingerprint of a paired
+     * computer ([Computers.target]). Blank by default, and again once that computer is removed.
+     */
+    var typeOn: String
+        get() = prefs.getString("type_on", null) ?: ""
+        set(v) = prefs.edit().putString("type_on", v).apply()
+
     var cleanupEnabled: Boolean
         get() = prefs.getBoolean("use_post_processing", true)
         set(v) = prefs.edit().putBoolean("use_post_processing", v).apply()
