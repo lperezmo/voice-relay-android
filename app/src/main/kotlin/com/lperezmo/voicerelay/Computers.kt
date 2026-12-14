@@ -95,31 +95,37 @@ object Computers {
     }
 
     /**
-     * The target pill's tap: from a computer back to this phone (blank), and from the phone to
-     * the computer used last ([last]), or the first one when that is gone. Blank with none paired.
+     * The stops of the target track, in order: this phone (null) first, then each paired computer
+     * that answers right now ([reachable], by fingerprint). The computer dictation goes to now
+     * stays even when it has stopped answering, so the way back to the phone is always there.
      */
-    fun flip(list: List<Computer>, typeOn: String, last: String): String = when {
-        target(list, typeOn) != null -> ""
-        else -> (target(list, last) ?: list.firstOrNull())?.fingerprint ?: ""
-    }
+    fun options(list: List<Computer>, reachable: Set<String>, typeOn: String): List<Computer?> =
+        listOf<Computer?>(null) + list.filter { it.fingerprint in reachable || it.fingerprint == typeOn }
 
-    /** The target pill's long press: the next computer, skipping the phone. Blank with none paired. */
-    fun nextComputer(list: List<Computer>, typeOn: String): String {
-        if (list.isEmpty()) return ""
-        val at = list.indexOfFirst { it.fingerprint == typeOn }
-        return list[(at + 1) % list.size].fingerprint
-    }
+    /** Whether the target pill shows: only when there is somewhere other than the phone to pick. */
+    fun pillShown(list: List<Computer>, reachable: Set<String>, typeOn: String): Boolean =
+        options(list, reachable, typeOn).size > 1
 
-    /** The word on the target pill: the computer's name, cut to fit, or "Phone". */
+    /**
+     * The short name on the target pill and its track: "Laptop" or "Desktop" when the computer's
+     * name says so, else the name itself cut to fit, and "Phone" for this phone.
+     */
     fun pillLabel(target: Computer?): String {
         val name = target?.name ?: return "Phone"
-        return if (name.length <= PILL_LABEL_MAX) name else name.take(PILL_LABEL_MAX - 1) + "\u2026"
+        return when {
+            name.contains("laptop", ignoreCase = true) -> "Laptop"
+            name.contains("desktop", ignoreCase = true) -> "Desktop"
+            name.length <= PILL_LABEL_MAX -> name
+            else -> name.take(PILL_LABEL_MAX - 2) + ".."
+        }
     }
 
-    const val PILL_LABEL_MAX = 12
+    const val PILL_LABEL_MAX = 10
 
-    /** The bubble after the target pill changes where dictation goes. */
+    /** The bubble after the target changes. */
     fun nowTyping(target: Computer?): String = if (target == null) "Dictation types on this phone" else "Dictation types on ${target.name}"
+
+    const val NOTHING_ANSWERS = "No computer is answering right now"
 
     fun typeBody(text: String): String = JSONObject().put("text", text).toString()
 
@@ -156,8 +162,8 @@ object Computers {
     const val ADD_ROW = "Run the Voice Relay receiver on a computer, then scan its code or paste its pairing link here."
 
     const val CARD_NOTE = "Your words go straight from this phone to the computer over your own network, encrypted. " +
-        "Both must be on the same Wi-Fi. Once a computer is paired, a pill under the mic " +
-        "shows where dictation goes: tap it to switch between the phone and the computer, hold it for the next computer. " +
+        "Both must be on the same Wi-Fi. While a paired computer is on and answering, a pill " +
+        "under the mic shows where dictation goes: tap it, then draw a V on its track to Phone or the computer. " +
         "The ring turns violet while a computer is chosen."
 
     fun removeRow(list: List<Computer>): String = list.joinToString(", ") { it.name }

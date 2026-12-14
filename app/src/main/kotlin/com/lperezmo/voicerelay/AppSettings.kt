@@ -31,15 +31,7 @@ class AppSettings(context: Context) {
      */
     var typeOn: String
         get() = prefs.getString("type_on", null) ?: ""
-        set(v) {
-            val edit = prefs.edit().putString("type_on", v)
-            // Remembered so the target pill's tap goes back to the computer used last.
-            if (v.isNotBlank()) edit.putString("last_computer", v)
-            edit.apply()
-        }
-
-    /** The computer [typeOn] last named, for [Computers.flip]. */
-    val lastComputer: String get() = prefs.getString("last_computer", null) ?: ""
+        set(v) = prefs.edit().putString("type_on", v).apply()
 
     var cleanupEnabled: Boolean
         get() = prefs.getBoolean("use_post_processing", true)

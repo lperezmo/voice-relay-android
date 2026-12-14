@@ -65,30 +65,54 @@ class ComputersTest {
         assertEquals("", Computers.next(emptyList(), ""))
     }
 
-    @Test fun `a tap on the pill goes to the last computer and back to the phone`() {
+    @Test fun `the track offers the phone and only the computers that answer`() {
         val list = listOf(laptop, desktop)
-        assertEquals(desktop.fingerprint, Computers.flip(list, "", desktop.fingerprint))
-        assertEquals("", Computers.flip(list, desktop.fingerprint, desktop.fingerprint))
-        assertEquals(laptop.fingerprint, Computers.flip(list, "", ""))
-        assertEquals(laptop.fingerprint, Computers.flip(list, "", "gone"))
-        assertEquals("", Computers.flip(emptyList(), "", fp))
+        assertEquals(listOf(null), Computers.options(list, emptySet(), ""))
+        assertEquals(listOf(null, laptop), Computers.options(list, setOf(laptop.fingerprint), ""))
+        assertEquals(listOf(null, laptop, desktop), Computers.options(list, setOf(laptop.fingerprint, desktop.fingerprint), ""))
+        assertFalse(Computers.pillShown(list, emptySet(), ""))
+        assertTrue(Computers.pillShown(list, setOf(desktop.fingerprint), ""))
     }
 
-    @Test fun `holding the pill goes through the computers and skips the phone`() {
+    @Test fun `the computer in use stays on the track when it stops answering, so there is a way back`() {
         val list = listOf(laptop, desktop)
-        assertEquals(laptop.fingerprint, Computers.nextComputer(list, ""))
-        assertEquals(desktop.fingerprint, Computers.nextComputer(list, laptop.fingerprint))
-        assertEquals(laptop.fingerprint, Computers.nextComputer(list, desktop.fingerprint))
-        assertEquals(laptop.fingerprint, Computers.nextComputer(listOf(laptop), laptop.fingerprint))
-        assertEquals("", Computers.nextComputer(emptyList(), ""))
+        assertEquals(listOf(null, laptop), Computers.options(list, emptySet(), laptop.fingerprint))
+        assertTrue(Computers.pillShown(list, emptySet(), laptop.fingerprint))
     }
 
-    @Test fun `the pill names the target, cut to fit`() {
+    @Test fun `the pill says Laptop or Desktop when the name does, else the name cut to fit`() {
         assertEquals("Phone", Computers.pillLabel(null))
-        assertEquals("DEV-LAPTOP", Computers.pillLabel(laptop))
-        assertEquals("a-very-long\u2026", Computers.pillLabel(laptop.copy(name = "a-very-long-hostname")))
+        assertEquals("Laptop", Computers.pillLabel(laptop))
+        assertEquals("Desktop", Computers.pillLabel(desktop))
+        assertEquals("box", Computers.pillLabel(laptop.copy(name = "box")))
+        assertEquals("a-very-l..", Computers.pillLabel(laptop.copy(name = "a-very-long-hostname")))
         assertEquals("Dictation types on this phone", Computers.nowTyping(null))
         assertEquals("Dictation types on DEV-LAPTOP", Computers.nowTyping(laptop))
+    }
+
+    @Test fun `the track's stops sit evenly about its middle`() {
+        val two = TrackStops.target(2)
+        assertEquals(71f, two.xDp(0), 0.01f)
+        assertEquals(191f, two.xDp(1), 0.01f)
+        val three = TrackStops.target(3)
+        assertEquals(listOf(31f, 131f, 231f), (0..2).map { three.xDp(it) })
+        val four = TrackStops.target(4)
+        assertEquals(131f, (four.xDp(0) + four.xDp(3)) / 2f, 0.01f)
+        assertTrue(four.xDp(0) >= 20f)
+        assertEquals(0, two.at(100f))
+        assertEquals(1, two.at(140f))
+    }
+
+    @Test fun `the track opens under the pill, or over it near the bottom of the screen`() {
+        val layout = PillLayout(1f, 56, 44, 8)
+        // Button on the right of a 400 x 800 screen; the pill's window spans 600..636.
+        val under = layout.targetTrack(336, 600, 636, 262, 76, 400, 800)
+        assertEquals(632, under.y)
+        assertEquals(336 + 50 - 262, under.x)
+        val over = layout.targetTrack(336, 740, 776, 262, 76, 400, 800)
+        assertEquals(740 + 4 - 76, over.y)
+        // Button on the left: the track starts at the button's edge.
+        assertEquals(8 + 6, layout.targetTrack(8, 600, 636, 262, 76, 400, 800).x)
     }
 
     @Test fun `the paired address is tried before the name`() {

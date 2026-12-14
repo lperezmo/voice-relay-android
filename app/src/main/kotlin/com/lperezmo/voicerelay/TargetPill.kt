@@ -7,31 +7,51 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.WindowManager
 import kotlin.math.abs
 
+/** One stop of the target track: this phone ([computer] null) or a paired computer. */
+class TargetOption(val computer: Computer?) {
+    val fingerprint: String get() = computer?.fingerprint ?: ""
+    val label: String get() = Computers.pillLabel(computer)
+    val color: Int get() = if (computer == null) Tuck.SAGE else ButtonRing.VIOLET
+}
+
+/** A small phone (upright) or screen (on a stand) around ([cx], [cy]), for the pill and the track's stops. */
+private fun drawTargetIcon(canvas: Canvas, computer: Boolean, cx: Float, cy: Float, dp: Float, line: Paint, box: RectF) {
+    if (computer) {
+        box.set(cx - 5.5f * dp, cy - 4.5f * dp, cx + 5.5f * dp, cy + 2.5f * dp)
+        canvas.drawRoundRect(box, 1.2f * dp, 1.2f * dp, line)
+        canvas.drawLine(cx - 3f * dp, cy + 5f * dp, cx + 3f * dp, cy + 5f * dp, line)
+    } else {
+        box.set(cx - 3.5f * dp, cy - 5.5f * dp, cx + 3.5f * dp, cy + 5.5f * dp)
+        canvas.drawRoundRect(box, 1.6f * dp, 1.6f * dp, line)
+    }
+}
+
 /**
  * The target pill under the button: where dictation is typed. It reads "Phone" with a small
- * phone, or a paired computer's name with a small screen and a violet edge. A tap switches
- * between the phone and the computer used last; holding it goes to the next computer.
- * Drawn like the Settings pill, which it sits under.
+ * phone, or the computer's short name with a small screen and a violet edge. A tap opens the
+ * target track ([TargetTrackView]); the pill itself changes nothing, so a stray touch cannot
+ * send dictation somewhere else. Drawn like the Settings pill, which it sits under.
  */
 class TargetPillView(context: Context) : View(context) {
 
     var onTap: (() -> Unit)? = null
-    var onHold: (() -> Unit)? = null
 
     /** The word on the pill, and whether it names a computer. */
     fun show(label: String, computer: Boolean) {
         if (label == this.label && computer == this.computer) return
         this.label = label
         this.computer = computer
-        contentDescription = if (computer) "Dictation types on $label. Tap for this phone." else "Dictation types on this phone. Tap for the computer."
+        contentDescription = "Dictation types on ${if (computer) label else "this phone"}. Tap to choose."
         invalidate()
     }
 
@@ -50,17 +70,11 @@ class TargetPillView(context: Context) : View(context) {
     private val icon = RectF()
     private var downX = 0f
     private var downY = 0f
-    private var held = false
-    private val hold = Runnable {
-        held = true
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        onHold?.invoke()
-    }
 
     init {
         isHapticFeedbackEnabled = true
         isClickable = true
-        contentDescription = "Dictation types on this phone. Tap for the computer."
+        contentDescription = "Dictation types on this phone. Tap to choose."
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -82,16 +96,7 @@ class TargetPillView(context: Context) : View(context) {
         val start = (width - iconW - gap - labelW) / 2f
         val cy = height / 2f
         line.strokeWidth = 1.4f * dp
-        if (computer) {
-            // A screen on a short stand.
-            icon.set(start, cy - 4.5f * dp, start + iconW, cy + 2.5f * dp)
-            canvas.drawRoundRect(icon, 1.2f * dp, 1.2f * dp, line)
-            canvas.drawLine(start + 2.5f * dp, cy + 5f * dp, start + iconW - 2.5f * dp, cy + 5f * dp, line)
-        } else {
-            // An upright phone.
-            icon.set(start + 2f * dp, cy - 5.5f * dp, start + iconW - 2f * dp, cy + 5.5f * dp)
-            canvas.drawRoundRect(icon, 1.6f * dp, 1.6f * dp, line)
-        }
+        drawTargetIcon(canvas, computer, start + iconW / 2f, cy, dp, line, icon)
         canvas.drawText(label, start + iconW + gap, cy - (text.ascent() + text.descent()) / 2f, text)
     }
 
@@ -101,20 +106,14 @@ class TargetPillView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
-                held = false
-                postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
             }
-            MotionEvent.ACTION_MOVE ->
-                if (abs(event.rawX - downX) + abs(event.rawY - downY) >= Tuck.TAP_SLOP_DP * dp) removeCallbacks(hold)
             MotionEvent.ACTION_UP -> {
-                removeCallbacks(hold)
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
-                if (!held && moved < Tuck.TAP_SLOP_DP * dp) {
+                if (moved < Tuck.TAP_SLOP_DP * dp) {
                     performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     performClick()
                 }
             }
-            MotionEvent.ACTION_CANCEL -> removeCallbacks(hold)
         }
         return true
     }
@@ -126,22 +125,47 @@ class TargetPillView(context: Context) : View(context) {
         return true
     }
 
-    override fun onDetachedFromWindow() {
-        removeCallbacks(hold)
-        super.onDetachedFromWindow()
-    }
-
     companion object {
-        /** The window: wide enough for a computer's name, with room around the pill for a finger. */
-        const val WINDOW_W_DP = 116
+        /** The window: the drawn pill with room around it for a finger. */
+        const val WINDOW_W_DP = 96
         const val WINDOW_H_DP = 36
     }
 }
 
 /**
- * Shows, places and takes down the [TargetPillView] window for the service, the way
- * [SettingsPill] does for its pill. [drawnBelow] is how far what is drawn above it (the Glyph
- * pill, the Settings pill) reaches past the button's window. Everything runs on the main thread.
+ * The target track, opened from [TargetPillView]: one stop for this phone and one for each
+ * computer that answers. Taps do nothing: a stop is picked with a V drawn on the track, like
+ * the volume presets; the gesture and the drawing are [VTrackView]'s.
+ */
+class TargetTrackView(context: Context, private val options: List<TargetOption>) :
+    VTrackView(context, TrackStops.target(options.size)) {
+
+    var onCommit: ((TargetOption) -> Unit)? = null
+
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0xFFFFFFFF.toInt()
+        strokeWidth = 1.4f * dp
+    }
+    private val box = RectF()
+
+    init {
+        contentDescription = "Where dictation is typed. Hold, dip down, slide to a stop, then rise to apply."
+    }
+
+    override fun label(i: Int) = options[i].label
+    override fun color(i: Int) = options[i].color
+    override fun picked(i: Int) { onCommit?.invoke(options[i]) }
+    override fun drawInStop(canvas: Canvas, i: Int, cx: Float, cy: Float) =
+        drawTargetIcon(canvas, options[i].computer != null, cx, cy, dp, line, box)
+}
+
+/**
+ * Shows, places and takes down the target pill and its track for the service, the way
+ * [SettingsPill] does for its pill. [drawnBelow] is how far what is drawn above the pill (the
+ * Glyph pill, the Settings pill) reaches past the button's window. [options] are the track's
+ * stops as they stand now and [current] the fingerprint dictation goes to (blank for the phone).
+ * Everything runs on the main thread.
  */
 class TargetPill(
     private val service: AccessibilityService,
@@ -150,14 +174,25 @@ class TargetPill(
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
     private val drawnBelow: () -> Int,
-    private val onTap: () -> Unit,
-    private val onHold: () -> Unit,
+    private val options: () -> List<TargetOption>,
+    private val current: () -> String,
+    /** The track is about to open: close what else is open, and look again for who answers. */
+    private val onOpen: () -> Unit,
+    private val onPick: (TargetOption) -> Unit,
+    private val onActivity: () -> Unit,
+    private val showFeedback: (String, Long) -> Unit,
 ) {
     private var view: TargetPillView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var track: TargetTrackView? = null
+    private var trackParams: WindowManager.LayoutParams? = null
     private var alpha = 1f
     private var label = "Phone"
     private var computer = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val closeTrack = Runnable { hideTrack() }
+    /** A tap on the pill closes an open track through its outside touch first; this keeps it from reopening. */
+    private var closedOutsideAt = 0L
 
     private val dp get() = service.resources.displayMetrics.density
     private val screenW get() = service.resources.displayMetrics.widthPixels
@@ -183,8 +218,7 @@ class TargetPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
         val v = TargetPillView(service).also {
-            it.onTap = onTap
-            it.onHold = onHold
+            it.onTap = { pillTapped() }
             it.alpha = alpha
             it.show(label, computer)
         }
@@ -193,7 +227,9 @@ class TargetPill(
         params = p
     }
 
+    /** Takes the pill down, and its track with it. */
     fun hide() {
+        hideTrack()
         val v = view ?: return
         v.animate().cancel()
         wm.removeView(v)
@@ -205,6 +241,10 @@ class TargetPill(
         val v = view ?: return
         val p = params ?: return
         if (position(p, bubble)) wm.updateViewLayout(v, p)
+        val t = track ?: return
+        val tp = trackParams ?: return
+        positionTrack(tp, bubble, p)
+        wm.updateViewLayout(t, tp)
     }
 
     /** Re-adds it over the button's window, which was just raised over it. */
@@ -223,11 +263,104 @@ class TargetPill(
     /** How far its window reaches past the bottom of the button's window, for the button's bounds. */
     fun below(): Int = layout().settingsBelow(drawnBelow(), (TargetPillView.WINDOW_H_DP * dp).toInt())
 
+    val trackOpen: Boolean get() = track != null
+
+    /** The stops changed (a computer started or stopped answering): an open track is drawn again with them. */
+    fun optionsChanged() {
+        if (track == null) return
+        hideTrack()
+        showTrack(quiet = true)
+    }
+
+    private fun pillTapped() {
+        onActivity()
+        when {
+            track != null -> hideTrack()
+            SystemClock.uptimeMillis() - closedOutsideAt > REOPEN_GUARD_MS -> {
+                onOpen()
+                showTrack(quiet = false)
+            }
+        }
+    }
+
+    private fun showTrack(quiet: Boolean) {
+        if (track != null) return
+        val bubble = bubble() ?: return
+        val pill = params ?: return
+        val stops = options()
+        if (stops.size < 2) {
+            if (!quiet) showFeedback(Computers.NOTHING_ANSWERS, FEEDBACK_MS)
+            return
+        }
+        val p = WindowManager.LayoutParams(
+            (VTrackView.W_DP * dp).toInt(), (VTrackView.H_DP * dp).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            // Outside touches are reported (to close the track) and still reach the app.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        positionTrack(p, bubble, pill)
+        val now = current()
+        val t = TargetTrackView(service, stops).apply {
+            current = stops.indexOfFirst { it.fingerprint == now }
+            onTouch = { handler.removeCallbacks(closeTrack); onActivity() }
+            onCommit = { option ->
+                onPick(option)
+                scheduleClose(CLOSE_AFTER_PICK_MS)
+            }
+            onTap = {
+                showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
+                scheduleClose(IDLE_MS)
+            }
+            onCancel = {
+                showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
+                scheduleClose(IDLE_MS)
+            }
+            onOutside = {
+                closedOutsideAt = SystemClock.uptimeMillis()
+                hideTrack()
+            }
+        }
+        wm.addView(t, p)
+        track = t
+        trackParams = p
+        scheduleClose(IDLE_MS)
+    }
+
+    /** Closes the track if it is open. Safe to call at any time. */
+    fun hideTrack() {
+        handler.removeCallbacks(closeTrack)
+        val t = track ?: return
+        wm.removeView(t)
+        track = null
+        trackParams = null
+    }
+
+    private fun scheduleClose(delayMs: Long) {
+        handler.removeCallbacks(closeTrack)
+        handler.postDelayed(closeTrack, delayMs)
+    }
+
+    private fun positionTrack(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams, pill: WindowManager.LayoutParams) {
+        val spot = layout().targetTrack(bubble.x, pill.y, pill.y + pill.height, p.width, p.height, screenW, screenH)
+        p.x = spot.x
+        p.y = spot.y
+    }
+
+    /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
         val spot = layout().settingsPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
         if (spot.x == p.x && spot.y == p.y) return false
         p.x = spot.x
         p.y = spot.y
         return true
+    }
+
+    private companion object {
+        const val FEEDBACK_MS = 2000L
+        /** An open track closes itself after this long untouched, like the volume track. */
+        const val IDLE_MS = 6000L
+        const val CLOSE_AFTER_PICK_MS = 700L
+        const val REOPEN_GUARD_MS = 800L
     }
 }

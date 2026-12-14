@@ -66,6 +66,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         private const val WAKE_FADE_MS = 120L
         /** While something keeps the cluster awake, how often dimming is looked at again. */
         private const val DIM_RECHECK_MS = 1000L
+        /** How often, at most, a touch asks the paired computers whether they are on. */
+        private const val PROBE_EVERY_MS = 20_000L
         /** While the lock screen is up, how often it is looked at again. */
         private const val LOCK_RECHECK_MS = 1000L
         /** A touch this recent keeps the cluster open at unlock: longer than a double tap takes. */
@@ -124,6 +126,11 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var targetPill: TargetPill
     /** The paired computers, read when the service starts and whenever they or the target change ([refreshTarget]). */
     private var computers: List<Computer> = emptyList()
+    /** The paired computers that answered the last look ([probeComputers]), by fingerprint. */
+    private var reachable: Set<String> = emptySet()
+    private var probing = false
+    private var probedAt = 0L
+    private var targetPillShown = false
     /** The Say stop on the timer track: the "hey timer" request without the phrase. Made the first time it is picked. */
     private var sayFlow: TimerVoiceFlow? = null
     /** The microphone in a timer's row ([TimerRenameVoice]). */
@@ -210,8 +217,15 @@ class WhisperAccessibilityService : AccessibilityService() {
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
             drawnBelow = { targetDrawnBelow() },
-            onTap = { switchTarget(hold = false) },
-            onHold = { switchTarget(hold = true) },
+            options = { Computers.options(computers, reachable, settings.typeOn).map { TargetOption(it) } },
+            current = { settings.typeOn },
+            onOpen = {
+                pills.hidePopups()
+                probeComputers(force = true)
+            },
+            onPick = { option -> pickTarget(option) },
+            onActivity = { touched() },
+            showFeedback = { text, ms -> showFeedback(text, ms) },
         )
         renameVoice = TimerRenameVoice(
             this, settings, handler,
@@ -483,7 +497,10 @@ class WhisperAccessibilityService : AccessibilityService() {
             val computer = Computers.target(computers, settings.typeOn) ?: return null
             return object : DictationMachine.ComputerTarget {
                 override val name get() = computer.name
-                override fun type(text: String) = ComputerClient(computer).type(text)
+                override fun type(text: String) = ComputerClient(computer).type(text).also { error ->
+                    // It did not take the text: look again, so the pill stops offering it if it is off.
+                    if (error != null) handler.post { probeComputers(force = true) }
+                }
             }
         }
         override val canUndo get() = injector.canUndo
@@ -584,6 +601,7 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     private fun touched() {
         val now = SystemClock.uptimeMillis()
+        probeComputers(force = false)
         skipUnlockTuck(now)
         lastTouchAt = now
         ring.touched(now)
@@ -688,13 +706,14 @@ class WhisperAccessibilityService : AccessibilityService() {
     // --- Target pill: where dictation is typed ---
 
     /**
-     * Shows the target pill once a computer is paired, whenever the cluster is open. Unlike the
-     * Settings pill it stays on the lock screen: dictation works there, so where it goes must show.
+     * Shows the target pill whenever the cluster is open and there is a computer to pick: one that
+     * answers now, or the one dictation already goes to. Unlike the Settings pill it stays on the
+     * lock screen: dictation works there, so where it goes must show.
      */
     private fun showTargetPill() {
         if (!::targetPill.isInitialized) return
         val open = SettingsPill.shows(
-            enabled = computers.isNotEmpty(),
+            enabled = Computers.pillShown(computers, reachable, settings.typeOn),
             clusterHidden = buttonsHidden || overlayView == null,
             tucked = tucked,
             popupsOpen = pills.popupsOpen(),
@@ -715,29 +734,63 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * The paired computers or the chosen target changed (in Settings, on the tile or on the
-     * pill): reads them again and redraws the pill and the ring. Safe to call at any time.
+     * track): reads them again and redraws the pill and the ring. Safe to call at any time.
      */
     fun refreshTarget() {
         if (!::targetPill.isInitialized) return
-        val had = computers.isNotEmpty()
         computers = Computers.fromJson(secrets.getComputers())
+        reachable = reachable.filter { print -> computers.any { it.fingerprint == print } }.toSet()
+        drawTarget()
+        probeComputers(force = true)
+        ComputerTileService.requestUpdate(this)
+    }
+
+    /** The pill, its track and the ring, from what is known now. */
+    private fun drawTarget() {
         val target = Computers.target(computers, settings.typeOn)
         ring.toComputer = target != null
         button?.refresh()
         targetPill.set(Computers.pillLabel(target), target != null)
+        targetPill.optionsChanged()
         showTargetPill()
-        // The pill needs room under the button when it first appears.
-        if (had != computers.isNotEmpty() && !buttonsHidden && !tucked) settleBubble()
-        ComputerTileService.requestUpdate(this)
+        // The pill needs room under the button when it appears, and gives it back when it goes.
+        val shown = Computers.pillShown(computers, reachable, settings.typeOn)
+        if (shown != targetPillShown) {
+            targetPillShown = shown
+            if (!buttonsHidden && !tucked && overlayView != null) settleBubble()
+        }
     }
 
-    /** The target pill was tapped (phone or the last computer) or held (the next computer). */
-    private fun switchTarget(hold: Boolean) {
+    /**
+     * Asks each paired computer whether it is there, off the main thread, so the pill and its
+     * track only offer the ones that are on. Runs when the button or a pill is touched, at most
+     * once every [PROBE_EVERY_MS] unless [force]d (the track opening, a failed send).
+     */
+    private fun probeComputers(force: Boolean) {
+        if (!::targetPill.isInitialized || computers.isEmpty() || probing) return
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - probedAt < PROBE_EVERY_MS) return
+        probing = true
+        probedAt = now
+        val asked = computers
+        Thread {
+            val answered = asked.filter { ComputerClient(it).ping() == null }.map { it.fingerprint }.toSet()
+            handler.post {
+                probing = false
+                if (asked != computers || answered == reachable) return@post
+                reachable = answered
+                drawTarget()
+            }
+        }.start()
+    }
+
+    /** A V on the target track picked [option]. */
+    private fun pickTarget(option: TargetOption) {
         touched()
-        settings.typeOn = if (hold) Computers.nextComputer(computers, settings.typeOn)
-        else Computers.flip(computers, settings.typeOn, settings.lastComputer)
-        refreshTarget()
-        showFeedback(Computers.nowTyping(Computers.target(computers, settings.typeOn)), 1800)
+        settings.typeOn = option.fingerprint
+        drawTarget()
+        ComputerTileService.requestUpdate(this)
+        showFeedback(Computers.nowTyping(option.computer), 1800)
     }
 
     /** The Settings pill was tapped: open Voice Relay, closing whatever the pills have open. */
@@ -1105,7 +1158,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }.getOrElse { android.graphics.Rect(0, 0, screenW, screenH) }
         val hideAbove = if (settings.tuckAway && settings.tuckHide == Tuck.Hide.PILL) edge.hideAbove() else 0
         val settingsBelow = if (settings.settingsPillEnabled && ::settingsPill.isInitialized) settingsPill.below() else 0
-        val targetBelow = if (computers.isNotEmpty() && ::targetPill.isInitialized) targetPill.below() else 0
+        val targetBelow = if (::targetPill.isInitialized && Computers.pillShown(computers, reachable, settings.typeOn)) targetPill.below() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
             ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, targetBelow),
