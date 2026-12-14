@@ -32,6 +32,7 @@ class ComputerTileService : TileService() {
         val list = Computers.fromJson(SecretStore(this).getComputers())
         if (list.isEmpty()) return openApp()
         settings.typeOn = Computers.next(list, settings.typeOn)
+        WhisperAccessibilityService.instance?.refreshTarget()
         render()
     }
 

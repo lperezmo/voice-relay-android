@@ -128,6 +128,7 @@ class SettingsDialogs(
     private fun typeOn(fingerprint: String) {
         settings.typeOn = fingerprint
         ComputerTileService.requestUpdate(activity)
+        WhisperAccessibilityService.instance?.refreshTarget()
         refresh()
     }
 

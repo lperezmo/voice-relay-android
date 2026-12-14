@@ -94,6 +94,33 @@ object Computers {
         return list.getOrNull(at + 1)?.fingerprint ?: ""
     }
 
+    /**
+     * The target pill's tap: from a computer back to this phone (blank), and from the phone to
+     * the computer used last ([last]), or the first one when that is gone. Blank with none paired.
+     */
+    fun flip(list: List<Computer>, typeOn: String, last: String): String = when {
+        target(list, typeOn) != null -> ""
+        else -> (target(list, last) ?: list.firstOrNull())?.fingerprint ?: ""
+    }
+
+    /** The target pill's long press: the next computer, skipping the phone. Blank with none paired. */
+    fun nextComputer(list: List<Computer>, typeOn: String): String {
+        if (list.isEmpty()) return ""
+        val at = list.indexOfFirst { it.fingerprint == typeOn }
+        return list[(at + 1) % list.size].fingerprint
+    }
+
+    /** The word on the target pill: the computer's name, cut to fit, or "Phone". */
+    fun pillLabel(target: Computer?): String {
+        val name = target?.name ?: return "Phone"
+        return if (name.length <= PILL_LABEL_MAX) name else name.take(PILL_LABEL_MAX - 1) + "\u2026"
+    }
+
+    const val PILL_LABEL_MAX = 12
+
+    /** The bubble after the target pill changes where dictation goes. */
+    fun nowTyping(target: Computer?): String = if (target == null) "Dictation types on this phone" else "Dictation types on ${target.name}"
+
     fun typeBody(text: String): String = JSONObject().put("text", text).toString()
 
     /** Whether [der], the certificate a server showed, is the paired computer's. */
@@ -129,7 +156,9 @@ object Computers {
     const val ADD_ROW = "Run the Voice Relay receiver on a computer, then scan its code or paste its pairing link here."
 
     const val CARD_NOTE = "Your words go straight from this phone to the computer over your own network, encrypted. " +
-        "Both must be on the same Wi-Fi. The Quick Settings tile \"Type on computer\" switches without opening the app."
+        "Both must be on the same Wi-Fi. Once a computer is paired, a pill under the mic " +
+        "shows where dictation goes: tap it to switch between the phone and the computer, hold it for the next computer. " +
+        "The ring turns violet while a computer is chosen."
 
     fun removeRow(list: List<Computer>): String = list.joinToString(", ") { it.name }
 

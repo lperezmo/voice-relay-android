@@ -65,6 +65,32 @@ class ComputersTest {
         assertEquals("", Computers.next(emptyList(), ""))
     }
 
+    @Test fun `a tap on the pill goes to the last computer and back to the phone`() {
+        val list = listOf(laptop, desktop)
+        assertEquals(desktop.fingerprint, Computers.flip(list, "", desktop.fingerprint))
+        assertEquals("", Computers.flip(list, desktop.fingerprint, desktop.fingerprint))
+        assertEquals(laptop.fingerprint, Computers.flip(list, "", ""))
+        assertEquals(laptop.fingerprint, Computers.flip(list, "", "gone"))
+        assertEquals("", Computers.flip(emptyList(), "", fp))
+    }
+
+    @Test fun `holding the pill goes through the computers and skips the phone`() {
+        val list = listOf(laptop, desktop)
+        assertEquals(laptop.fingerprint, Computers.nextComputer(list, ""))
+        assertEquals(desktop.fingerprint, Computers.nextComputer(list, laptop.fingerprint))
+        assertEquals(laptop.fingerprint, Computers.nextComputer(list, desktop.fingerprint))
+        assertEquals(laptop.fingerprint, Computers.nextComputer(listOf(laptop), laptop.fingerprint))
+        assertEquals("", Computers.nextComputer(emptyList(), ""))
+    }
+
+    @Test fun `the pill names the target, cut to fit`() {
+        assertEquals("Phone", Computers.pillLabel(null))
+        assertEquals("DEV-LAPTOP", Computers.pillLabel(laptop))
+        assertEquals("a-very-long\u2026", Computers.pillLabel(laptop.copy(name = "a-very-long-hostname")))
+        assertEquals("Dictation types on this phone", Computers.nowTyping(null))
+        assertEquals("Dictation types on DEV-LAPTOP", Computers.nowTyping(laptop))
+    }
+
     @Test fun `the paired address is tried before the name`() {
         assertEquals(listOf("https://192.168.1.242:18131/type", "https://dev-laptop.local:18131/type"), laptop.urls("/type"))
         assertEquals(listOf("https://[fe80::1]:18131/ping"), laptop.copy(host = "", ip = "fe80::1").urls("/ping"))
