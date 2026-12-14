@@ -26,7 +26,8 @@ are off until you turn them on:
   key) cleans up the transcript and fixes grammar instead of OpenAI's text model.
 - **Type on a computer**: dictate on the phone and the text is typed wherever the cursor is on
   your Linux computer, through a small receiver you run there (see [computer/](computer/README.md)).
-  A Quick Settings tile switches between the phone and the computer.
+  While a paired computer is on, a pill under the mic shows where dictation goes: tap it and draw
+  a V on its track to pick the phone or the computer. The ring is violet while a computer is chosen.
 - **An arrow pad** for remote desktop sessions and terminals, where a phone keyboard has no
   arrow keys.
 - **Volume presets** (Silent + Do Not Disturb for an hour, Mute, Medium, Loud) on one gesture.

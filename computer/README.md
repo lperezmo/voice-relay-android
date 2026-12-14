@@ -22,8 +22,9 @@ the phone's camera, or paste the link into **Voice Relay > Dictation > Type on a
 computer**. The link holds the receiver's secret token: treat it like a password. Run
 `voice_relay_receiver.py pair` to see it again.
 
-On the phone, **Dictation types on** chooses between this phone and a paired computer. The Quick
-Settings tile **Type on computer** switches without opening the app.
+On the phone, a pill appears under the mic while the computer is on and answering. Tap it and
+draw a V on its track (dip, slide, rise) to pick the phone or the computer. **Dictation types on**
+in the app does the same, and so does the Quick Settings tile **Type on computer**.
 
 If the computer has a firewall, allow TCP port 18131 from your local network.
 
