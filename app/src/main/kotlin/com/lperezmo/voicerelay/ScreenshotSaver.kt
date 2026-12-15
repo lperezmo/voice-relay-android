@@ -131,6 +131,8 @@ class ScreenshotSaver(private val service: AccessibilityService) {
             if (saved != null) {
                 putExtra(Intent.EXTRA_STREAM, saved)
                 clipData = ClipData.newRawUri(null, saved)
+                // Tells this share from the last one, so it is not taken for the same one again.
+                identifier = saved.toString()
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

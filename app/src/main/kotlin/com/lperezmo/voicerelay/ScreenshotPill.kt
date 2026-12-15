@@ -15,6 +15,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.core.view.ViewCompat
 import kotlin.math.abs
 
 /**
@@ -42,7 +43,7 @@ class ScreenshotPillView(context: Context) : View(context) {
     init {
         isHapticFeedbackEnabled = true
         isClickable = true
-        contentDescription = "Screenshot. Tap to choose where it goes."
+        contentDescription = "Screenshot. Tap to open its track."
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -128,6 +129,13 @@ class ScreenshotTrackView(context: Context, private val options: List<Screenshot
 
     init {
         contentDescription = "Screenshot. Hold, dip down, slide to a stop, then rise to take it."
+        // A screen reader cannot draw the V: each stop is also an action of the track.
+        for (stop in options) {
+            ViewCompat.addAccessibilityAction(this, stop.spoken) { _, _ ->
+                onCommit?.invoke(stop)
+                true
+            }
+        }
     }
 
     override fun label(i: Int) = options[i].label
@@ -171,7 +179,7 @@ class ScreenshotPill(
     private val stops: () -> List<ScreenshotStop>,
     /** The pill was tapped with the track shut: close what else is open. False keeps the track shut. */
     private val onOpen: () -> Boolean,
-    /** A V was completed on a stop. The track is already on its way down. */
+    /** A V was completed on a stop. The track's window is gone by now. */
     private val onPick: (ScreenshotStop) -> Unit,
     /** The track opened or closed. */
     private val onTrackChanged: () -> Unit,
@@ -280,14 +288,19 @@ class ScreenshotPill(
         // Set one by one, not in an apply: there "handler" would be the view's own.
         val t = ScreenshotTrackView(service, options)
         t.onTouch = {
-            handler.removeCallbacks(closeTrack)
+            // Counted again from each touch, so a touch that Android takes away cannot leave the track up for good.
+            scheduleClose(IDLE_MS)
             onActivity()
         }
         t.onCommit = { stop ->
-            // The track must be gone before the picture is taken; it comes down once this touch is dealt with.
-            handler.removeCallbacks(closeTrack)
-            handler.post(closeTrack)
-            onPick(stop)
+            // The track must be gone before the picture is taken: once this touch is dealt with
+            // its window is removed at once, and only then is the stop acted on.
+            handler.post {
+                if (track === t) {
+                    takeDownTrack(immediate = true)
+                    onPick(stop)
+                }
+            }
         }
         t.onTap = {
             showFeedback(ScreenshotStops.TAPS, FEEDBACK_MS)
@@ -309,10 +322,13 @@ class ScreenshotPill(
     }
 
     /** Closes the track if it is open. Safe to call at any time. */
-    fun hideTrack() {
+    fun hideTrack() = takeDownTrack(immediate = false)
+
+    /** [immediate] removes the window before returning; not to be asked for from inside the track's own touch. */
+    private fun takeDownTrack(immediate: Boolean) {
         handler.removeCallbacks(closeTrack)
         val t = track ?: return
-        wm.removeView(t)
+        if (immediate) wm.removeViewImmediate(t) else wm.removeView(t)
         track = null
         trackParams = null
         onTrackChanged()

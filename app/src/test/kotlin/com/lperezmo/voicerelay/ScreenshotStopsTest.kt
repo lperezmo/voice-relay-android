@@ -45,6 +45,7 @@ class ScreenshotStopsTest {
             assertNotNull(stop.app)
             assertTrue(stop.activity!!.startsWith(stop.pkg!! + "."))
             assertTrue(stop.done, stop.done.startsWith(ScreenshotFile.SAVED))
+            assertTrue(stop.done, stop.done.endsWith(stop.app!!))
             assertTrue(stop.notPassed, stop.notPassed.startsWith(ScreenshotFile.SAVED))
             assertTrue(stop.notPassed, stop.notPassed.contains(stop.app!!))
         }
@@ -57,6 +58,10 @@ class ScreenshotStopsTest {
             assertTrue(stops.xDp(0) >= 15f)
             assertTrue(stops.xDp(n - 1) <= VTrackView.W_DP - 15f)
         }
+    }
+
+    @Test fun `every stop has its own name for a screen reader`() {
+        assertEquals(ScreenshotStop.entries.size, ScreenshotStop.entries.map { it.spoken }.toSet().size)
     }
 
     @Test fun `the labels are short enough to sit under their stops`() {

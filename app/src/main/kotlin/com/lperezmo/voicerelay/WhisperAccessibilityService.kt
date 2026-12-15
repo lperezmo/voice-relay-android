@@ -396,6 +396,7 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        destroyed = true
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
@@ -743,6 +744,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private var shotBusy = false
     /** What the screenshot being taken is for: the stop picked on the track. */
     private var shotStop = ScreenshotStop.SAVE
+    /** Set as the service is taken down: a closing track must not bring the target pill back. */
+    private var destroyed = false
     /** True while the button and pills are invisible so they stay out of a screenshot. */
     private var shotHiding = false
     /** Names the screenshot being waited for. Giving up on one moves it on, so a late answer is told apart and dropped. */
@@ -893,7 +896,7 @@ class WhisperAccessibilityService : AccessibilityService() {
      * lock screen: dictation works there, so where it goes must show.
      */
     private fun showTargetPill() {
-        if (!::targetPill.isInitialized) return
+        if (!::targetPill.isInitialized || destroyed) return
         val open = SettingsPill.shows(
             enabled = Computers.pillShown(computers, reachable, settings.typeOn),
             clusterHidden = buttonsHidden || overlayView == null,
@@ -901,7 +904,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             popupsOpen = pills.popupsOpen(),
             locked = false,
         )
-        // The open screenshot track lies where this pill would be.
+        // The open screenshot track lies where this pill would be, unless it had to open upward.
         val covered = ::screenshotPill.isInitialized && screenshotPill.trackOpen
         if (open && !covered) targetPill.show() else targetPill.hide()
     }

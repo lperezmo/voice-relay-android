@@ -70,13 +70,14 @@ are off until you turn them on:
 - **Screenshot pill** (on by default): a small Screenshot pill under the Settings pill takes a
   picture of the screen with no sound, no flash and no side buttons. A tap on the pill takes
   nothing: it opens a track, and a V drawn on the track (dip, slide to a stop, rise) takes the
-  picture. The stops are **Save**, **PC** (shown when Tidy Files is installed) and **Claude**
-  (shown when Phone Relay is installed). Every stop saves a PNG in the phone's screenshots folder
-  (`DCIM/Screenshots` on Samsung, `Pictures/Screenshots` elsewhere). PC then hands the picture to
-  Tidy Files' Send to Desktop, and Claude to Phone Relay's Send to Claude, which puts it in the
-  Phone MCP inbox. The button and its pills are left out of the picture, and a short line by the
-  button says what was done. Android limits how often one can be taken (about one a second), and
-  apps that block screenshots come out black. It hides while the phone is locked.
+  picture. The stops are **Save**, **PC** (shown when Tidy Files, a separate app, is installed)
+  and **Claude** (shown when Phone Relay is installed). Every stop saves a PNG in the phone's
+  screenshots folder (`DCIM/Screenshots` on Samsung, `Pictures/Screenshots` elsewhere). PC then
+  hands the picture to Tidy Files' Send to Desktop, and Claude to Phone Relay's Send to Claude,
+  which puts it in the Phone MCP inbox. The button and its pills are left out of the picture, and
+  a short line by the button says what was done. Android limits how often one can be taken
+  (about one a second), and apps that block screenshots come out black. It hides while the phone
+  is locked.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -623,7 +624,7 @@ its own page.
 | Tuck away | on | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
 | Tuck sooner with | Hide pill | The Hide pill over the button, or an edge strip and a push toward it. |
 | Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
-| Screenshot pill | on | A small pill under the Settings pill that opens the screenshot track: a drawn V takes a screenshot with no sound and no side buttons, and saves it, sends it to the PC (Tidy Files) or sends it to Claude (Phone Relay). Not shown while the phone is locked. |
+| Screenshot pill | on | A small pill under the Settings pill that opens the screenshot track: a drawn V takes a screenshot with no sound and no side buttons and saves it. The PC stop also hands it to Tidy Files, and the Claude stop to Phone Relay. Not shown while the phone is locked. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Volume pill | off | See [Volume presets](#volume-presets). |
