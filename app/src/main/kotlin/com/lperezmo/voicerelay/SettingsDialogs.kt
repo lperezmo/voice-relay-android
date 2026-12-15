@@ -67,8 +67,9 @@ class SettingsDialogs(
                     "It reads a field's text only when you dictate into it, fix its grammar, or undo " +
                     "a change there. It does not record the screen, and stores screen content only " +
                     "when you ask for a screenshot.\n\n" +
-                    "A tap on the Screenshot pill saves one picture of the screen to your screenshots " +
-                    "folder. It is sent nowhere.\n\n" +
+                    "A V drawn on the Screenshot pill's track saves one picture of the screen to your " +
+                    "screenshots folder. Its PC and Claude stops also hand that picture to Tidy Files or " +
+                    "Phone Relay on this phone; the Save stop sends it nowhere.\n\n" +
                     "If you turn on Ask the Page, it takes one picture of the screen when the Glyph canvas " +
                     "opens. The picture stays in memory, only the parts you circle (or the whole screen, when you " +
                     "tap the whole-screen button for that question) go to Anthropic with your " +

@@ -39,6 +39,9 @@
         </intent>
         <package android:name="com.lperezmo.phonerelay" />
         <package android:name="com.lperezmo.fridgelabels" />
+        <!-- Screenshot track: the PC stop shows when Tidy Files' "Send to Desktop" answers
+             (the Claude stop asks Phone Relay, above). -->
+        <package android:name="com.lperezmo.tidyfiles" />
         <package android:name="com.anthropic.claude" />
     </queries>
 

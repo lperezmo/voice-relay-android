@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -224,7 +225,17 @@ class WhisperAccessibilityService : AccessibilityService() {
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
             drawnBelow = { screenshotDrawnBelow() },
-            onTap = { screenshotTapped() },
+            stops = {
+                ScreenshotStops.available(
+                    tidyFiles = screenshots.offers(ScreenshotStop.PC),
+                    phoneRelay = screenshots.offers(ScreenshotStop.CLAUDE),
+                )
+            },
+            onOpen = { screenshotTrackOpening() },
+            onPick = { stop -> screenshotPicked(stop) },
+            onTrackChanged = { showTargetPill() },
+            onActivity = { touched() },
+            showFeedback = { text, ms -> showFeedback(text, ms) },
         )
         targetPill = TargetPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
@@ -385,6 +396,7 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        destroyed = true
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
@@ -728,8 +740,12 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     // --- Screenshot pill ---
 
-    /** True from a tap on the Screenshot pill until its picture is saved, has failed or was given up on: one at a time. */
+    /** True from a pick on the screenshot track until its picture is saved, has failed or was given up on: one at a time. */
     private var shotBusy = false
+    /** What the screenshot being taken is for: the stop picked on the track. */
+    private var shotStop = ScreenshotStop.SAVE
+    /** Set as the service is taken down: a closing track must not bring the target pill back, and a picture still being saved is not handed on. */
+    private var destroyed = false
     /** True while the button and pills are invisible so they stay out of a screenshot. */
     private var shotHiding = false
     /** Names the screenshot being waited for. Giving up on one moves it on, so a late answer is told apart and dropped. */
@@ -767,22 +783,35 @@ class WhisperAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * The Screenshot pill was tapped: the button, the pills and anything they show go invisible
-     * for a moment so they are not in the picture, then the accessibility service takes it
-     * ([ScreenshotSaver]) and they come back. No sound, no flash, no side buttons. Nothing is
-     * taken while the phone is locked, even if the pill is still up.
+     * The Screenshot pill was tapped with its track shut. A tap takes nothing: it only opens the
+     * track, where a drawn V picks what the screenshot does. The track stays shut while the last
+     * screenshot is still being saved, and while the phone is locked even if the pill is still up.
      */
-    private fun screenshotTapped() {
-        touched()
+    private fun screenshotTrackOpening(): Boolean {
         if (shotBusy) {
             if (!shotHiding) showFeedback(ScreenshotFile.BUSY, 1500L)
-            return
+            return false
         }
-        if (phoneLocked()) return
+        if (phoneLocked()) return false
+        pills.hidePopups()
+        return true
+    }
+
+    /**
+     * A V was completed on a stop of the screenshot track: the track closes, the button, the
+     * pills and anything they show go invisible for a moment so they are not in the picture,
+     * then the accessibility service takes it ([ScreenshotSaver]) and they come back. No sound,
+     * no flash, no side buttons. The picture is saved to the screenshots folder whichever stop
+     * it was; [ScreenshotStop.PC] and [ScreenshotStop.CLAUDE] then hand it on. Nothing is taken
+     * while the phone is locked.
+     */
+    private fun screenshotPicked(stop: ScreenshotStop) {
+        touched()
+        if (shotBusy || phoneLocked()) return
         shotBusy = true
+        shotStop = stop
         shotId++
         pills.hidePopups()
-        targetPill.hideTrack()
         hideForShot(true)
         handler.postDelayed(shoot, SHOT_HIDE_MS)
     }
@@ -799,7 +828,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Takes the picture for the tap. The give-up timer starts with the request and only waits
+     * Takes the picture for the pick. The give-up timer starts with the request and only waits
      * for the picture to be taken; saving it can take longer, and the pill stays busy until
      * that ends. A picture that arrives after it was given up on is not saved: the button and
      * pills were back by then.
@@ -811,6 +840,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             return@Runnable
         }
         val id = shotId
+        val stop = shotStop
         handler.postDelayed(giveUpShot, SHOT_GIVE_UP_MS)
         screenshots.take(
             captured = {
@@ -822,11 +852,29 @@ class WhisperAccessibilityService : AccessibilityService() {
                     false
                 }
             },
-            done = { error ->
+            done = { saved, error ->
                 if (id == shotId) shotBusy = false
-                showFeedback(error ?: ScreenshotFile.SAVED, if (error == null) 1500L else 2500L)
+                when {
+                    // The service is gone: nothing is shown, and nothing is handed to another app.
+                    destroyed -> {}
+                    saved == null -> showFeedback(error ?: ScreenshotFile.NOT_SAVED, 2500L)
+                    else -> passScreenshot(stop, saved)
+                }
             },
         )
+    }
+
+    /**
+     * The picture is in the screenshots folder: says so, after handing it to the app the stop
+     * names ([ScreenshotSaver.pass]). Nothing is handed on once the phone has locked.
+     */
+    private fun passScreenshot(stop: ScreenshotStop, saved: Uri) {
+        when {
+            stop == ScreenshotStop.SAVE -> showFeedback(stop.done, 1500L)
+            phoneLocked() -> showFeedback(ScreenshotStops.LOCKED, 2500L)
+            screenshots.pass(stop, saved) -> showFeedback(stop.done, 1500L)
+            else -> showFeedback(stop.notPassed, 2500L)
+        }
     }
 
     /**
@@ -853,7 +901,7 @@ class WhisperAccessibilityService : AccessibilityService() {
      * lock screen: dictation works there, so where it goes must show.
      */
     private fun showTargetPill() {
-        if (!::targetPill.isInitialized) return
+        if (!::targetPill.isInitialized || destroyed) return
         val open = SettingsPill.shows(
             enabled = Computers.pillShown(computers, reachable, settings.typeOn),
             clusterHidden = buttonsHidden || overlayView == null,
@@ -861,7 +909,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             popupsOpen = pills.popupsOpen(),
             locked = false,
         )
-        if (open) targetPill.show() else targetPill.hide()
+        // The open screenshot track lies where this pill would be, unless it had to open upward.
+        val covered = ::screenshotPill.isInitialized && screenshotPill.trackOpen
+        if (open && !covered) targetPill.show() else targetPill.hide()
     }
 
     /**

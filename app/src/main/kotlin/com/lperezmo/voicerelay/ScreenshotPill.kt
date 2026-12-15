@@ -7,16 +7,22 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
+import androidx.core.view.ViewCompat
 import kotlin.math.abs
 
 /**
  * The small Screenshot pill under the Settings pill: a camera and "Screenshot", drawn like the
- * Settings pill. A tap saves a picture of the screen, with no sound and without the side buttons.
+ * Settings pill. A tap opens the screenshot track ([ScreenshotTrackView]); the pill itself takes
+ * nothing, so a stray touch cannot save a picture of the screen.
  */
 class ScreenshotPillView(context: Context) : View(context) {
 
@@ -38,7 +44,7 @@ class ScreenshotPillView(context: Context) : View(context) {
     init {
         isHapticFeedbackEnabled = true
         isClickable = true
-        contentDescription = "Take a screenshot"
+        contentDescription = "Screenshot. Tap to open its track."
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -105,10 +111,64 @@ class ScreenshotPillView(context: Context) : View(context) {
 }
 
 /**
- * Shows, places and takes down the [ScreenshotPillView] window for the service. [bubble] reads
- * the button's window as it is now, [drawnBelow] how far what is drawn above this pill (the
- * Glyph pill, the Settings pill) reaches past the button's window. Not shown while the phone is
- * locked. Everything runs on the main thread.
+ * The screenshot track, opened from [ScreenshotPillView]: one stop for each thing a screenshot
+ * can do ([ScreenshotStop]). Taps do nothing: a stop is picked with a V drawn on the track, like
+ * the volume presets; the gesture and the drawing are [VTrackView]'s. No stop is ever "on".
+ */
+class ScreenshotTrackView(context: Context, private val options: List<ScreenshotStop>) :
+    VTrackView(context, TrackStops.target(options.size)) {
+
+    var onCommit: ((ScreenshotStop) -> Unit)? = null
+
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0xFFFFFFFF.toInt()
+        strokeWidth = 1.4f * dp
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val box = RectF()
+
+    init {
+        contentDescription = "Screenshot. Hold, dip down, slide to a stop, then rise to take it."
+        // A screen reader cannot draw the V: each stop is also an action of the track.
+        for (stop in options) {
+            ViewCompat.addAccessibilityAction(this, stop.spoken) { _, _ ->
+                onCommit?.invoke(stop)
+                true
+            }
+        }
+    }
+
+    override fun label(i: Int) = options[i].label
+    override fun color(i: Int) = when (options[i]) {
+        ScreenshotStop.SAVE -> Tuck.SAGE
+        ScreenshotStop.PC -> ButtonRing.VIOLET
+        ScreenshotStop.CLAUDE -> ButtonRing.CLAY
+    }
+    override fun picked(i: Int) { onCommit?.invoke(options[i]) }
+    override fun drawInStop(canvas: Canvas, i: Int, cx: Float, cy: Float) = when (options[i]) {
+        ScreenshotStop.SAVE -> drawTargetIcon(canvas, false, cx, cy, dp, line, box)
+        ScreenshotStop.PC -> drawTargetIcon(canvas, true, cx, cy, dp, line, box)
+        ScreenshotStop.CLAUDE -> drawSpark(canvas, cx, cy)
+    }
+
+    /** A small spark: four strokes through the middle. */
+    private fun drawSpark(canvas: Canvas, cx: Float, cy: Float) {
+        val r = 5f * dp
+        val d = r * 0.7071f
+        canvas.drawLine(cx - r, cy, cx + r, cy, line)
+        canvas.drawLine(cx, cy - r, cx, cy + r, line)
+        canvas.drawLine(cx - d, cy - d, cx + d, cy + d, line)
+        canvas.drawLine(cx - d, cy + d, cx + d, cy - d, line)
+    }
+}
+
+/**
+ * Shows, places and takes down the [ScreenshotPillView] window and its track for the service,
+ * the way [TargetPill] does for its pill. [bubble] reads the button's window as it is now,
+ * [drawnBelow] how far what is drawn above this pill (the Glyph pill, the Settings pill) reaches
+ * past the button's window. [stops] are the track's stops as they stand now. Not shown while the
+ * phone is locked. Everything runs on the main thread.
  */
 class ScreenshotPill(
     private val service: AccessibilityService,
@@ -117,12 +177,26 @@ class ScreenshotPill(
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
     private val drawnBelow: () -> Int,
-    private val onTap: () -> Unit,
+    private val stops: () -> List<ScreenshotStop>,
+    /** The pill was tapped with the track shut: close what else is open. False keeps the track shut. */
+    private val onOpen: () -> Boolean,
+    /** A V was completed on a stop. The track's window is gone by now. */
+    private val onPick: (ScreenshotStop) -> Unit,
+    /** The track opened or closed. */
+    private val onTrackChanged: () -> Unit,
+    private val onActivity: () -> Unit,
+    private val showFeedback: (String, Long) -> Unit,
 ) {
     private var view: ScreenshotPillView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var track: ScreenshotTrackView? = null
+    private var trackParams: WindowManager.LayoutParams? = null
     /** What [fade] last asked for, so a pill shown while the others are dimmed starts dimmed. */
     private var alpha = 1f
+    private val handler = Handler(Looper.getMainLooper())
+    private val closeTrack = Runnable { hideTrack() }
+    /** A tap on the pill closes an open track through its outside touch first; this keeps it from reopening. */
+    private var closedOutsideAt = 0L
 
     private val dp get() = service.resources.displayMetrics.density
     private val screenW get() = service.resources.displayMetrics.widthPixels
@@ -142,7 +216,7 @@ class ScreenshotPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
         val v = ScreenshotPillView(service).also {
-            it.onTap = onTap
+            it.onTap = { pillTapped() }
             it.alpha = alpha
         }
         wm.addView(v, p)
@@ -150,7 +224,9 @@ class ScreenshotPill(
         params = p
     }
 
+    /** Takes the pill down, and its track with it. */
     fun hide() {
+        hideTrack()
         val v = view ?: return
         v.animate().cancel()
         wm.removeView(v)
@@ -158,11 +234,15 @@ class ScreenshotPill(
         params = null
     }
 
-    /** Keeps it under the button as the button moves, or as a pill above it comes or goes. */
+    /** Keeps it under the button as the button moves, or as a pill above it comes or goes, and its open track with it. */
     fun place(bubble: WindowManager.LayoutParams) {
         val v = view ?: return
         val p = params ?: return
         if (position(p, bubble)) wm.updateViewLayout(v, p)
+        val t = track ?: return
+        val tp = trackParams ?: return
+        positionTrack(tp, bubble, p)
+        wm.updateViewLayout(t, tp)
     }
 
     /** Re-adds it over the button's window, which was just raised over it. */
@@ -182,6 +262,98 @@ class ScreenshotPill(
     /** How far its window reaches past the bottom of the button's window, for the button's bounds. */
     fun below(): Int = layout().settingsBelow(drawnBelow(), (ScreenshotPillView.WINDOW_H_DP * dp).toInt())
 
+    val trackOpen: Boolean get() = track != null
+
+    private fun pillTapped() {
+        onActivity()
+        when {
+            track != null -> hideTrack()
+            SystemClock.uptimeMillis() - closedOutsideAt > REOPEN_GUARD_MS -> if (onOpen()) showTrack()
+        }
+    }
+
+    private fun showTrack() {
+        if (track != null) return
+        val bubble = bubble() ?: return
+        val pill = params ?: return
+        val options = stops()
+        if (options.isEmpty()) return
+        val p = WindowManager.LayoutParams(
+            (VTrackView.W_DP * dp).toInt(), (VTrackView.H_DP * dp).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            // Outside touches are reported (to close the track) and still reach the app.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        positionTrack(p, bubble, pill)
+        // Set one by one, not in an apply: there "handler" would be the view's own.
+        val t = ScreenshotTrackView(service, options)
+        t.onTouch = {
+            // Never closed under a finger: the count starts again when the touch ends without a pick.
+            handler.removeCallbacks(closeTrack)
+            onActivity()
+        }
+        t.onLost = { scheduleClose(IDLE_MS) }
+        t.onCommit = { stop ->
+            // The track must be gone before the picture is taken: once this touch is dealt with
+            // its window is removed at once, and only then is the stop acted on.
+            handler.post {
+                if (track === t) {
+                    takeDownTrack(immediate = true)
+                    onPick(stop)
+                }
+            }
+        }
+        t.onTap = {
+            showFeedback(ScreenshotStops.TAPS, FEEDBACK_MS)
+            scheduleClose(IDLE_MS)
+        }
+        t.onCancel = {
+            showFeedback(ScreenshotStops.CANCELLED, FEEDBACK_MS)
+            scheduleClose(IDLE_MS)
+        }
+        t.onOutside = {
+            closedOutsideAt = SystemClock.uptimeMillis()
+            hideTrack()
+        }
+        wm.addView(t, p)
+        track = t
+        trackParams = p
+        scheduleClose(IDLE_MS)
+        onTrackChanged()
+    }
+
+    /** Closes the track if it is open. Safe to call at any time. */
+    fun hideTrack() = takeDownTrack(immediate = false)
+
+    /** [immediate] removes the window before returning; not to be asked for from inside the track's own touch. */
+    private fun takeDownTrack(immediate: Boolean) {
+        handler.removeCallbacks(closeTrack)
+        val t = track ?: return
+        if (immediate) wm.removeViewImmediate(t) else wm.removeView(t)
+        track = null
+        trackParams = null
+        onTrackChanged()
+    }
+
+    /**
+     * Closes the track after [delayMs] without a touch. Not with touch exploration on: a screen
+     * reader reaches the stops through its own menu and never touches the track, so the track
+     * stays until a stop is picked or the pill is tapped again.
+     */
+    private fun scheduleClose(delayMs: Long) {
+        handler.removeCallbacks(closeTrack)
+        if (service.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) return
+        handler.postDelayed(closeTrack, delayMs)
+    }
+
+    /** Under the pill when the screen has the room, else over it, like the target track. */
+    private fun positionTrack(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams, pill: WindowManager.LayoutParams) {
+        val spot = layout().targetTrack(bubble.x, pill.y, pill.y + pill.height, p.width, p.height, screenW, screenH)
+        p.x = spot.x
+        p.y = spot.y
+    }
+
     /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
         val spot = layout().settingsPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
@@ -192,6 +364,11 @@ class ScreenshotPill(
     }
 
     companion object {
+        private const val FEEDBACK_MS = 2000L
+        /** An open track closes itself after this long untouched, like the volume track. */
+        private const val IDLE_MS = 6000L
+        private const val REOPEN_GUARD_MS = 800L
+
         /**
          * Whether the Screenshot pill shows: with its setting on, whenever the Settings pill would
          * (the cluster open, not hidden, not tucked away, no popup open over it), and like it

@@ -24,8 +24,8 @@ class TargetOption(val computer: Computer?) {
     val color: Int get() = if (computer == null) Tuck.SAGE else ButtonRing.VIOLET
 }
 
-/** A small phone (upright) or screen (on a stand) around ([cx], [cy]), for the pill and the track's stops. */
-private fun drawTargetIcon(canvas: Canvas, computer: Boolean, cx: Float, cy: Float, dp: Float, line: Paint, box: RectF) {
+/** A small phone (upright) or screen (on a stand) around ([cx], [cy]), for the pill and the track's stops, and for the screenshot track's. */
+internal fun drawTargetIcon(canvas: Canvas, computer: Boolean, cx: Float, cy: Float, dp: Float, line: Paint, box: RectF) {
     if (computer) {
         box.set(cx - 5.5f * dp, cy - 4.5f * dp, cx + 5.5f * dp, cy + 2.5f * dp)
         canvas.drawRoundRect(box, 1.2f * dp, 1.2f * dp, line)
