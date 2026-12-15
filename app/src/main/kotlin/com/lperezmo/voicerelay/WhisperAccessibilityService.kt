@@ -744,7 +744,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private var shotBusy = false
     /** What the screenshot being taken is for: the stop picked on the track. */
     private var shotStop = ScreenshotStop.SAVE
-    /** Set as the service is taken down: a closing track must not bring the target pill back. */
+    /** Set as the service is taken down: a closing track must not bring the target pill back, and a picture still being saved is not handed on. */
     private var destroyed = false
     /** True while the button and pills are invisible so they stay out of a screenshot. */
     private var shotHiding = false
@@ -854,7 +854,12 @@ class WhisperAccessibilityService : AccessibilityService() {
             },
             done = { saved, error ->
                 if (id == shotId) shotBusy = false
-                if (saved == null) showFeedback(error ?: ScreenshotFile.NOT_SAVED, 2500L) else passScreenshot(stop, saved)
+                when {
+                    // The service is gone: nothing is shown, and nothing is handed to another app.
+                    destroyed -> {}
+                    saved == null -> showFeedback(error ?: ScreenshotFile.NOT_SAVED, 2500L)
+                    else -> passScreenshot(stop, saved)
+                }
             },
         )
     }

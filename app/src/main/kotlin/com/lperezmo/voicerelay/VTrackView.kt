@@ -12,7 +12,8 @@ import android.view.View
 
 /**
  * A track of stops picked with a V drawn on it (see [VGesture]): the volume track
- * ([VolumeTrackView]) and the timer track ([TimerTrackView]). Taps do nothing. The stroke
+ * ([VolumeTrackView]) and the timer track ([TimerTrackView]). Taps do nothing, and a second
+ * finger on the track ends the V without a pick. The stroke
  * is drawn as you go, the stop under the V grows, the edge lights up in the target's
  * colour once the dip unlocks it, and a tick marks each new target. Subclasses give the
  * stops' places ([stops]), names and colours, and what a completed V does ([picked]).
@@ -29,6 +30,8 @@ abstract class VTrackView(context: Context, private val stops: TrackStops) : Vie
     var onTouch: (() -> Unit)? = null
     /** A touch anywhere outside the track's window. */
     var onOutside: (() -> Unit)? = null
+    /** Android took the touch away before the finger lifted. */
+    var onLost: (() -> Unit)? = null
 
     /** Stop [i]'s short name, under it. */
     protected abstract fun label(i: Int): String
@@ -45,6 +48,8 @@ abstract class VTrackView(context: Context, private val stops: TrackStops) : Vie
     protected val dp = context.resources.displayMetrics.density
     private val gesture = VGesture(DIP_DP * dp, RISE_DP * dp, TAP_SLOP_DP * dp) { x -> stops.at(x / dp) }
     private var applied = -1
+    /** A second finger landed during this touch: the rest of it picks nothing. */
+    private var dropped = false
 
     private val skin = PillSkin(dp)
     private val rail = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_RAIL; strokeWidth = 1f * dp }
@@ -109,13 +114,26 @@ abstract class VTrackView(context: Context, private val stops: TrackStops) : Vie
             MotionEvent.ACTION_DOWN -> {
                 onTouch?.invoke()
                 applied = -1
+                dropped = false
                 gesture.down(event.x, event.y, current.coerceAtLeast(0))
                 trail.reset()
                 trail.moveTo(event.x, event.y)
                 invalidate()
             }
 
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // When one of two fingers lifts, the other becomes the one that is read, and
+                // that jump could finish a V on a stop nobody drew to.
+                if (!dropped && gesture.phase != VGesture.Phase.DONE) {
+                    dropped = true
+                    gesture.up()
+                    trail.reset()
+                    invalidate()
+                }
+            }
+
             MotionEvent.ACTION_MOVE -> {
+                if (dropped) return true
                 val phase = gesture.phase
                 val target = gesture.target
                 for (h in 0 until event.historySize) {
@@ -129,13 +147,18 @@ abstract class VTrackView(context: Context, private val stops: TrackStops) : Vie
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val end = gesture.up()
+                val end = if (dropped) VGesture.End.CANCELLED else gesture.up()
+                dropped = false
                 if (end != VGesture.End.COMMITTED) trail.reset()
                 invalidate()
-                if (event.actionMasked == MotionEvent.ACTION_UP) when (end) {
-                    VGesture.End.TAP -> onTap?.invoke()
-                    VGesture.End.CANCELLED -> onCancel?.invoke()
-                    VGesture.End.COMMITTED -> {}
+                if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    onLost?.invoke()
+                } else {
+                    when (end) {
+                        VGesture.End.TAP -> onTap?.invoke()
+                        VGesture.End.CANCELLED -> onCancel?.invoke()
+                        VGesture.End.COMMITTED -> {}
+                    }
                 }
             }
         }

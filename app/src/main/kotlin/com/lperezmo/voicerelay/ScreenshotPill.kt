@@ -15,6 +15,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import androidx.core.view.ViewCompat
 import kotlin.math.abs
 
@@ -288,10 +289,11 @@ class ScreenshotPill(
         // Set one by one, not in an apply: there "handler" would be the view's own.
         val t = ScreenshotTrackView(service, options)
         t.onTouch = {
-            // Counted again from each touch, so a touch that Android takes away cannot leave the track up for good.
-            scheduleClose(IDLE_MS)
+            // Never closed under a finger: the count starts again when the touch ends without a pick.
+            handler.removeCallbacks(closeTrack)
             onActivity()
         }
+        t.onLost = { scheduleClose(IDLE_MS) }
         t.onCommit = { stop ->
             // The track must be gone before the picture is taken: once this touch is dealt with
             // its window is removed at once, and only then is the stop acted on.
@@ -334,8 +336,14 @@ class ScreenshotPill(
         onTrackChanged()
     }
 
+    /**
+     * Closes the track after [delayMs] without a touch. Not with touch exploration on: a screen
+     * reader reaches the stops through its own menu and never touches the track, so the track
+     * stays until a stop is picked or the pill is tapped again.
+     */
     private fun scheduleClose(delayMs: Long) {
         handler.removeCallbacks(closeTrack)
+        if (service.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) return
         handler.postDelayed(closeTrack, delayMs)
     }
 
