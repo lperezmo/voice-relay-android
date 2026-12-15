@@ -67,6 +67,12 @@ are off until you turn them on:
   sooner, tap the Hide pill over them. On the lock screen they stay out, full size.
 - **Settings pill** (on by default): a small Settings pill under the button and its pills opens
   Voice Relay, so you don't have to find it in the app drawer. It hides while the phone is locked.
+- **Screenshot pill** (on by default): a small Screenshot pill under the Settings pill saves a
+  picture of the screen with one tap: no sound, no flash and no side buttons. The button and its
+  pills are left out of the picture. It is saved as a PNG next to the phone's own screenshots
+  (`DCIM/Screenshots` on Samsung, `Pictures/Screenshots` elsewhere) and a short "Screenshot saved"
+  shows by the button. Android allows one such screenshot a second, and apps that block
+  screenshots come out black.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -613,6 +619,7 @@ its own page.
 | Tuck away | on | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
 | Tuck sooner with | Hide pill | The Hide pill over the button, or an edge strip and a push toward it. |
 | Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
+| Screenshot pill | on | A small pill under the Settings pill that saves a screenshot with no sound and no side buttons. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Volume pill | off | See [Volume presets](#volume-presets). |
@@ -758,6 +765,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `ButtonRing.kt`, `ButtonRingView.kt` | The ring around the button: which state shows when (dictation, wake words, "hey timer", timers), its colours and timings, dimming when idle; and the view that draws it |
 | `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle |
 | `SettingsPill.kt` | The Settings pill under the button and its pills, which opens Voice Relay |
+| `ScreenshotPill.kt`, `ScreenshotSaver.kt`, `ScreenshotFile.kt` | The Screenshot pill; taking the accessibility screenshot and saving it through MediaStore; the folder and file name |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |

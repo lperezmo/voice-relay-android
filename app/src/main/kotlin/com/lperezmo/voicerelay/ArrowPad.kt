@@ -24,6 +24,8 @@ class ArrowPad(
 ) {
     private var joystickView: JoystickView? = null
     private var joystickParams: WindowManager.LayoutParams? = null
+    /** What [fade] last asked for, so a pad shown meanwhile starts there. */
+    private var padAlpha = 1f
     /** Set when the arrows keyboard was chosen by a long-press, so it stays until switched back. */
     var pinnedArrows = false
         private set
@@ -79,9 +81,16 @@ class ArrowPad(
             onReady = { onPadReady() }
             onDone = { onPadDone() }
         }
+        view.alpha = padAlpha
         wm.addView(view, params)
         joystickView = view
         joystickParams = params
+    }
+
+    /** Makes the pad invisible (0) for a screenshot, or brings it back (1). It keeps its place and its keyboard. */
+    fun fade(alpha: Float) {
+        padAlpha = alpha
+        joystickView?.alpha = alpha
     }
 
     fun hide() {

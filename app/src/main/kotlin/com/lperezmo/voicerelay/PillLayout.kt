@@ -192,6 +192,14 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     fun settingsBelow(drawnBelow: Int, height: Int): Int =
         drawnBelow + (PILL_GAP_DP * dp).toInt() + (height + (SETTINGS_PILL_H_DP * dp).toInt()) / 2
 
+    /**
+     * How far what is drawn under the button reaches once [pills] of the small pills (Settings,
+     * Screenshot) are stacked under whatever reaches [drawnBelow] px past the ring window's
+     * bottom: where the next pill down starts from.
+     */
+    fun underPills(drawnBelow: Int, pills: Int): Int =
+        drawnBelow + pills * ((PILL_GAP_DP + SETTINGS_PILL_H_DP) * dp).toInt()
+
     /** The timer pill's touch window is centred on the ring window and this much taller on each side. */
     private fun timerOverhang(): Int = maxOf(0, ((TIMER_H_DP * dp).toInt() - ring + 1) / 2)
 
