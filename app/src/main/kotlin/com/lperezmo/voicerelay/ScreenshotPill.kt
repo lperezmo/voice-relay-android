@@ -107,8 +107,8 @@ class ScreenshotPillView(context: Context) : View(context) {
 /**
  * Shows, places and takes down the [ScreenshotPillView] window for the service. [bubble] reads
  * the button's window as it is now, [drawnBelow] how far what is drawn above this pill (the
- * Glyph pill, the Settings pill) reaches past the button's window. Everything runs on the main
- * thread.
+ * Glyph pill, the Settings pill) reaches past the button's window. Not shown while the phone is
+ * locked. Everything runs on the main thread.
  */
 class ScreenshotPill(
     private val service: AccessibilityService,
@@ -193,12 +193,12 @@ class ScreenshotPill(
 
     companion object {
         /**
-         * Whether the Screenshot pill shows: with its setting on, whenever the button's cluster is
-         * open the way the Settings pill is (not hidden, not tucked away, no popup open over it).
-         * Unlike the Settings pill it stays on the lock screen, where the side buttons take a
-         * screenshot too.
+         * Whether the Screenshot pill shows: with its setting on, whenever the Settings pill would
+         * (the cluster open, not hidden, not tucked away, no popup open over it), and like it
+         * never while the phone is locked: nothing is saved to the phone's pictures from the
+         * lock screen.
          */
-        fun shows(enabled: Boolean, clusterHidden: Boolean, tucked: Boolean, popupsOpen: Boolean): Boolean =
-            enabled && !clusterHidden && !tucked && !popupsOpen
+        fun shows(enabled: Boolean, clusterHidden: Boolean, tucked: Boolean, popupsOpen: Boolean, locked: Boolean): Boolean =
+            SettingsPill.shows(enabled, clusterHidden, tucked, popupsOpen, locked)
     }
 }

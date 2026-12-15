@@ -22,7 +22,7 @@ object ScreenshotFile {
     const val NOT_TAKEN = "Could not take the screenshot"
     const val NOT_SAVED = "Could not save the screenshot"
 
-    /** The folder, under shared storage, for a phone made by [manufacturer]: next to the phone's own screenshots. */
+    /** The folder, under shared storage, for a phone made by [manufacturer]: where its own screenshots go by default. */
     fun folder(manufacturer: String?): String =
         if (manufacturer?.trim().equals("samsung", ignoreCase = true)) FOLDER_SAMSUNG else FOLDER_DEFAULT
 

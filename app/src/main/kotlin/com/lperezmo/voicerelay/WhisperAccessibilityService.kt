@@ -720,7 +720,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             clusterHidden = buttonsHidden || overlayView == null,
             tucked = tucked,
             popupsOpen = pills.popupsOpen(),
-            locked = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked,
+            locked = phoneLocked(),
         )
         if (shown) settingsPill.show() else settingsPill.hide()
         showScreenshotPill()
@@ -732,8 +732,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     private var shotBusy = false
     /** True while the button and pills are invisible so they stay out of a screenshot. */
     private var shotHiding = false
+    /** Counts taps on the Screenshot pill that started a screenshot, so a late answer knows whether it is still the current one. */
+    private var shotId = 0
 
-    /** Shows the Screenshot pill under the Settings pill whenever the cluster is open, on the lock screen too. */
+    /** Shows the Screenshot pill under the Settings pill whenever the cluster is open, unless the phone is locked. */
     private fun showScreenshotPill() {
         if (!::screenshotPill.isInitialized) return
         val shown = ScreenshotPill.shows(
@@ -741,18 +743,21 @@ class WhisperAccessibilityService : AccessibilityService() {
             clusterHidden = buttonsHidden || overlayView == null,
             tucked = tucked,
             popupsOpen = pills.popupsOpen(),
+            locked = phoneLocked(),
         )
         if (shown) screenshotPill.show() else screenshotPill.hide()
         showTargetPill()
     }
 
-    /** True when the Settings pill has its place under the button: its setting is on and the phone is not locked. */
-    private fun settingsPillPlaced(): Boolean =
-        settings.settingsPillEnabled && !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    private fun phoneLocked(): Boolean = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
-    /** How far what is drawn above the Screenshot pill reaches past the button's window: the Glyph pill, then the Settings pill when it shows. */
+    /**
+     * How far what is drawn above the Screenshot pill reaches past the button's window: the Glyph
+     * pill, then the Settings pill when its setting is on. Neither small pill shows while the
+     * phone is locked, so this is always their unlocked place.
+     */
     private fun screenshotDrawnBelow(): Int =
-        PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), if (settingsPillPlaced()) 1 else 0)
+        PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), if (settings.settingsPillEnabled) 1 else 0)
 
     /** The Screenshot pill setting changed. Safe to call at any time. */
     fun refreshScreenshotPill() {
@@ -770,6 +775,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         touched()
         if (shotBusy) return
         shotBusy = true
+        shotId++
         pills.hidePopups()
         targetPill.hideTrack()
         hideForShot(true)
@@ -777,18 +783,28 @@ class WhisperAccessibilityService : AccessibilityService() {
         handler.postDelayed(giveUpShot, SHOT_GIVE_UP_MS)
     }
 
-    /** The screenshot never came back: the button and pills return, and the pill works again. */
+    /** Android never answered the screenshot request: the button and pills return, and the pill works again. */
     private val giveUpShot = Runnable {
         hideForShot(false)
         shotBusy = false
     }
 
+    /**
+     * Takes the picture for the tap counted in [shotId]. The give-up timer only waits for the
+     * picture to be taken; saving it can take longer, and the pill stays busy until that ends.
+     * An answer for an older tap that was given up on changes nothing but the message.
+     */
     private val shoot = Runnable {
+        val id = shotId
         screenshots.take(
-            captured = { hideForShot(false) },
+            captured = {
+                if (id == shotId) {
+                    handler.removeCallbacks(giveUpShot)
+                    hideForShot(false)
+                }
+            },
             done = { error ->
-                handler.removeCallbacks(giveUpShot)
-                shotBusy = false
+                if (id == shotId) shotBusy = false
                 showFeedback(error ?: ScreenshotFile.SAVED, if (error == null) 1500L else 2500L)
             },
         )
@@ -831,11 +847,11 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * How far what is drawn above the target pill reaches past the button's window: the Glyph
-     * pill, then the Settings pill when it shows (it does not on the lock screen, so the pills
-     * under it move up into its place there), then the Screenshot pill.
+     * pill, then the Settings pill and the Screenshot pill when they show (they do not on the
+     * lock screen, so the target pill moves up into their place there).
      */
     private fun targetDrawnBelow(): Int {
-        val above = (if (settingsPillPlaced()) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)
+        val above = if (phoneLocked()) 0 else (if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)
         return PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), above)
     }
 

@@ -167,8 +167,8 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     /**
      * The Settings pill's touch window ([SettingsPillView]), [width] x [height]: centred under the
      * button, its drawn pill [PILL_GAP_DP] below whatever reaches [drawnBelow] px past the ring
-     * window's bottom, so it is always the last thing down and never moves the pills above it.
-     * Kept on the screen.
+     * window's bottom, so it never moves the pills above it. The Screenshot pill and the target
+     * pill are placed the same way, each under the one before ([underPills]). Kept on the screen.
      */
     fun settingsPill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, drawnBelow: Int, screenW: Int, screenH: Int): Spot =
         Spot(

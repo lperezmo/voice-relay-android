@@ -263,11 +263,12 @@ class PillLayoutTest {
         val screenshotTop = screenshot.y + (36 - body) / 2
         assertEquals(settingsBottom + gap, screenshotTop)
         assertEquals(screenshotTop + body + gap, target.y + (36 - body) / 2)
-        // Without the Settings pill (the lock screen, or its setting off) it moves up into its place.
+        // Without the Settings pill (its setting off) it moves up into its place.
         val alone = layout.settingsPill(336, 500, 96, 36, layout.underPills(underGlyph, 0), 400, 2000)
         assertEquals(settings.y, alone.y)
-        // Centred under the button like the others.
-        assertEquals(336 + (56 - 96) / 2, screenshot.x)
+        // Centred under the button like the others, and held on the screen beside an edge.
+        assertEquals(200 + (56 - 96) / 2, layout.settingsPill(200, 500, 96, 36, layout.underPills(underGlyph, 1), 400, 2000).x)
+        assertEquals(400 - 96, screenshot.x)
     }
 
     @Test fun `the Settings pill stays on the screen`() {

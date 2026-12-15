@@ -69,10 +69,10 @@ are off until you turn them on:
   Voice Relay, so you don't have to find it in the app drawer. It hides while the phone is locked.
 - **Screenshot pill** (on by default): a small Screenshot pill under the Settings pill saves a
   picture of the screen with one tap: no sound, no flash and no side buttons. The button and its
-  pills are left out of the picture. It is saved as a PNG next to the phone's own screenshots
+  pills are left out of the picture. It is saved as a PNG in the phone's screenshots folder
   (`DCIM/Screenshots` on Samsung, `Pictures/Screenshots` elsewhere) and a short "Screenshot saved"
-  shows by the button. Android allows one such screenshot a second, and apps that block
-  screenshots come out black.
+  shows by the button. Android limits how often one can be taken (about one a second), and apps
+  that block screenshots come out black. It hides while the phone is locked.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -140,7 +140,7 @@ repository's releases (see [Signing](#signing-and-forks)).
 | Permission | Needed for | Asked when |
 |---|---|---|
 | Microphone | Dictation, the wake word, recording a timer request after the timer phrase, and saying a timer's new name | First launch |
-| Accessibility service | The floating button, and typing into other apps. It watches which text field is focused so it knows where to type, and reads a field's text only when you dictate into it, fix its grammar, or undo a change there. With Ask the Page on, it also takes one picture of the screen when the Glyph canvas opens, and notes the name and screen title of the app under it (see [Ask the Page](#ask-the-page)) | Setup step 3 |
+| Accessibility service | The floating button, and typing into other apps. It watches which text field is focused so it knows where to type, and reads a field's text only when you dictate into it, fix its grammar, or undo a change there. A tap on the Screenshot pill saves one picture of the screen to the phone's screenshots folder. With Ask the Page on, it also takes one picture of the screen when the Glyph canvas opens, and notes the name and screen title of the app under it (see [Ask the Page](#ask-the-page)) | Setup step 3 |
 | Notifications | The wake word's "listening" notification, the timer phrase's spoken answers in writing, and the notification that rings when a timer ends (Android 13+) | The first time you open Voice Relay (for the timer pill, which is on from the start), and turning on the wake word, the timer phrase or the timer pill |
 | Display over other apps | Letting the wake word open Claude from the background or the lock screen. Nothing is drawn with it | Turning on the wake word |
 | Do Not Disturb access | The volume presets | Tapping the row in the Volume presets section |
@@ -619,7 +619,7 @@ its own page.
 | Tuck away | on | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
 | Tuck sooner with | Hide pill | The Hide pill over the button, or an edge strip and a push toward it. |
 | Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
-| Screenshot pill | on | A small pill under the Settings pill that saves a screenshot with no sound and no side buttons. |
+| Screenshot pill | on | A small pill under the Settings pill that saves a screenshot with no sound and no side buttons. Not shown while the phone is locked. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Volume pill | off | See [Volume presets](#volume-presets). |

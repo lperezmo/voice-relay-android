@@ -14,9 +14,9 @@ import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Takes one screenshot with the accessibility service and saves it as a PNG next to the phone's
- * own screenshots ([ScreenshotFile]). Android's accessibility screenshot plays no sound and shows
- * nothing on the screen, and takes at most one a second. The picture goes to the phone's shared
+ * Takes one screenshot with the accessibility service and saves it as a PNG in the phone's
+ * screenshots folder ([ScreenshotFile]). Android's accessibility screenshot plays no sound and
+ * shows nothing on the screen, and Android limits how often one can be taken. The picture goes to the phone's shared
  * pictures through MediaStore, which needs no storage permission; it is not logged and goes
  * nowhere else.
  */

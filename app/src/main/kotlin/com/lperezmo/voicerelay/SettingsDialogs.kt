@@ -65,7 +65,10 @@ class SettingsDialogs(
                     "and to type your dictated text into the text field you are using.\n\n" +
                     "To know where to type, it watches which text field is focused, in every app. " +
                     "It reads a field's text only when you dictate into it, fix its grammar, or undo " +
-                    "a change there. It does not record or store screen content.\n\n" +
+                    "a change there. It does not record the screen, and stores screen content only " +
+                    "when you ask for a screenshot.\n\n" +
+                    "A tap on the Screenshot pill saves one picture of the screen to your screenshots " +
+                    "folder. It is sent nowhere.\n\n" +
                     "If you turn on Ask the Page, it takes one picture of the screen when the Glyph canvas " +
                     "opens. The picture stays in memory, only the parts you circle (or the whole screen, when you " +
                     "tap the whole-screen button for that question) go to Anthropic with your " +
