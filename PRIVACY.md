@@ -150,10 +150,14 @@ canvas opens, except over the lock screen (Android's accessibility screenshot, w
 canvas; only the circled parts (or the whole screen, when you tap the whole-screen button for that
 question) and that app line are sent, as described in
 [Ask the Page](#ask-the-page-optional-off-by-default), and both are gone when the canvas
-closes. When you tap the Screenshot pill, it takes one screenshot and saves it as a picture in
-the phone's screenshots folder (through Android's MediaStore, which needs no storage permission),
-where your gallery and any app you let see your pictures can open it; the app sends it nowhere
-and keeps no other copy. Apart from that picture, nothing it sees is written to storage, and
+closes. When you draw a V on the Screenshot pill's track, it takes one screenshot and saves it as
+a picture in the phone's screenshots folder (through Android's MediaStore, which needs no storage
+permission), where your gallery and any app you let see your pictures can open it. The Save stop
+does nothing more. The PC stop also hands that picture to the Tidy Files app on the phone (its
+Send to Desktop, which sends it to your computer), and the Claude stop to the Phone Relay app
+(its Send to Claude, which keeps it for Claude to read through Phone MCP). Each of those stops
+shows only when its app is installed, and the app is given leave to read that one picture. Voice
+Relay itself sends the picture over no network and keeps no other copy. Apart from that picture, nothing it sees is written to storage, and
 nothing is written to the logs. It does not monitor browsing,
 collect screen content for analytics, or perform background automation.
 
@@ -161,8 +165,8 @@ collect screen content for analytics, or perform background automation.
 
 The built-in Glyph canvas lets a shape open any app, so the app can see the list of installed apps
 that have a launcher icon (a package-visibility query for launcher activities), and checks whether
-a few specific apps its actions hand off to are installed (Glyph, Phone Relay, Fridge Labels and
-the Claude app). The list is read on the phone, when you pick an app for a shape or a shape opens
+a few specific apps its actions and the screenshot track hand off to are installed (Glyph, Phone
+Relay, Tidy Files, Fridge Labels and the Claude app). The list is read on the phone, when you pick an app for a shape or a shape opens
 one, and is never sent anywhere or logged.
 
 ## Input Method (the arrows keyboard)

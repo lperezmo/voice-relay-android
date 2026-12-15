@@ -194,8 +194,9 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("settings_pill", v).apply()
 
     /**
-     * A small Screenshot pill under the Settings pill that saves a picture of the screen without
-     * a sound and without the side buttons ([ScreenshotPill]). Not shown while the phone is locked.
+     * A small Screenshot pill under the Settings pill that opens the screenshot track, where a
+     * drawn V takes a picture of the screen without a sound and without the side buttons
+     * ([ScreenshotPill]). Not shown while the phone is locked.
      * On by default ([DEFAULT_SCREENSHOT_PILL]).
      */
     var screenshotPillEnabled: Boolean

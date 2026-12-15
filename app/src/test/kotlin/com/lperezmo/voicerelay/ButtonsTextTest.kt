@@ -61,9 +61,9 @@ class ButtonsTextTest {
         assertTrue(ButtonsText.rotateDot(false).startsWith("Off."))
     }
 
-    @Test fun `the Screenshot pill line says what a tap does`() {
+    @Test fun `the Screenshot pill line says a tap opens the track and a V takes the picture`() {
         assertEquals(
-            "A small pill under the button. Tap it to save a screenshot, with no sound and no side buttons.",
+            "A small pill under the button. Tap it, then draw a V on the track to take a screenshot, with no sound and no side buttons.",
             ButtonsText.screenshotPill(true),
         )
     }

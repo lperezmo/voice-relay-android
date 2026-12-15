@@ -67,12 +67,16 @@ are off until you turn them on:
   sooner, tap the Hide pill over them. On the lock screen they stay out, full size.
 - **Settings pill** (on by default): a small Settings pill under the button and its pills opens
   Voice Relay, so you don't have to find it in the app drawer. It hides while the phone is locked.
-- **Screenshot pill** (on by default): a small Screenshot pill under the Settings pill saves a
-  picture of the screen with one tap: no sound, no flash and no side buttons. The button and its
-  pills are left out of the picture. It is saved as a PNG in the phone's screenshots folder
-  (`DCIM/Screenshots` on Samsung, `Pictures/Screenshots` elsewhere) and a short "Screenshot saved"
-  shows by the button. Android limits how often one can be taken (about one a second), and apps
-  that block screenshots come out black. It hides while the phone is locked.
+- **Screenshot pill** (on by default): a small Screenshot pill under the Settings pill takes a
+  picture of the screen with no sound, no flash and no side buttons. A tap on the pill takes
+  nothing: it opens a track, and a V drawn on the track (dip, slide to a stop, rise) takes the
+  picture. The stops are **Save**, **PC** (shown when Tidy Files is installed) and **Claude**
+  (shown when Phone Relay is installed). Every stop saves a PNG in the phone's screenshots folder
+  (`DCIM/Screenshots` on Samsung, `Pictures/Screenshots` elsewhere). PC then hands the picture to
+  Tidy Files' Send to Desktop, and Claude to Phone Relay's Send to Claude, which puts it in the
+  Phone MCP inbox. The button and its pills are left out of the picture, and a short line by the
+  button says what was done. Android limits how often one can be taken (about one a second), and
+  apps that block screenshots come out black. It hides while the phone is locked.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -140,7 +144,7 @@ repository's releases (see [Signing](#signing-and-forks)).
 | Permission | Needed for | Asked when |
 |---|---|---|
 | Microphone | Dictation, the wake word, recording a timer request after the timer phrase, and saying a timer's new name | First launch |
-| Accessibility service | The floating button, and typing into other apps. It watches which text field is focused so it knows where to type, and reads a field's text only when you dictate into it, fix its grammar, or undo a change there. A tap on the Screenshot pill saves one picture of the screen to the phone's screenshots folder. With Ask the Page on, it also takes one picture of the screen when the Glyph canvas opens, and notes the name and screen title of the app under it (see [Ask the Page](#ask-the-page)) | Setup step 3 |
+| Accessibility service | The floating button, and typing into other apps. It watches which text field is focused so it knows where to type, and reads a field's text only when you dictate into it, fix its grammar, or undo a change there. A V drawn on the Screenshot pill's track saves one picture of the screen to the phone's screenshots folder, and its PC and Claude stops hand that picture to Tidy Files or Phone Relay on the phone. With Ask the Page on, it also takes one picture of the screen when the Glyph canvas opens, and notes the name and screen title of the app under it (see [Ask the Page](#ask-the-page)) | Setup step 3 |
 | Notifications | The wake word's "listening" notification, the timer phrase's spoken answers in writing, and the notification that rings when a timer ends (Android 13+) | The first time you open Voice Relay (for the timer pill, which is on from the start), and turning on the wake word, the timer phrase or the timer pill |
 | Display over other apps | Letting the wake word open Claude from the background or the lock screen. Nothing is drawn with it | Turning on the wake word |
 | Do Not Disturb access | The volume presets | Tapping the row in the Volume presets section |
@@ -619,7 +623,7 @@ its own page.
 | Tuck away | on | Folds the button and its pills into a tab on the screen edge after 30 seconds. See [The ring](#the-ring). |
 | Tuck sooner with | Hide pill | The Hide pill over the button, or an edge strip and a push toward it. |
 | Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
-| Screenshot pill | on | A small pill under the Settings pill that saves a screenshot with no sound and no side buttons. Not shown while the phone is locked. |
+| Screenshot pill | on | A small pill under the Settings pill that opens the screenshot track: a drawn V takes a screenshot with no sound and no side buttons, and saves it, sends it to the PC (Tidy Files) or sends it to Claude (Phone Relay). Not shown while the phone is locked. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Volume pill | off | See [Volume presets](#volume-presets). |
@@ -765,7 +769,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `ButtonRing.kt`, `ButtonRingView.kt` | The ring around the button: which state shows when (dictation, wake words, "hey timer", timers), its colours and timings, dimming when idle; and the view that draws it |
 | `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle |
 | `SettingsPill.kt` | The Settings pill under the button and its pills, which opens Voice Relay |
-| `ScreenshotPill.kt`, `ScreenshotSaver.kt`, `ScreenshotFile.kt` | The Screenshot pill; taking the accessibility screenshot and saving it through MediaStore; the folder and file name |
+| `ScreenshotPill.kt`, `ScreenshotStops.kt`, `ScreenshotSaver.kt`, `ScreenshotFile.kt` | The Screenshot pill and its track; the track's stops; taking the accessibility screenshot, saving it through MediaStore and handing it to another app; the folder and file name |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |
