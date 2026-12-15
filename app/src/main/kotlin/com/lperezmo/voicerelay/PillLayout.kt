@@ -167,8 +167,8 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     /**
      * The Settings pill's touch window ([SettingsPillView]), [width] x [height]: centred under the
      * button, its drawn pill [PILL_GAP_DP] below whatever reaches [drawnBelow] px past the ring
-     * window's bottom, so it is always the last thing down and never moves the pills above it.
-     * Kept on the screen.
+     * window's bottom, so it never moves the pills above it. The Screenshot pill and the target
+     * pill are placed the same way, each under the one before ([underPills]). Kept on the screen.
      */
     fun settingsPill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, drawnBelow: Int, screenW: Int, screenH: Int): Spot =
         Spot(
@@ -191,6 +191,14 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     /** How far the Settings pill's window, [height] tall, reaches past the bottom of the ring window, for [BubbleBounds]. */
     fun settingsBelow(drawnBelow: Int, height: Int): Int =
         drawnBelow + (PILL_GAP_DP * dp).toInt() + (height + (SETTINGS_PILL_H_DP * dp).toInt()) / 2
+
+    /**
+     * How far what is drawn under the button reaches once [pills] of the small pills (Settings,
+     * Screenshot) are stacked under whatever reaches [drawnBelow] px past the ring window's
+     * bottom: where the next pill down starts from.
+     */
+    fun underPills(drawnBelow: Int, pills: Int): Int =
+        drawnBelow + pills * ((PILL_GAP_DP + SETTINGS_PILL_H_DP) * dp).toInt()
 
     /** The timer pill's touch window is centred on the ring window and this much taller on each side. */
     private fun timerOverhang(): Int = maxOf(0, ((TIMER_H_DP * dp).toInt() - ring + 1) / 2)

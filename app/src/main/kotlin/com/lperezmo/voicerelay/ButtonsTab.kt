@@ -27,6 +27,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
     private val glyphRow: SettingsUi.SwitchRow
     private val glyphLine: SettingsUi.SummaryLine
     private val settingsPillRow: SettingsUi.SwitchRow
+    private val screenshotPillRow: SettingsUi.SwitchRow
     private val volumeRow: SettingsUi.SwitchRow
     private val volumeLine: SettingsUi.SummaryLine
     private val arrowRow: SettingsUi.SwitchRow
@@ -81,6 +82,11 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             WhisperAccessibilityService.instance?.refreshSettingsPill()
             host.refresh()
         }
+        screenshotPillRow = ui.switchRow("Screenshot pill") {
+            settings.screenshotPillEnabled = !settings.screenshotPillEnabled
+            WhisperAccessibilityService.instance?.refreshScreenshotPill()
+            host.refresh()
+        }
         volumeRow = ui.switchRow("Volume pill") {
             settings.volumePillEnabled = !settings.volumePillEnabled
             WhisperAccessibilityService.instance?.refreshVolumePill()
@@ -105,6 +111,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             .add(ui.group(timerRow.view, timerLine.view))
             .add(ui.group(glyphRow.view, glyphLine.view))
             .add(settingsPillRow.view)
+            .add(screenshotPillRow.view)
             .add(ui.group(volumeRow.view, volumeLine.view))
             .add(ui.group(arrowRow.view, arrowLine.view))
             .add(rotateRow.view)
@@ -154,6 +161,9 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
 
         settingsPillRow.switch.isChecked = settings.settingsPillEnabled
         settingsPillRow.sub(ButtonsText.settingsPill(settings.settingsPillEnabled))
+
+        screenshotPillRow.switch.isChecked = settings.screenshotPillEnabled
+        screenshotPillRow.sub(ButtonsText.screenshotPill(settings.screenshotPillEnabled))
 
         volumeRow.switch.isChecked = settings.volumePillEnabled
         volumeRow.sub(ButtonsText.volumePill(settings.volumePillEnabled))

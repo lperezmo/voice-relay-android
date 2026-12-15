@@ -48,4 +48,9 @@ class AppSettingsDefaultsTest {
         // Luis asked for it from the start, so the app is one tap away without the launcher
         assertTrue(AppSettings.DEFAULT_SETTINGS_PILL)
     }
+
+    @Test fun `the Screenshot pill is on by default`() {
+        // Luis asked for the button: it is there after the update, with nothing to turn on first
+        assertTrue(AppSettings.DEFAULT_SCREENSHOT_PILL)
+    }
 }

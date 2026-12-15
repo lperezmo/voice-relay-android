@@ -61,6 +61,10 @@ object ButtonsText {
         if (on) "A small pill under the button. Tap it to open Voice Relay."
         else "Off. Open Voice Relay from the app drawer."
 
+    fun screenshotPill(on: Boolean): String =
+        if (on) "A small pill under the button. Tap it to save a screenshot, with no sound and no side buttons."
+        else "Off. A pill that saves a screenshot with no sound and no side buttons."
+
     fun volumePill(on: Boolean, full: Boolean = false): String = when {
         !on -> "Off. Four one-gesture presets: Silent + DND for an hour, Mute, Medium, Loud."
         full -> "Tap the pill above the mic, then draw a V on the track: dip down, slide to a preset, rise to apply."

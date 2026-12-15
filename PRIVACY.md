@@ -150,7 +150,11 @@ canvas opens, except over the lock screen (Android's accessibility screenshot, w
 canvas; only the circled parts (or the whole screen, when you tap the whole-screen button for that
 question) and that app line are sent, as described in
 [Ask the Page](#ask-the-page-optional-off-by-default), and both are gone when the canvas
-closes. Nothing it sees is written to storage or to the logs. It does not monitor browsing,
+closes. When you tap the Screenshot pill, it takes one screenshot and saves it as a picture in
+the phone's screenshots folder (through Android's MediaStore, which needs no storage permission),
+where your gallery and any app you let see your pictures can open it; the app sends it nowhere
+and keeps no other copy. Apart from that picture, nothing it sees is written to storage, and
+nothing is written to the logs. It does not monitor browsing,
 collect screen content for analytics, or perform background automation.
 
 ## Installed apps

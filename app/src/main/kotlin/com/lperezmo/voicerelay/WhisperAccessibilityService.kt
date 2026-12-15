@@ -64,6 +64,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         private const val DIM_ALPHA = 0.45f
         private const val DIM_FADE_MS = 600L
         private const val WAKE_FADE_MS = 120L
+        /** How long the button and pills have been invisible before a screenshot is taken: a few frames. */
+        private const val SHOT_HIDE_MS = 150L
+        /** A screenshot that has not come back by now is given up on, and the button and pills return. */
+        private const val SHOT_GIVE_UP_MS = 4000L
         /** While something keeps the cluster awake, how often dimming is looked at again. */
         private const val DIM_RECHECK_MS = 1000L
         /** How often, at most, a touch asks the paired computers whether they are on. */
@@ -123,6 +127,9 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** The tab on the screen edge for tuck away, and the handle beside the open button ([Tuck]). */
     private lateinit var edge: EdgeTab
     private lateinit var settingsPill: SettingsPill
+    /** The Screenshot pill under the Settings pill ([ScreenshotPill]), and what saves its pictures. */
+    private lateinit var screenshotPill: ScreenshotPill
+    private val screenshots = ScreenshotSaver(this)
     private lateinit var targetPill: TargetPill
     /** The paired computers, read when the service starts and whenever they or the target change ([refreshTarget]). */
     private var computers: List<Computer> = emptyList()
@@ -213,6 +220,12 @@ class WhisperAccessibilityService : AccessibilityService() {
             onTap = { openSettings() },
             onLockChanged = { refreshDim() },
         )
+        screenshotPill = ScreenshotPill(
+            this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
+            bubble = { layoutParams },
+            drawnBelow = { screenshotDrawnBelow() },
+            onTap = { screenshotTapped() },
+        )
         targetPill = TargetPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
@@ -280,6 +293,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             handler.removeCallbacks(checkTuck)
             edge.hide()
             settingsPill.hide()
+            screenshotPill.hide()
             targetPill.hide()
             handler.removeCallbacks(hideFeedback)
             feedbackView?.visibility = View.GONE
@@ -320,6 +334,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         pills.refreshGlyph()
         // The Settings pill sits under the Glyph pill: it moves up or down with it.
         if (::settingsPill.isInitialized) layoutParams?.let { settingsPill.place(it) }
+        if (::screenshotPill.isInitialized) layoutParams?.let { screenshotPill.place(it) }
         if (::targetPill.isInitialized) layoutParams?.let { targetPill.place(it) }
     }
 
@@ -379,6 +394,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(recheckLock)
         edge.hide()
         if (::settingsPill.isInitialized) settingsPill.stop()
+        handler.removeCallbacks(shoot)
+        handler.removeCallbacks(giveUpShot)
+        if (::screenshotPill.isInitialized) screenshotPill.hide()
         if (::targetPill.isInitialized) targetPill.hide()
         // A recording in progress is kept for a retry instead of thrown away.
         machine.destroy()
@@ -672,19 +690,24 @@ class WhisperAccessibilityService : AccessibilityService() {
         val dim = ring.dimmed(now, enabled, pills.popupsOpen())
         if (dim != dimmed) {
             dimmed = dim
-            val alpha = if (dim) DIM_ALPHA else 1f
-            val ms = if (dim) DIM_FADE_MS else WAKE_FADE_MS
-            overlayView?.animate()?.alpha(alpha)?.setDuration(ms)?.start()
-            pills.fade(alpha, ms)
-            edge.fade(alpha, ms)
-            settingsPill.fade(alpha, ms)
-            targetPill.fade(alpha, ms)
+            // Invisible for a screenshot, they take this up when they come back ([hideForShot]).
+            if (!shotHiding) fadeCluster(if (dim) DIM_ALPHA else 1f, if (dim) DIM_FADE_MS else WAKE_FADE_MS)
         }
         // Only something that ends on its own needs a later look; every other change calls this itself.
         val due = ring.dimDueIn(now)
         if (enabled && !dim && due != null) handler.postDelayed(checkDim, due.coerceAtLeast(DIM_RECHECK_MS))
         refreshTuck()
         showSettingsPill()
+    }
+
+    /** Fades the button, its pills and the tuck handle to [alpha] over [ms]. */
+    private fun fadeCluster(alpha: Float, ms: Long) {
+        overlayView?.animate()?.alpha(alpha)?.setDuration(ms)?.start()
+        pills.fade(alpha, ms)
+        edge.fade(alpha, ms)
+        settingsPill.fade(alpha, ms)
+        screenshotPill.fade(alpha, ms)
+        targetPill.fade(alpha, ms)
     }
 
     // --- Settings pill ---
@@ -697,10 +720,129 @@ class WhisperAccessibilityService : AccessibilityService() {
             clusterHidden = buttonsHidden || overlayView == null,
             tucked = tucked,
             popupsOpen = pills.popupsOpen(),
-            locked = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked,
+            locked = phoneLocked(),
         )
         if (shown) settingsPill.show() else settingsPill.hide()
+        showScreenshotPill()
+    }
+
+    // --- Screenshot pill ---
+
+    /** True from a tap on the Screenshot pill until its picture is saved, has failed or was given up on: one at a time. */
+    private var shotBusy = false
+    /** True while the button and pills are invisible so they stay out of a screenshot. */
+    private var shotHiding = false
+    /** Names the screenshot being waited for. Giving up on one moves it on, so a late answer is told apart and dropped. */
+    private var shotId = 0
+
+    /** Shows the Screenshot pill under the Settings pill whenever the cluster is open, unless the phone is locked. */
+    private fun showScreenshotPill() {
+        if (!::screenshotPill.isInitialized) return
+        val shown = ScreenshotPill.shows(
+            enabled = settings.screenshotPillEnabled,
+            clusterHidden = buttonsHidden || overlayView == null,
+            tucked = tucked,
+            popupsOpen = pills.popupsOpen(),
+            locked = phoneLocked(),
+        )
+        if (shown) screenshotPill.show() else screenshotPill.hide()
         showTargetPill()
+    }
+
+    private fun phoneLocked(): Boolean = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+
+    /**
+     * How far what is drawn above the Screenshot pill reaches past the button's window: the Glyph
+     * pill, then the Settings pill when its setting is on. Neither small pill shows while the
+     * phone is locked, so this is always their unlocked place.
+     */
+    private fun screenshotDrawnBelow(): Int =
+        PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), if (settings.settingsPillEnabled) 1 else 0)
+
+    /** The Screenshot pill setting changed. Safe to call at any time. */
+    fun refreshScreenshotPill() {
+        refreshDim()
+        // The pill needs room under the button.
+        if (!buttonsHidden && !tucked) settleBubble()
+    }
+
+    /**
+     * The Screenshot pill was tapped: the button, the pills and anything they show go invisible
+     * for a moment so they are not in the picture, then the accessibility service takes it
+     * ([ScreenshotSaver]) and they come back. No sound, no flash, no side buttons. Nothing is
+     * taken while the phone is locked, even if the pill is still up.
+     */
+    private fun screenshotTapped() {
+        touched()
+        if (shotBusy) {
+            if (!shotHiding) showFeedback(ScreenshotFile.BUSY, 1500L)
+            return
+        }
+        if (phoneLocked()) return
+        shotBusy = true
+        shotId++
+        pills.hidePopups()
+        targetPill.hideTrack()
+        hideForShot(true)
+        handler.postDelayed(shoot, SHOT_HIDE_MS)
+    }
+
+    /**
+     * Android took too long to answer the screenshot request: the button and pills return, the
+     * pill works again, and an answer that still comes is dropped ([shotId] moves on).
+     */
+    private val giveUpShot = Runnable {
+        shotId++
+        hideForShot(false)
+        shotBusy = false
+        showFeedback(ScreenshotFile.NOT_TAKEN, 2500L)
+    }
+
+    /**
+     * Takes the picture for the tap. The give-up timer starts with the request and only waits
+     * for the picture to be taken; saving it can take longer, and the pill stays busy until
+     * that ends. A picture that arrives after it was given up on is not saved: the button and
+     * pills were back by then.
+     */
+    private val shoot = Runnable {
+        if (phoneLocked()) {
+            hideForShot(false)
+            shotBusy = false
+            return@Runnable
+        }
+        val id = shotId
+        handler.postDelayed(giveUpShot, SHOT_GIVE_UP_MS)
+        screenshots.take(
+            captured = {
+                if (id == shotId) {
+                    handler.removeCallbacks(giveUpShot)
+                    hideForShot(false)
+                    true
+                } else {
+                    false
+                }
+            },
+            done = { error ->
+                if (id == shotId) shotBusy = false
+                showFeedback(error ?: ScreenshotFile.SAVED, if (error == null) 1500L else 2500L)
+            },
+        )
+    }
+
+    /**
+     * Makes every window of the cluster invisible ([hide]) or brings them back as they were,
+     * dimmed or not. The windows stay up, so nothing moves and a recording carries on.
+     */
+    private fun hideForShot(hide: Boolean) {
+        if (hide == shotHiding) return
+        shotHiding = hide
+        if (overlayView == null) return
+        fadeCluster(if (hide) 0f else if (dimmed) DIM_ALPHA else 1f, 0L)
+        arrowPad.fade(if (hide) 0f else 1f)
+        val feedback = feedbackView ?: return
+        val params = feedbackLayoutParams ?: return
+        params.alpha = if (hide) 0f else 1f
+        (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(feedback, params)
     }
 
     // --- Target pill: where dictation is typed ---
@@ -724,12 +866,12 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * How far what is drawn above the target pill reaches past the button's window: the Glyph
-     * pill, then the Settings pill when it shows (it does not on the lock screen, so the target
-     * pill moves up into its place there).
+     * pill, then the Settings pill and the Screenshot pill when they show (they do not on the
+     * lock screen, so the target pill moves up into their place there).
      */
     private fun targetDrawnBelow(): Int {
-        val settingsShown = settings.settingsPillEnabled && !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
-        return pills.drawnBelow() + if (settingsShown) ((PillLayout.PILL_GAP_DP + PillLayout.SETTINGS_PILL_H_DP) * dp).toInt() else 0
+        val above = if (phoneLocked()) 0 else (if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)
+        return PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), above)
     }
 
     /**
@@ -1158,10 +1300,11 @@ class WhisperAccessibilityService : AccessibilityService() {
         }.getOrElse { android.graphics.Rect(0, 0, screenW, screenH) }
         val hideAbove = if (settings.tuckAway && settings.tuckHide == Tuck.Hide.PILL) edge.hideAbove() else 0
         val settingsBelow = if (settings.settingsPillEnabled && ::settingsPill.isInitialized) settingsPill.below() else 0
+        val screenshotBelow = if (settings.screenshotPillEnabled && ::screenshotPill.isInitialized) screenshotPill.below() else 0
         val targetBelow = if (::targetPill.isInitialized && Computers.pillShown(computers, reachable, settings.typeOn)) targetPill.below() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
-            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, targetBelow),
+            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, screenshotBelow, targetBelow),
         )
     }
 
@@ -1200,6 +1343,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         wm.addView(view, params)
         edge.raise()
         if (::settingsPill.isInitialized) settingsPill.raise()
+        if (::screenshotPill.isInitialized) screenshotPill.raise()
         if (::targetPill.isInitialized) targetPill.raise()
     }
 
@@ -1212,6 +1356,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         pills.follow(wm, bubble)
         edge.place(bubble)
         if (::settingsPill.isInitialized) settingsPill.place(bubble)
+        if (::screenshotPill.isInitialized) screenshotPill.place(bubble)
         if (::targetPill.isInitialized) targetPill.place(bubble)
     }
 

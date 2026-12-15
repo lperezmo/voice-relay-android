@@ -249,6 +249,28 @@ class PillLayoutTest {
         assertEquals(under.y + 36 - 556, layout.settingsBelow(underGlyph, 36))
     }
 
+    @Test fun `the Screenshot pill sits a gap under the Settings pill, and the target pill a gap under that`() {
+        val gap = PillLayout.PILL_GAP_DP
+        val body = PillLayout.SETTINGS_PILL_H_DP.toInt()
+        val underGlyph = layout.drawnBelow(glyphShown = true)
+        // No small pill above it: it starts where the Settings pill would.
+        assertEquals(underGlyph, layout.underPills(underGlyph, 0))
+        val settings = layout.settingsPill(336, 500, 72, 36, underGlyph, 400, 2000)
+        val screenshot = layout.settingsPill(336, 500, 96, 36, layout.underPills(underGlyph, 1), 400, 2000)
+        val target = layout.settingsPill(336, 500, 96, 36, layout.underPills(underGlyph, 2), 400, 2000)
+        // Each drawn pill (20 px, centred in its 36 px window) starts a gap under the one above it.
+        val settingsBottom = settings.y + (36 + body) / 2
+        val screenshotTop = screenshot.y + (36 - body) / 2
+        assertEquals(settingsBottom + gap, screenshotTop)
+        assertEquals(screenshotTop + body + gap, target.y + (36 - body) / 2)
+        // Without the Settings pill (its setting off) it moves up into its place.
+        val alone = layout.settingsPill(336, 500, 96, 36, layout.underPills(underGlyph, 0), 400, 2000)
+        assertEquals(settings.y, alone.y)
+        // Centred under the button like the others, and held on the screen beside an edge.
+        assertEquals(200 + (56 - 96) / 2, layout.settingsPill(200, 500, 96, 36, layout.underPills(underGlyph, 1), 400, 2000).x)
+        assertEquals(400 - 96, screenshot.x)
+    }
+
     @Test fun `the Settings pill stays on the screen`() {
         val under = layout.drawnBelow(glyphShown = true)
         // Off the bottom and off either side, it is held in.

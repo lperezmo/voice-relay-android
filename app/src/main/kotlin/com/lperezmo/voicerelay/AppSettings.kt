@@ -194,6 +194,15 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("settings_pill", v).apply()
 
     /**
+     * A small Screenshot pill under the Settings pill that saves a picture of the screen without
+     * a sound and without the side buttons ([ScreenshotPill]). Not shown while the phone is locked.
+     * On by default ([DEFAULT_SCREENSHOT_PILL]).
+     */
+    var screenshotPillEnabled: Boolean
+        get() = prefs.getBoolean("screenshot_pill", DEFAULT_SCREENSHOT_PILL)
+        set(v) = prefs.edit().putBoolean("screenshot_pill", v).apply()
+
+    /**
      * A sixth stop, Say, on the timer track: say what timer you want, as after "hey timer",
      * without the phrase. Settings calls it "Mic on the timer track". On by default
      * ([DEFAULT_TIMER_SAY_STOP]); picked without both keys, it says which are missing.
@@ -394,6 +403,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_DIM_WHEN_IDLE = false
         const val DEFAULT_TUCK_AWAY = true
         const val DEFAULT_SETTINGS_PILL = true
+        const val DEFAULT_SCREENSHOT_PILL = true
         const val DEFAULT_TIMER_SAY_STOP = true
         const val DEFAULT_TIMER_MODEL = "claude-opus-5-5"
         const val DEFAULT_LANGUAGES = ""

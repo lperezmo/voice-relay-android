@@ -57,7 +57,15 @@ class ButtonsTextTest {
             assertTrue(off.first, off.first.startsWith("Off."))
         }
         assertTrue(ButtonsText.settingsPill(false).startsWith("Off."))
+        assertTrue(ButtonsText.screenshotPill(false).startsWith("Off."))
         assertTrue(ButtonsText.rotateDot(false).startsWith("Off."))
+    }
+
+    @Test fun `the Screenshot pill line says what a tap does`() {
+        assertEquals(
+            "A small pill under the button. Tap it to save a screenshot, with no sound and no side buttons.",
+            ButtonsText.screenshotPill(true),
+        )
     }
 
     @Test fun `the glyph pill line covers each canvas`() {
