@@ -728,11 +728,11 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     // --- Screenshot pill ---
 
-    /** True from a tap on the Screenshot pill until its picture is saved or has failed: one at a time. */
+    /** True from a tap on the Screenshot pill until its picture is saved, has failed or was given up on: one at a time. */
     private var shotBusy = false
     /** True while the button and pills are invisible so they stay out of a screenshot. */
     private var shotHiding = false
-    /** Counts taps on the Screenshot pill that started a screenshot, so a late answer knows whether it is still the current one. */
+    /** Names the screenshot being waited for. Giving up on one moves it on, so a late answer is told apart and dropped. */
     private var shotId = 0
 
     /** Shows the Screenshot pill under the Settings pill whenever the cluster is open, unless the phone is locked. */
@@ -769,38 +769,57 @@ class WhisperAccessibilityService : AccessibilityService() {
     /**
      * The Screenshot pill was tapped: the button, the pills and anything they show go invisible
      * for a moment so they are not in the picture, then the accessibility service takes it
-     * ([ScreenshotSaver]) and they come back. No sound, no flash, no side buttons.
+     * ([ScreenshotSaver]) and they come back. No sound, no flash, no side buttons. Nothing is
+     * taken while the phone is locked, even if the pill is still up.
      */
     private fun screenshotTapped() {
         touched()
-        if (shotBusy) return
+        if (shotBusy) {
+            if (!shotHiding) showFeedback(ScreenshotFile.BUSY, 1500L)
+            return
+        }
+        if (phoneLocked()) return
         shotBusy = true
         shotId++
         pills.hidePopups()
         targetPill.hideTrack()
         hideForShot(true)
         handler.postDelayed(shoot, SHOT_HIDE_MS)
-        handler.postDelayed(giveUpShot, SHOT_GIVE_UP_MS)
-    }
-
-    /** Android never answered the screenshot request: the button and pills return, and the pill works again. */
-    private val giveUpShot = Runnable {
-        hideForShot(false)
-        shotBusy = false
     }
 
     /**
-     * Takes the picture for the tap counted in [shotId]. The give-up timer only waits for the
-     * picture to be taken; saving it can take longer, and the pill stays busy until that ends.
-     * An answer for an older tap that was given up on changes nothing but the message.
+     * Android took too long to answer the screenshot request: the button and pills return, the
+     * pill works again, and an answer that still comes is dropped ([shotId] moves on).
+     */
+    private val giveUpShot = Runnable {
+        shotId++
+        hideForShot(false)
+        shotBusy = false
+        showFeedback(ScreenshotFile.NOT_TAKEN, 2500L)
+    }
+
+    /**
+     * Takes the picture for the tap. The give-up timer starts with the request and only waits
+     * for the picture to be taken; saving it can take longer, and the pill stays busy until
+     * that ends. A picture that arrives after it was given up on is not saved: the button and
+     * pills were back by then.
      */
     private val shoot = Runnable {
+        if (phoneLocked()) {
+            hideForShot(false)
+            shotBusy = false
+            return@Runnable
+        }
         val id = shotId
+        handler.postDelayed(giveUpShot, SHOT_GIVE_UP_MS)
         screenshots.take(
             captured = {
                 if (id == shotId) {
                     handler.removeCallbacks(giveUpShot)
                     hideForShot(false)
+                    true
+                } else {
+                    false
                 }
             },
             done = { error ->

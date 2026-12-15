@@ -574,7 +574,7 @@ outside it blacked out, or, when you tapped the whole-screen button for that que
 of the whole screen instead. Nothing else of the screen is sent. What you type is not stored or logged. To have something to light up, the accessibility service takes one picture
 of the screen as the canvas opens (before the canvas dims it). That picture is kept only in memory,
 never written to storage or the logs, and dropped when the canvas closes. Without Ask the Page on,
-no picture is taken.
+no picture is taken for the canvas.
 
 So Claude knows where you are, the question also carries one line of text naming the app under the
 canvas and its screen title, such as `The reader is in the app "Modes and Routines"

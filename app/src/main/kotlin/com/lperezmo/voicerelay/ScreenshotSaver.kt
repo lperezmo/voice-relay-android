@@ -26,13 +26,14 @@ class ScreenshotSaver(private val service: AccessibilityService) {
 
     /**
      * [captured] runs once on the main thread as soon as the picture is taken, or could not be:
-     * whatever was hidden for it can come back. [done] runs once on the main thread after that,
-     * with null when the file is saved, else what to tell the user.
+     * whatever was hidden for it can come back. It answers whether the picture is still wanted;
+     * when it is not, nothing is saved and [done] is not called. Otherwise [done] runs once on
+     * the main thread after that, with null when the file is saved, else what to tell the user.
      */
-    fun take(captured: () -> Unit, done: (error: String?) -> Unit) {
+    fun take(captured: () -> Boolean, done: (error: String?) -> Unit) {
         val capturedOnce = AtomicBoolean(false)
         val doneOnce = AtomicBoolean(false)
-        val onCaptured: () -> Unit = { if (capturedOnce.compareAndSet(false, true)) captured() }
+        val wanted: () -> Boolean = { capturedOnce.compareAndSet(false, true) && captured() }
         val finish: (String?) -> Unit = { error ->
             if (doneOnce.compareAndSet(false, true)) main.post { done(error) }
         }
@@ -42,7 +43,10 @@ class ScreenshotSaver(private val service: AccessibilityService) {
                 service.mainExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
-                        onCaptured()
+                        if (!wanted()) {
+                            try { result.hardwareBuffer.close() } catch (_: Throwable) {}
+                            return
+                        }
                         // Copying and compressing a full screen takes a moment: off the main thread.
                         Thread {
                             finish(save(result))
@@ -51,7 +55,7 @@ class ScreenshotSaver(private val service: AccessibilityService) {
 
                     override fun onFailure(errorCode: Int) {
                         Log.w(TAG, "Screenshot: failed, code $errorCode")
-                        onCaptured()
+                        if (!wanted()) return
                         finish(
                             if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) ScreenshotFile.TOO_SOON
                             else ScreenshotFile.NOT_TAKEN
@@ -61,8 +65,7 @@ class ScreenshotSaver(private val service: AccessibilityService) {
             )
         } catch (t: Throwable) {
             Log.w(TAG, "Screenshot: could not ask for one", t)
-            onCaptured()
-            finish(ScreenshotFile.NOT_TAKEN)
+            if (wanted()) finish(ScreenshotFile.NOT_TAKEN)
         }
     }
 

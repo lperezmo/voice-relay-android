@@ -40,7 +40,7 @@ private fun drawTargetIcon(canvas: Canvas, computer: Boolean, cx: Float, cy: Flo
  * The target pill under the button: where dictation is typed. It reads "Phone" with a small
  * phone, or the computer's short name with a small screen and a violet edge. A tap opens the
  * target track ([TargetTrackView]); the pill itself changes nothing, so a stray touch cannot
- * send dictation somewhere else. Drawn like the Settings pill, which it sits under.
+ * send dictation somewhere else. Drawn like the Settings and Screenshot pills, which it sits under.
  */
 class TargetPillView(context: Context) : View(context) {
 
@@ -163,7 +163,7 @@ class TargetTrackView(context: Context, private val options: List<TargetOption>)
 /**
  * Shows, places and takes down the target pill and its track for the service, the way
  * [SettingsPill] does for its pill. [drawnBelow] is how far what is drawn above the pill (the
- * Glyph pill, the Settings pill) reaches past the button's window. [options] are the track's
+ * Glyph pill, the Settings pill, the Screenshot pill) reaches past the button's window. [options] are the track's
  * stops as they stand now and [current] the fingerprint dictation goes to (blank for the phone).
  * Everything runs on the main thread.
  */

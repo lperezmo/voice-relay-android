@@ -14,11 +14,12 @@ object ScreenshotFile {
 
     /** The album Samsung's own screenshots go to. */
     const val FOLDER_SAMSUNG = "DCIM/Screenshots"
-    /** The album every other phone's screenshots go to. */
+    /** The usual screenshots album on other phones. */
     const val FOLDER_DEFAULT = "Pictures/Screenshots"
 
     const val SAVED = "Screenshot saved"
     const val TOO_SOON = "Too soon. Try again in a second."
+    const val BUSY = "Still saving the last screenshot"
     const val NOT_TAKEN = "Could not take the screenshot"
     const val NOT_SAVED = "Could not save the screenshot"
 
