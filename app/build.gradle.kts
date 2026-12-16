@@ -5,7 +5,7 @@ plugins {
     id("com.android.application")
 }
 
-val appVersionName = "0.41.0"
+val appVersionName = "0.41.1"
 // CI passes -PversionCode (scripts/version_code.sh for releases). A local build
 // without it gets one above its release's code, so it installs over that release
 // and the next release installs over it. Same formula as version_code.sh.
@@ -148,6 +148,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
