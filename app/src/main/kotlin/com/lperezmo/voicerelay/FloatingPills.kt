@@ -341,22 +341,26 @@ class FloatingPills(
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionTrack(params, bubble)
-        val view = VolumeTrackView(service).apply {
-            current = volume.current().preset?.ordinal ?: -1
-            onTouch = { handler.removeCallbacks(closeTrack) }
-            onCommit = { preset -> applyPreset(preset) }
-            onTap = {
-                showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
-                scheduleTrackClose(TRACK_IDLE_MS)
-            }
-            onCancel = {
-                showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
-                scheduleTrackClose(TRACK_IDLE_MS)
-            }
-            onOutside = {
-                trackClosedOutsideAt = android.os.SystemClock.uptimeMillis()
-                hideTrack()
-            }
+        // Wire outside apply: there "handler" would be View.handler, not the timer's owner.
+        val view = VolumeTrackView(service)
+        view.current = volume.current().preset?.ordinal ?: -1
+        view.onTouch = { handler.removeCallbacks(closeTrack) }
+        view.onLost = {
+            // A V commits on MOVE; a later CANCEL must keep its brief post-pick close.
+            if (trackView === view && !handler.hasCallbacks(closeTrack)) scheduleTrackClose(TRACK_IDLE_MS)
+        }
+        view.onCommit = { preset -> applyPreset(preset) }
+        view.onTap = {
+            showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
+            scheduleTrackClose(TRACK_IDLE_MS)
+        }
+        view.onCancel = {
+            showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
+            scheduleTrackClose(TRACK_IDLE_MS)
+        }
+        view.onOutside = {
+            trackClosedOutsideAt = android.os.SystemClock.uptimeMillis()
+            hideTrack()
         }
         wm.addView(view, params)
         trackView = view

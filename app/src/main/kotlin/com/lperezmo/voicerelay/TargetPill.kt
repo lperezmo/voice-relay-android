@@ -301,25 +301,32 @@ class TargetPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionTrack(p, bubble, pill)
         val now = current()
-        val t = TargetTrackView(service, stops).apply {
-            current = stops.indexOfFirst { it.fingerprint == now }
-            onTouch = { handler.removeCallbacks(closeTrack); onActivity() }
-            onCommit = { option ->
-                onPick(option)
-                scheduleClose(CLOSE_AFTER_PICK_MS)
-            }
-            onTap = {
-                showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
-                scheduleClose(IDLE_MS)
-            }
-            onCancel = {
-                showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
-                scheduleClose(IDLE_MS)
-            }
-            onOutside = {
-                closedOutsideAt = SystemClock.uptimeMillis()
-                hideTrack()
-            }
+        // Wire outside apply: there "handler" would be View.handler, not the timer's owner.
+        val t = TargetTrackView(service, stops)
+        t.current = stops.indexOfFirst { it.fingerprint == now }
+        t.onTouch = {
+            handler.removeCallbacks(closeTrack)
+            onActivity()
+        }
+        t.onLost = {
+            // A V commits on MOVE; a later CANCEL must keep its brief post-pick close.
+            if (track === t && !handler.hasCallbacks(closeTrack)) scheduleClose(IDLE_MS)
+        }
+        t.onCommit = { option ->
+            onPick(option)
+            scheduleClose(CLOSE_AFTER_PICK_MS)
+        }
+        t.onTap = {
+            showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
+            scheduleClose(IDLE_MS)
+        }
+        t.onCancel = {
+            showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
+            scheduleClose(IDLE_MS)
+        }
+        t.onOutside = {
+            closedOutsideAt = SystemClock.uptimeMillis()
+            hideTrack()
         }
         wm.addView(t, p)
         track = t
