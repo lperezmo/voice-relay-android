@@ -112,8 +112,8 @@ object Actions {
 
     private fun printDateLabel(context: Context): Boolean {
         if (!fridgeLabelsInstalled(context)) return false.also { toast(context, "Fridge Labels is not installed.") }
-        sendDateLabel(context)
-        return true
+        // The locked canvas refunds the shared print allowance when dispatch fails.
+        return sendDateLabel(context)
     }
 
     /**
