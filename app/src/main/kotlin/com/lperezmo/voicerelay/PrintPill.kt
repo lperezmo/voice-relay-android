@@ -37,6 +37,7 @@ class PrintPillView(context: Context) : View(context) {
         set(value) {
             if (field == value) return
             field = value
+            contentDescription = if (value) SPENT_DESCRIPTION else DESCRIPTION
             invalidate()
         }
 
@@ -50,7 +51,7 @@ class PrintPillView(context: Context) : View(context) {
     init {
         isHapticFeedbackEnabled = true
         isClickable = true
-        contentDescription = "Print a date label"
+        contentDescription = DESCRIPTION
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -129,6 +130,8 @@ class PrintPillView(context: Context) : View(context) {
 
     companion object {
         const val LABEL = "Print"
+        const val DESCRIPTION = "Print a date label"
+        const val SPENT_DESCRIPTION = "No date labels left. Unlock the phone to print more."
         /** The window: the drawn pill with room around it for a finger. */
         const val WINDOW_W_DP = 64
         const val WINDOW_H_DP = 36

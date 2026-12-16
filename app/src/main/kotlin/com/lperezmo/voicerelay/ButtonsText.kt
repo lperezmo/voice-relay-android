@@ -70,7 +70,7 @@ object ButtonsText {
     fun printPill(on: Boolean, installed: Boolean): String = when {
         !on -> "Off. A pill on the lock screen that prints a fridge date label with one tap."
         !installed -> "On, but Fridge Labels is not installed, so it does not show."
-        else -> "Only on the lock screen, under the Glyph pill. One tap prints a date label, ${LockedCanvas.MAX_PRINTS} at most until you unlock."
+        else -> "Only on the lock screen, under the button. One tap prints a date label, ${LockedCanvas.MAX_PRINTS} at most until you unlock."
     }
 
     fun volumePill(on: Boolean, full: Boolean = false): String = when {

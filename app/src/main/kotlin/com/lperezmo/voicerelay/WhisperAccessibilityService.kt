@@ -370,12 +370,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::settingsPill.isInitialized) layoutParams?.let { settingsPill.place(it) }
         if (::screenshotPill.isInitialized) layoutParams?.let { screenshotPill.place(it) }
         if (::targetPill.isInitialized) layoutParams?.let { targetPill.place(it) }
-        // The Print pill sits under the Glyph pill too, and its window must stay over the Glyph
-        // pill's, which reaches down into it and may have just been added again.
-        if (::printPill.isInitialized) {
-            layoutParams?.let { printPill.place(it) }
-            printPill.raise()
-        }
+        // The Print pill sits under the Glyph pill too. A Glyph pill added again raises the
+        // Print pill back over it through onPillAdded.
+        if (::printPill.isInitialized) layoutParams?.let { printPill.place(it) }
     }
 
     /**
@@ -824,12 +821,19 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** True while the phone is locked and no unlock has been seen since the screen went off. */
     private fun printLocked(): Boolean {
         val locked = phoneLocked()
-        if (!locked) unlockSeen = false
+        if (!locked) {
+            unlockSeen = false
+            // A missed unlock broadcast must not leave the count, and the pill, used up.
+            LockedCanvas.shared.onUnlock()
+        }
         return locked && !unlockSeen
     }
 
+    /** Looks Fridge Labels up again; the button makes or gives back room for the Print pill if that changed. */
     private fun lookForFridgeLabels() {
+        val was = fridgeLabels
         fridgeLabels = Actions.fridgeLabelsInstalled(this)
+        if (fridgeLabels != was && ::printPill.isInitialized && overlayView != null && !buttonsHidden && !tucked) settleBubble()
     }
 
     /** The Print pill setting changed. Safe to call at any time. */

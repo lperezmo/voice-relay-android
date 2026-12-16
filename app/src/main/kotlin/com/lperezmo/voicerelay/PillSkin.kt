@@ -15,7 +15,7 @@ import android.text.TextUtils
  * medium-weight label with even-width digits. The volume, Glyph and timer pills,
  * the timer and volume tracks all draw through this, so their look
  * changes in one place. The link pills under the button (Settings, Screenshot, the target) use
- * [drawLinkPill]: an icon in a [ICON_DP] box, then the label, from the pill's outer end.
+ * [drawLinkPill]: an icon in a [ICON_DP] box, then the label, from the pill's left end.
  */
 class PillSkin(private val dp: Float) {
 
@@ -102,8 +102,8 @@ class PillSkin(private val dp: Float) {
 
     /**
      * A link pill, [PillLayout.LINK_PILL_W_DP] x [PILL_H_DP] in the middle of a [viewW] x [viewH]
-     * view: the usual body and edge (the edge in [edgeColor]), then [drawIcon] with the centre of
-     * its [ICON_DP] box [LINK_PAD_DP] in from the pill's left end, then [label], shortened with an
+     * view: the usual body and edge (the edge in [edgeColor]), then [drawIcon] with its [ICON_DP]
+     * box starting [LINK_PAD_DP] in from the pill's left end, then [label], shortened with an
      * ellipsis if it does not fit, so the link pills' words line up. Draw the icon with [icon].
      */
     fun drawLinkPill(

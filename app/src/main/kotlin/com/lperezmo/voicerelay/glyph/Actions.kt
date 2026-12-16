@@ -128,6 +128,8 @@ object Actions {
                 Intent(LABELS_PRINT).apply {
                     setClassName(LABELS_PKG, LABELS_RECEIVER)
                     putExtra("copies", "1")
+                    // Reaches Fridge Labels even after it was force-stopped.
+                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 },
             )
             true
