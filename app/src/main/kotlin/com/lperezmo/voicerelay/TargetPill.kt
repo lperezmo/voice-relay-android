@@ -279,11 +279,14 @@ class TargetPill(
             rebuildPending = true
             return
         }
-        // A pending close (the brief one after a pick) keeps its time on the new track.
-        val left = if (handler.hasCallbacks(closeTrack)) closeAt - SystemClock.uptimeMillis() else -1L
+        // A pending close (the brief one after a pick) keeps its deadline on the new track.
+        val due = if (handler.hasCallbacks(closeTrack)) closeAt else -1L
         hideTrack()
         showTrack(quiet = true)
-        if (track != null && left in 0 until IDLE_MS) scheduleClose(left)
+        if (track != null && due >= 0) {
+            val left = due - SystemClock.uptimeMillis()
+            if (left < IDLE_MS) scheduleClose(left.coerceAtLeast(0))
+        }
     }
 
     /** The finger left the track without a pick: run a rebuild that waited for it. */
