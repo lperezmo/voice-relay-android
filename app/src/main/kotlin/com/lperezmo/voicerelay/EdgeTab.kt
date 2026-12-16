@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
@@ -20,8 +21,9 @@ import kotlin.math.abs
 
 /**
  * What sits on the screen edge for tuck away ([Tuck]). As a [Mode.TAB] it is all that is left
- * of the tucked cluster: a small dark tab with the mark, pulled inward (or tapped twice) to
- * open, or slid up or down to move it along the edge. As a [Mode.HANDLE] it is a slim strip beside the open button, and as a [Mode.PILL] a
+ * of the tucked cluster: a small dark tab with the mark, pulled inward to draw the cluster out
+ * under the finger like a drawer (or tapped twice to open it), or slid up or down to move it
+ * along the edge. As a [Mode.HANDLE] it is a slim strip beside the open button, and as a [Mode.PILL] a
  * small Hide pill over it; either is tapped to tuck away.
  * The tab's edge takes the ring's colour while something is going on, and a gold line up
  * its side shows how much of the next timer is left.
@@ -47,6 +49,12 @@ class EdgeTabView(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
 
     var onOpen: (() -> Unit)? = null
+    /** A pull began: the service draws the rail out under the finger, or returns false and the tab just opens it. */
+    var onDrawerStart: (() -> Boolean)? = null
+    /** The pulling finger is at [rawX] on the screen. */
+    var onDrawer: ((Float) -> Unit)? = null
+    /** The pulling finger let go, moving [velocity] px a second toward the edge. */
+    var onDrawerEnd: ((Float) -> Unit)? = null
     var onHide: (() -> Unit)? = null
     /** The tab was tapped once, which does nothing. */
     var onTapHint: (() -> Unit)? = null
@@ -70,6 +78,9 @@ class EdgeTabView(context: Context) : View(context) {
     private var downY = 0f
     private var fired = false
     private var sliding = false
+    /** True while a pull draws the rail out. It outlasts the switch to the open mode that the pull sets off. */
+    private var drawing = false
+    private var velocity: VelocityTracker? = null
     private var lastTapAt = 0L
 
     init {
@@ -171,16 +182,27 @@ class EdgeTabView(context: Context) : View(context) {
                 downY = event.rawY
                 fired = false
                 sliding = false
+                drawing = false
+                velocity?.recycle()
+                velocity = VelocityTracker.obtain().also { it.addMovement(event) }
             }
             MotionEvent.ACTION_MOVE -> {
+                velocity?.addMovement(event)
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
-                if (mode == Mode.TAB && !fired) {
+                if (drawing) {
+                    onDrawer?.invoke(event.rawX)
+                } else if (mode == Mode.TAB && !fired) {
                     // Whichever comes first decides: once it slides, a pull no longer opens it.
                     if (!sliding && Tuck.isPull(dx, dy, onRight, Tuck.PULL_DP * dp)) {
                         fired = true
                         performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onOpen?.invoke()
+                        if (onDrawerStart?.invoke() == true) {
+                            drawing = true
+                            onDrawer?.invoke(event.rawX)
+                        } else {
+                            onOpen?.invoke()
+                        }
                     } else if (sliding || Tuck.isSlide(dx, dy, onRight, Tuck.TAP_SLOP_DP * dp)) {
                         sliding = true
                         onSlide?.invoke(dy)
@@ -188,8 +210,18 @@ class EdgeTabView(context: Context) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                velocity?.addMovement(event)
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
-                if (sliding) {
+                val towardEdge = velocity?.let {
+                    it.computeCurrentVelocity(1000)
+                    if (onRight) it.xVelocity else -it.xVelocity
+                } ?: 0f
+                velocity?.recycle()
+                velocity = null
+                if (drawing) {
+                    drawing = false
+                    onDrawerEnd?.invoke(if (event.actionMasked == MotionEvent.ACTION_UP) towardEdge else 0f)
+                } else if (sliding) {
                     sliding = false
                     onSlideEnd?.invoke()
                 } else if (event.actionMasked == MotionEvent.ACTION_UP && !fired && moved < Tuck.TAP_SLOP_DP * dp) tapped()
@@ -212,6 +244,20 @@ class EdgeTabView(context: Context) : View(context) {
         } else {
             lastTapAt = now
             onTapHint?.invoke()
+        }
+    }
+
+    /** True while a finger holds it: re-adding its window then would drop the finger. */
+    val held: Boolean get() = drawing || sliding
+
+    /** Taken down under a pulling finger, which then never lifts here: the rail settles from where it is. */
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        velocity?.recycle()
+        velocity = null
+        if (drawing) {
+            drawing = false
+            onDrawerEnd?.invoke(0f)
         }
     }
 
@@ -254,7 +300,12 @@ class EdgeTab(
     private val bubble: () -> WindowManager.LayoutParams?,
     /** How far what is drawn over the button reaches past the top of its window: the Hide pill sits over that. */
     private val drawnAbove: () -> Int,
+    /** How far the open rail is slid sideways now, in px: the handle and the Hide pill go with it. */
+    private val slide: () -> Int,
     private val onOpen: () -> Unit,
+    private val onDrawerStart: () -> Boolean,
+    private val onDrawer: (Float) -> Unit,
+    private val onDrawerEnd: (Float) -> Unit,
     private val onHide: () -> Unit,
     private val onTapHint: () -> Unit,
     private val onSlide: (Float) -> Unit,
@@ -280,6 +331,9 @@ class EdgeTab(
         val height = pillHeight(mode)
         val v = view ?: EdgeTabView(service).also { made ->
             made.onOpen = onOpen
+            made.onDrawerStart = onDrawerStart
+            made.onDrawer = onDrawer
+            made.onDrawerEnd = onDrawerEnd
             made.onHide = onHide
             made.onTapHint = onTapHint
             made.onSlide = onSlide
@@ -295,7 +349,7 @@ class EdgeTab(
         val p = params ?: WindowManager.LayoutParams(
             width, height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         val resized = p.width != width || p.height != height
@@ -325,10 +379,11 @@ class EdgeTab(
         if (position(v, p, bubble)) wm.updateViewLayout(v, p)
     }
 
-    /** Re-adds it over the button's window, which was just raised over it. */
+    /** Re-adds it over the button's window, which was just raised over it; not under a finger, which the new window would not get. */
     fun raise() {
         val v = view ?: return
         val p = params ?: return
+        if (v.held) return
         wm.removeViewImmediate(v)
         wm.addView(v, p)
     }
@@ -353,8 +408,10 @@ class EdgeTab(
         else layout.edgeTab(bubble.x, bubble.y, p.width, p.height, screenW)
         val right = layout.onRight(bubble.x, screenW)
         if (v.onRight != right) v.onRight = right
-        if (spot.x == p.x && spot.y == p.y) return false
-        p.x = spot.x
+        // The tab stays on the edge; the handle and the Hide pill slide with the rail.
+        val x = spot.x + if (v.mode == EdgeTabView.Mode.TAB) 0 else slide()
+        if (x == p.x && spot.y == p.y) return false
+        p.x = x
         p.y = spot.y
         return true
     }

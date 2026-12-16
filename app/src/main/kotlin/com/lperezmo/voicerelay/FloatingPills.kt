@@ -58,6 +58,8 @@ class FloatingPills(
     private val onSayTimer: () -> Unit = {},
     /** A finger went down on a pill ([down] true) or came up, before the pill acts on it. */
     private val onFinger: (down: Boolean) -> Unit = {},
+    /** How far the open rail is slid sideways now, in px, while it is shoved into its edge or drawn out of it. */
+    private val slide: () -> Int = { 0 },
 ) {
     /** Reports a finger on [view] going down and coming up through [onFinger]; the view still handles the touch. */
     private fun watchFinger(view: View) = view.setOnTouchListener { _, e ->
@@ -119,6 +121,7 @@ class FloatingPills(
         RotateDot(
             service, r, ringDp = ringDp, buttonDp = buttonDp,
             bubble = bubble,
+            slide = slide,
             shown = { RotateDial.Shown(volume = pillView != null, glyph = glyphView != null, timer = timerView != null) },
             onRight = { x -> layout().onRight(x, screenW) },
             onLive = { live -> dimForDot(live) },
@@ -283,7 +286,7 @@ class FloatingPills(
         val params = WindowManager.LayoutParams(
             (VolumePillView.W_DP * dp).toInt(), (VolumePillView.H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionPill(params, bubble)
@@ -407,7 +410,7 @@ class FloatingPills(
 
     private fun positionPill(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
         val spot = layout().volumePill(bubble.x, bubble.y, params.width, params.height)
-        params.x = spot.x
+        params.x = spot.x + slide()
         params.y = spot.y
     }
 
@@ -434,7 +437,7 @@ class FloatingPills(
         val params = WindowManager.LayoutParams(
             (GlyphPillView.W_DP * dp).toInt(), (GlyphPillView.H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionGlyphPill(params, bubble)
@@ -482,7 +485,7 @@ class FloatingPills(
 
     private fun positionGlyphPill(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
         val spot = layout().glyphPill(bubble.x, bubble.y, params.width, params.height, screenH)
-        params.x = spot.x
+        params.x = spot.x + slide()
         params.y = spot.y
     }
 
@@ -499,7 +502,7 @@ class FloatingPills(
         val params = WindowManager.LayoutParams(
             (PillLayout.TIMER_W_DP * dp).toInt(), (PillLayout.TIMER_H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         val view = TimerPillView(service).apply {
@@ -539,7 +542,7 @@ class FloatingPills(
     private fun positionTimerPill(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
         val layout = layout()
         val spot = layout.timerPill(bubble.x, bubble.y, params.width, params.height, screenW, screenH)
-        params.x = spot.x
+        params.x = spot.x + slide()
         params.y = spot.y
         timerView?.onRight = layout.onRight(bubble.x, screenW)
     }

@@ -136,6 +136,36 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     }
 
     /**
+     * The grip's touch window ([GripView]), [width] x [height]: level with the button, on the
+     * side facing the middle of the screen, past the timer pill's drawn tab when [timerShown]
+     * and in that tab's place when not. Its drawn bar sits [GRIP_BAR_INSET_DP] in from the
+     * window's side nearer the button, so the window reaches further toward the middle.
+     */
+    fun grip(bubbleX: Int, bubbleY: Int, width: Int, height: Int, screenW: Int, timerShown: Boolean): Spot {
+        val bar = gripBarX(bubbleX, screenW, timerShown)
+        val inset = (GRIP_BAR_INSET_DP * dp).toInt()
+        val x = if (onRight(bubbleX, screenW)) bar + inset - width else bar - inset
+        return Spot(x, bubbleY + (ring - height) / 2)
+    }
+
+    /** The middle of the grip's drawn bar across the screen, for a button whose ring window is at [bubbleX]. */
+    fun gripBarX(bubbleX: Int, screenW: Int, timerShown: Boolean): Int {
+        val buttonLeft = bubbleX + (ring - button) / 2
+        val gap = (gripGapDp(timerShown) * dp).toInt() + (GRIP_BAR_W_DP * dp / 2f).toInt()
+        return if (onRight(bubbleX, screenW)) buttonLeft - gap else buttonLeft + button + gap
+    }
+
+    /** How far the grip's bar sits in from the screen edge the button is docked to: how far the rail slides to tuck away. */
+    fun gripFromEdge(bubbleX: Int, screenW: Int, timerShown: Boolean): Int {
+        val bar = gripBarX(bubbleX, screenW, timerShown)
+        return if (onRight(bubbleX, screenW)) screenW - bar else bar
+    }
+
+    /** Space between the button and the grip's bar: past the timer pill's tab, or where that tab would start. */
+    private fun gripGapDp(timerShown: Boolean): Float =
+        if (timerShown) TIMER_STUB_GAP_DP + TIMER_STUB_W_DP + GRIP_GAP_DP else TIMER_STUB_GAP_DP + GRIP_ALONE_GAP_DP
+
+    /**
      * How far what is drawn over the button reaches past the top of the ring window: the volume
      * pill when it is shown, else the button itself, which sits a little inside (so below 0).
      */
@@ -271,6 +301,20 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
             maxOf(TIMER_TAB_H_DP, contentDp + 2 * TIMER_END_PAD_DP).coerceAtMost(TIMER_STUB_MAX_H_DP)
         /** Space between the tab and the button: it then meets the column of the pills over and under the button. */
         const val TIMER_STUB_GAP_DP = 6f
+
+        /**
+         * The grip beside the timer pill: a [GRIP_BAR_W_DP] x [GRIP_BAR_H_DP] bar in a touch window
+         * [GRIP_W_DP] x [GRIP_H_DP], [GRIP_GAP_DP] past the timer pill's tab, or [GRIP_ALONE_GAP_DP]
+         * further than the tab's own gap when there is no timer pill.
+         */
+        const val GRIP_BAR_W_DP = 8f
+        const val GRIP_BAR_H_DP = 34f
+        const val GRIP_W_DP = 24
+        const val GRIP_H_DP = 56
+        const val GRIP_GAP_DP = 6f
+        const val GRIP_ALONE_GAP_DP = 4f
+        /** The bar's middle, in from the touch window's side nearer the button. */
+        const val GRIP_BAR_INSET_DP = 8f
 
         /** Space between the timer panel and the button's window, and between the panel and the screen edge. */
         const val TIMER_CARD_GAP_DP = 38

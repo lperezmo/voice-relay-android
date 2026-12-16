@@ -73,4 +73,41 @@ class TuckTest {
         assertTrue(Tuck.heldOut(interactive = false, keyguardLocked = true))
         assertFalse("unlocked and in use: tuck away as usual", Tuck.heldOut(interactive = true, keyguardLocked = false))
     }
+
+    @Test fun `a shove toward the edge slides the rail that far, never past its travel or back past rest`() {
+        assertEquals(30f, Tuck.shoveShift(dx = 30f, onRight = true, travel = 90f))
+        assertEquals(30f, Tuck.shoveShift(dx = -30f, onRight = false, travel = 90f))
+        assertEquals("inward does not pull it out further", 0f, Tuck.shoveShift(dx = -30f, onRight = true, travel = 90f))
+        assertEquals(90f, Tuck.shoveShift(dx = 500f, onRight = true, travel = 90f))
+    }
+
+    @Test fun `a pull out keeps the grip's bar under the finger`() {
+        assertEquals("finger at the edge: still all the way in", 90f, Tuck.drawerShift(gripFromEdge = 90f, fingerFromEdge = 0f, travel = 90f))
+        assertEquals(50f, Tuck.drawerShift(gripFromEdge = 90f, fingerFromEdge = 40f, travel = 90f))
+        assertEquals("past the bar's resting place: at rest", 0f, Tuck.drawerShift(gripFromEdge = 90f, fingerFromEdge = 200f, travel = 90f))
+    }
+
+    @Test fun `on release a fling decides, else whichever side of halfway it is on`() {
+        assertTrue(Tuck.tucksOnRelease(shift = 10f, travel = 90f, velocity = 800f, fling = 700f))
+        assertFalse(Tuck.tucksOnRelease(shift = 80f, travel = 90f, velocity = -800f, fling = 700f))
+        assertTrue(Tuck.tucksOnRelease(shift = 45f, travel = 90f, velocity = 0f, fling = 700f))
+        assertFalse(Tuck.tucksOnRelease(shift = 44f, travel = 90f, velocity = 300f, fling = 700f))
+        assertFalse("nothing to slide: stays open", Tuck.tucksOnRelease(shift = 0f, travel = 0f, velocity = 0f, fling = 700f))
+    }
+
+    @Test fun `the tick comes once each way across halfway`() {
+        assertTrue(Tuck.crossedSettle(from = 40f, to = 50f, travel = 90f))
+        assertTrue(Tuck.crossedSettle(from = 50f, to = 40f, travel = 90f))
+        assertFalse(Tuck.crossedSettle(from = 50f, to = 60f, travel = 90f))
+        assertFalse(Tuck.crossedSettle(from = 0f, to = 10f, travel = 0f))
+    }
+
+    @Test fun `the rail fades as it goes in and settles faster from close by`() {
+        assertEquals(1f, Tuck.slideAlpha(0f, 90f), 0.001f)
+        assertEquals(1f - Tuck.SLIDE_FADE, Tuck.slideAlpha(90f, 90f), 0.001f)
+        assertEquals(1f, Tuck.slideAlpha(10f, 0f), 0.001f)
+        assertEquals(Tuck.SETTLE_MS, Tuck.settleMs(90f, 90f))
+        assertEquals(Tuck.SETTLE_MS / 2, Tuck.settleMs(45f, 90f))
+        assertEquals(Tuck.SETTLE_MIN_MS, Tuck.settleMs(1f, 90f))
+    }
 }

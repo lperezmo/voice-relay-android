@@ -20,6 +20,8 @@ class RotateDot(
     private val ringDp: Int,
     private val buttonDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
+    /** How far the open rail is slid sideways now, in px: the dot goes with it. */
+    private val slide: () -> Int = { 0 },
     private val shown: () -> RotateDial.Shown,
     private val onRight: (bubbleX: Int) -> Boolean,
     /** The dot was armed (true) or let go (false): the other pills dim a little meanwhile. */
@@ -120,7 +122,7 @@ class RotateDot(
         val right = onRight(bubble.x)
         val stop = RotateStop.of(rotation.held)
         val box = d.touchBox(stop, sh, right)
-        val cx = bubble.x + ringPx / 2
+        val cx = bubble.x + slide() + ringPx / 2
         val cy = bubble.y + ringPx / 2
         params.x = cx + box.left.toInt()
         params.y = cy + box.top.toInt()

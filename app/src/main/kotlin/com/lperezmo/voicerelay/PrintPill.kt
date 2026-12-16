@@ -151,6 +151,8 @@ class PrintPill(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
+    /** How far the open rail is slid sideways now, in px: the pill goes with it. */
+    private val slide: () -> Int = { 0 },
     private val drawnBelow: () -> Int,
     private val onTap: () -> Unit,
 ) {
@@ -174,7 +176,7 @@ class PrintPill(
         val p = WindowManager.LayoutParams(
             (PrintPillView.WINDOW_W_DP * dp).toInt(), (PrintPillView.WINDOW_H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
@@ -240,8 +242,9 @@ class PrintPill(
     /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
         val spot = layout().printPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
-        if (spot.x == p.x && spot.y == p.y) return false
-        p.x = spot.x
+        val x = spot.x + slide()
+        if (x == p.x && spot.y == p.y) return false
+        p.x = x
         p.y = spot.y
         return true
     }
