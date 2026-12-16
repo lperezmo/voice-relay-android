@@ -23,7 +23,7 @@ class SettingsTabsTest {
     }
 
     @Test fun `detail page keys are distinct`() {
-        val keys = listOf(Details.TIMER, Details.GLYPH, Details.VOLUME, Details.ARROWS, Details.OTHER_APPS)
+        val keys = listOf(Details.TIMER, Details.GLYPH, Details.VOLUME, Details.BRIGHTNESS, Details.ARROWS, Details.OTHER_APPS)
         assertEquals(keys.size, keys.toSet().size)
     }
 

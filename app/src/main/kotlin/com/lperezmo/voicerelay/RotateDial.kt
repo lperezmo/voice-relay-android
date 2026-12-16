@@ -38,7 +38,7 @@ class RotateDial(private val dp: Float, private val ringDp: Int, private val but
 
 
     /** Which pills ride with the button now. */
-    data class Shown(val volume: Boolean, val glyph: Boolean, val timer: Boolean)
+    data class Shown(val volume: Boolean, val glyph: Boolean, val timer: Boolean, val brightness: Boolean = false)
 
     /** A rectangle in px relative to the button's centre. */
     data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -67,6 +67,12 @@ class RotateDial(private val dp: Float, private val ringDp: Int, private val but
         if (shown.volume) {
             val half = VolumePillView.PILL_W_DP / 2f * dp
             list += Box(-half, -btn - gap - pillH, half, -btn - gap)
+        }
+        if (shown.brightness) {
+            // A row above the volume pill, or in its place when that is off.
+            val half = VolumePillView.PILL_W_DP / 2f * dp
+            val bottom = -btn - gap - if (shown.volume) pillH + gap else 0f
+            list += Box(-half, bottom - pillH, half, bottom)
         }
         if (shown.glyph) {
             val half = GlyphPillView.PILL_W_DP / 2f * dp

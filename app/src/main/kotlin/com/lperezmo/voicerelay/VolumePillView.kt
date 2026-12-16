@@ -34,8 +34,12 @@ class VolumePillView(context: Context) : View(context) {
         invalidate()
     }
 
+    /** The window's height in dp: [H_DP], or [STACKED_H_DP] under the brightness pill. */
+    var heightDp = H_DP
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
     override fun onMeasure(widthSpec: Int, heightSpec: Int) =
-        setMeasuredDimension((W_DP * dp).toInt(), (H_DP * dp).toInt())
+        setMeasuredDimension((W_DP * dp).toInt(), (heightDp * dp).toInt())
 
     /** The track is open: the edge takes the preset's colour. */
     var open = false
@@ -71,6 +75,8 @@ class VolumePillView(context: Context) : View(context) {
     companion object {
         const val W_DP = 60
         const val H_DP = 44
+        /** Under the brightness pill: the drawn pill with [BOTTOM_PAD_DP] under it and as much over it, so the two windows meet. */
+        const val STACKED_H_DP = 28
         const val PILL_W_DP = PillLayout.PILL_W_DP
         const val PILL_H_DP = PillSkin.PILL_H_DP
         /** Space under the drawn pill, inside the view. */

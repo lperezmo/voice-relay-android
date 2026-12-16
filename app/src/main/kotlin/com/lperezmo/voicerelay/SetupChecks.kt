@@ -14,6 +14,7 @@ enum class Check(val short: String) {
     ALARMS("alarms"),
     RING_ON_TIME("alarms"),
     DND_ON_TIME("alarms"),
+    WRITE_SETTINGS("system settings"),
 }
 
 /** OK: granted. FIX: missing and something that is on needs it. IDLE: missing, but nothing that is on needs it. */
@@ -31,6 +32,9 @@ data class SetupState(
     val timerPillOn: Boolean,
     val timerVoiceOn: Boolean,
     val volumePillOn: Boolean,
+    /** "Modify system settings": the brightness pill, and DND dimming the screen. */
+    val writeSettings: Boolean = true,
+    val brightnessPillOn: Boolean = false,
 )
 
 /** One check as a row shows it. [action] is the button's label, null when the check is OK. */
@@ -42,6 +46,7 @@ object SetupChecks {
     private const val IDLE_VOLUME = "Not needed while the volume pill is off."
     private const val IDLE_TIMERS = "Not needed while timers are off."
     private const val IDLE_ALARMS = "Not needed while timers and the volume pill are off."
+    private const val IDLE_SCREEN = "Not needed while the brightness and volume pills are off."
 
     /** The row title for [check]; it does not change with the state. */
     fun title(check: Check): String = when (check) {
@@ -53,6 +58,7 @@ object SetupChecks {
         Check.ALARMS -> "Alarms on time"
         Check.RING_ON_TIME -> "Ring on time"
         Check.DND_ON_TIME -> "End the DND hour on time"
+        Check.WRITE_SETTINGS -> "Modify system settings"
     }
 
     fun line(check: Check, s: SetupState): CheckLine {
@@ -66,6 +72,7 @@ object SetupChecks {
             Check.ALARMS -> s.exactAlarms to (timers || s.volumePillOn)
             Check.RING_ON_TIME -> s.exactAlarms to timers
             Check.DND_ON_TIME -> s.exactAlarms to s.volumePillOn
+            Check.WRITE_SETTINGS -> s.writeSettings to (s.brightnessPillOn || s.volumePillOn)
         }
         val status = when {
             ok -> CheckStatus.OK
@@ -99,6 +106,7 @@ object SetupChecks {
         Check.ALARMS -> "On: timers ring and the DND hour ends right on time"
         Check.RING_ON_TIME -> "On: timers ring right when they end"
         Check.DND_ON_TIME -> "On: DND ends right at the hour"
+        Check.WRITE_SETTINGS -> "Allowed: the brightness pill and DND can set the screen"
     }
 
     private fun missingText(check: Check) = when (check) {
@@ -111,6 +119,7 @@ object SetupChecks {
         Check.ALARMS -> "Off: a timer may ring late and the DND hour may end up to 10 minutes late."
         Check.RING_ON_TIME -> "Off: with the screen off a timer may ring late, by many minutes for a long one."
         Check.DND_ON_TIME -> "Off: DND may end up to 10 minutes late."
+        Check.WRITE_SETTINGS -> "Needed to set the screen's brightness, and for DND to dim it."
     }
 
     // MICROPHONE and ACCESSIBILITY are always needed, so they are never idle.
@@ -120,5 +129,6 @@ object SetupChecks {
         Check.DND, Check.DND_ON_TIME -> IDLE_VOLUME
         Check.NOTIFICATIONS, Check.RING_ON_TIME -> IDLE_TIMERS
         Check.ALARMS -> IDLE_ALARMS
+        Check.WRITE_SETTINGS -> IDLE_SCREEN
     }
 }

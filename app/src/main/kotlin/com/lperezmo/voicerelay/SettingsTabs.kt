@@ -18,6 +18,7 @@ object Details {
     const val TIMER = "timer"
     const val GLYPH = "glyph"
     const val VOLUME = "volume"
+    const val BRIGHTNESS = "brightness"
     const val ARROWS = "arrows"
     const val OTHER_APPS = "other"
 }

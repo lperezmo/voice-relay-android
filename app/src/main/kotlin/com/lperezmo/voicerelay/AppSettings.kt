@@ -129,6 +129,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("volume_pill", false)
         set(v) = prefs.edit().putBoolean("volume_pill", v).apply()
 
+    /** The brightness pill over the volume pill, with its track of screen levels. */
+    var brightnessPillEnabled: Boolean
+        get() = prefs.getBoolean("brightness_pill", false)
+        set(v) = prefs.edit().putBoolean("brightness_pill", v).apply()
+
     /**
      * The rotate dot by the dictate button: hold it, then slide it around the pills to hold the
      * screen upright or sideways, or back to auto. Off by default ([DEFAULT_ROTATE_DOT]).

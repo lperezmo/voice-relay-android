@@ -48,6 +48,33 @@ class PillLayoutTest {
         assertEquals(8, track(300, 20).y)
     }
 
+    @Test fun `the brightness pill sits a row over the volume pill, the two windows meeting`() {
+        // Volume under brightness: its pill is drawn 478 to 498, its 28 px window 4 px past each end.
+        val vol = layout.volumePill(300, 500, 60, 28)
+        assertEquals(PillLayout.Spot(298, 474), vol)
+        // Brightness: drawn 450 to 470, 8 px over the volume pill, its 44 px window ending 4 px under that.
+        val bright = layout.brightnessPill(300, 500, 60, 44, volumeShown = true)
+        assertEquals(PillLayout.Spot(298, 430), bright)
+        assertEquals(vol.y, bright.y + 44)
+    }
+
+    @Test fun `with the volume pill off the brightness pill takes its place`() {
+        assertEquals(volume(300, 500), layout.brightnessPill(300, 500, 60, 44, volumeShown = false))
+    }
+
+    @Test fun `the brightness track opens a row higher, over the brightness pill`() {
+        // Brightness pill top 450, then a 12 px gap.
+        assertEquals(PillLayout.Spot(350 - 262, 362), layout.track(300, 500, 262, 76, 400, row = 1))
+        assertEquals(track(300, 500), layout.track(300, 500, 262, 76, 400, row = 0))
+    }
+
+    @Test fun `the brightness pill adds a row to the room above and to what the Hide pill clears`() {
+        assertEquals(42 + 28, layout.above(volumeShown = true, brightnessShown = true))
+        assertEquals(42, layout.above(volumeShown = false, brightnessShown = true))
+        assertEquals(layout.drawnAbove(volumeShown = true) + 28, layout.drawnAbove(volumeShown = true, brightnessShown = true))
+        assertEquals(layout.drawnAbove(volumeShown = true), layout.drawnAbove(volumeShown = false, brightnessShown = true))
+    }
+
     @Test fun `only a shown pill takes room above or below the button`() {
         assertEquals(42, layout.above(volumeShown = true))
         assertEquals(42, layout.below(glyphShown = true))

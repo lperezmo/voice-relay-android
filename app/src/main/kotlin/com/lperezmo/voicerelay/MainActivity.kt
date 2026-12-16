@@ -229,6 +229,8 @@ class MainActivity : AppCompatActivity(), SettingsHost {
             timerPillOn = settings.timerPillEnabled,
             timerVoiceOn = settings.timerWakeEnabled,
             volumePillOn = settings.volumePillEnabled,
+            writeSettings = Settings.System.canWrite(this),
+            brightnessPillOn = settings.brightnessPillEnabled,
         )
     }
 
@@ -243,6 +245,8 @@ class MainActivity : AppCompatActivity(), SettingsHost {
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             )
             // Only Android 12 has anything to allow; later it is already on.
+            Check.WRITE_SETTINGS ->
+                open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
             Check.ALARMS, Check.RING_ON_TIME, Check.DND_ON_TIME ->
                 if (!TimerController.get(this).exactAlarms) {
                     open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))

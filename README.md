@@ -64,7 +64,8 @@ are off until you turn them on:
   Glyph rotate shapes: whichever you used last, the dot shows where the screen stands.
 - **Tuck away** (on by default): the button and its pills fold into a small tab on the screen
   edge 30 seconds after you last touch them. Pull the tab inward to open them. To tuck them away
-  sooner, tap the Hide pill over them. On the lock screen they stay out, full size.
+  sooner, tap the Hide pill over them, or push the grey grip beside the button into the edge. On
+  the lock screen they stay out, full size.
 - **Settings pill** (on by default): a small Settings pill under the button and its pills opens
   Voice Relay, so you don't have to find it in the app drawer. It hides while the phone is locked.
 - **Screenshot pill** (on by default): a small Screenshot pill under the Settings pill takes a
@@ -201,8 +202,13 @@ brings them back. On the lock screen they stay in full.
 small grey-green tab on the screen edge once they have been left alone for 30 seconds. It never
 does so while you dictate, while a panel is open or while "hey timer" is at work.
 
-- **Open:** pull the tab inward. Tapping it twice opens too.
+- **Open:** pull the tab inward. The button and its pills slide out under your finger like a
+  drawer; let go past halfway (or flick inward) and they stay out, short of that they slide back.
+  Tapping the tab twice opens too.
 - **Move it:** slide the tab up or down its edge. The button opens where you left the tab.
+- **Shove it back:** a short grey grip stands upright beside the button, past the Timer pill.
+  Drag it toward the edge and everything slides with it; past halfway (or with a flick) it tucks
+  away, short of that it springs back out. A tap on the grip tucks it away too.
 - **Tuck away sooner:** tap the small Hide pill over the button. On the Buttons tab you can swap it for
   a slim strip between the button and the edge; with the strip, pushing the button toward its
   edge tucks it away too.
@@ -456,6 +462,30 @@ The presets need **Do Not Disturb access**. The **End the DND hour on time** row
 alarms; without it Android may end the hour up to 10 minutes late. Alarm and call volume are never
 touched.
 
+## Brightness pill
+
+Off by default. Turn on **Brightness pill** (Buttons tab) and a small oval with a sun rides a row
+above the volume pill (in its place when the volume pill is off), showing the screen's level. Tap
+it to open a five-stop track, picked with the same V as the volume track:
+
+| Stop | Screen |
+|---|---|
+| **Min** | The lowest level the phone allows, adaptive brightness off |
+| **Low** | A quarter of the way along Android's brightness slider, adaptive off |
+| **Med** | Halfway along the slider, adaptive off |
+| **Full** | All the way up, adaptive off |
+| **Auto** | Adaptive brightness on, the level left to Android |
+
+A level set by hand that matches no stop reads as its place on the slider, such as **38%**.
+
+**Silent + DND** on the volume track also puts the screen at its lowest, whether or not the
+brightness pill is on, and the pill then reads **Min** in the DND colour. Nothing puts the old
+level back: it stays low after the DND hour ends or another preset is picked, until you change it.
+
+Both need **Modify system settings** for Voice Relay (a row on the Brightness and Volume pages).
+Without it the pill is dimmed with a gold dot, a tap says what to grant, and DND still sets the
+volume but says the screen was not dimmed.
+
 ## Timer pill
 
 On by default: a third small pill rides with the dictate button, upright beside it on the side
@@ -635,6 +665,7 @@ its own page.
 | Screenshot pill | on | A small pill under the Settings pill that opens the screenshot track: a drawn V takes a screenshot with no sound and no side buttons and saves it. The PC stop also hands it to Tidy Files, and the Claude stop to Phone Relay. Not shown while the phone is locked. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
+| Brightness pill | off | See [Brightness pill](#brightness-pill). |
 | Volume pill | off | See [Volume presets](#volume-presets). |
 | Timer pill | on | See [Timer pill](#timer-pill). |
 | Mic on the timer track | on | Shown while the timer pill is on. A sixth stop on the timer track that listens for a timer, like "hey timer" without the phrase. Needs both API keys. |
@@ -776,7 +807,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 |---|---|
 | `WhisperAccessibilityService.kt` | Floating button, gestures, and the dictation state machine |
 | `ButtonRing.kt`, `ButtonRingView.kt` | The ring around the button: which state shows when (dictation, wake words, "hey timer", timers), its colours and timings, dimming when idle; and the view that draws it |
-| `Tuck.kt`, `EdgeTab.kt` | Tuck away: the pull and push gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle |
+| `Tuck.kt`, `EdgeTab.kt`, `Grip.kt` | Tuck away: the pull, push, shove and drawer gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle; the grip beside the button |
 | `SettingsPill.kt` | The Settings pill under the button and its pills, which opens Voice Relay |
 | `ScreenshotPill.kt`, `ScreenshotStops.kt`, `ScreenshotSaver.kt`, `ScreenshotWrite.kt`, `ScreenshotFile.kt` | The Screenshot pill and its track; the track's stops; taking the accessibility screenshot, saving it through MediaStore and handing it to another app; the save steps and what counts as saved; the folder and file name |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
@@ -792,6 +823,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `JoystickView.kt` | The arrow pad: drag to move, one arrow per push of the knob, double-tap for Enter |
 | `KeysInputMethodService.kt` | A keyboard that draws and types nothing; relays the pad's arrows and Enter |
 | `VolumePresets.kt`, `VolumeController.kt` | The four presets, the V gesture, and applying them (streams, ringer, DND) |
+| `Brightness.kt` | The brightness stops and slider curve, setting them through system settings, the brightness pill and its track |
 | `VolumePillView.kt`, `VolumeTrackView.kt`, `VTrackView.kt` | The pill above the button and the four-stop track; the V track drawing and touch it shares with the timer track |
 | `TimerAssistant.kt`, `TimerVoice.kt`, `TimerVoiceFlow.kt` | "Hey timer": Claude's tools and the loop that runs them, when the speaker has stopped, the daily limit, and the glue to the mic, the network and the speaker |
 | `Timers.kt`, `TimerController.kt` | The timers Voice Relay runs itself: the list and its rules, saving, alarms, ringing |

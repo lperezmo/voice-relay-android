@@ -149,8 +149,6 @@ class ScreenshotPill(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
-    /** How far the open rail is slid sideways now, in px: the pill goes with it. */
-    private val slide: () -> Int = { 0 },
     private val linkTop: () -> Int,
     private val stops: () -> List<ScreenshotStop>,
     /** The pill was tapped with the track shut: close what else is open. False keeps the track shut. */
@@ -161,6 +159,8 @@ class ScreenshotPill(
     private val onTrackChanged: () -> Unit,
     private val onActivity: () -> Unit,
     private val showFeedback: (String, Long) -> Unit,
+    /** How far the open rail is slid sideways now, in px: the pill goes with it. */
+    private val slide: () -> Int = { 0 },
 ) {
     private var view: ScreenshotPillView? = null
     private var params: WindowManager.LayoutParams? = null

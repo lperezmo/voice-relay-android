@@ -79,6 +79,13 @@ object ButtonsText {
         else -> "Tap the pill above the mic, then draw a V on its track."
     }
 
+    fun brightnessPill(on: Boolean, full: Boolean = false): String = when {
+        !on -> "Off. One-gesture screen levels: Lowest, Low, Medium, Full, Adaptive."
+        full -> "Tap the sun pill above the mic, then draw a V on the track: dip down, slide to a level, rise to apply. " +
+            "Silent + DND also puts the screen at its lowest, and it stays there until you change it."
+        else -> "Tap the sun pill above the mic, then draw a V on its track."
+    }
+
     fun arrowPad(on: Boolean, full: Boolean = false): String = when {
         !on -> "Off. A floating pad for arrow keys, for remote desktop and terminals."
         full -> "A draggable pad that sends arrow keys. Push the middle knob; drag the ring to move it."
@@ -171,6 +178,12 @@ object ButtonsText {
         !dndAccess -> Summary("Needs Do Not Disturb access", attention = true)
         !exactAlarms -> Summary("DND may end up to 10 minutes late", attention = true)
         else -> Summary("Do Not Disturb access granted")
+    }
+
+    fun brightnessSummary(on: Boolean, writeSettings: Boolean): Summary? = when {
+        !on -> null
+        !writeSettings -> Summary("Needs Modify system settings", attention = true)
+        else -> Summary("Modify system settings allowed")
     }
 
     fun arrowSummary(on: Boolean, autoSwitch: Boolean): Summary? = when {

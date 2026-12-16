@@ -153,8 +153,6 @@ class TargetPill(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
-    /** How far the open rail is slid sideways now, in px: the pill goes with it. */
-    private val slide: () -> Int = { 0 },
     private val linkTop: () -> Int,
     private val options: () -> List<TargetOption>,
     private val current: () -> String,
@@ -163,6 +161,8 @@ class TargetPill(
     private val onPick: (TargetOption) -> Unit,
     private val onActivity: () -> Unit,
     private val showFeedback: (String, Long) -> Unit,
+    /** How far the open rail is slid sideways now, in px: the pill goes with it. */
+    private val slide: () -> Int = { 0 },
 ) {
     private var view: TargetPillView? = null
     private var params: WindowManager.LayoutParams? = null

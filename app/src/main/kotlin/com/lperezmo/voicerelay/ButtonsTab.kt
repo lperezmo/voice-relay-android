@@ -32,6 +32,8 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
     private val printPillRow: SettingsUi.SwitchRow
     private val volumeRow: SettingsUi.SwitchRow
     private val volumeLine: SettingsUi.SummaryLine
+    private val brightnessRow: SettingsUi.SwitchRow
+    private val brightnessLine: SettingsUi.SummaryLine
     private val arrowRow: SettingsUi.SwitchRow
     private val arrowLine: SettingsUi.SummaryLine
     private val rotateRow: SettingsUi.SwitchRow
@@ -100,6 +102,13 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             host.refresh()
         }
         volumeLine = ui.summaryLine { showDetail(Details.VOLUME) }
+        brightnessRow = ui.switchRow("Brightness pill") {
+            settings.brightnessPillEnabled = !settings.brightnessPillEnabled
+            // The volume pill's refresh shows or hides the brightness pill too.
+            WhisperAccessibilityService.instance?.refreshVolumePill()
+            host.refresh()
+        }
+        brightnessLine = ui.summaryLine { showDetail(Details.BRIGHTNESS) }
         arrowRow = ui.switchRow("Arrow pad") {
             settings.joystickEnabled = !settings.joystickEnabled
             WhisperAccessibilityService.instance?.refreshJoystick()
@@ -120,6 +129,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             .add(settingsPillRow.view)
             .add(screenshotPillRow.view)
             .add(printPillRow.view)
+            .add(ui.group(brightnessRow.view, brightnessLine.view))
             .add(ui.group(volumeRow.view, volumeLine.view))
             .add(ui.group(arrowRow.view, arrowLine.view))
             .add(rotateRow.view)
@@ -127,6 +137,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
         addDetail(TimerDetail(host))
         addDetail(GlyphDetail(host))
         addDetail(VolumeDetail(host))
+        addDetail(BrightnessDetail(host))
         addDetail(ArrowsDetail(host))
     }
 
@@ -179,6 +190,10 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
         volumeRow.switch.isChecked = settings.volumePillEnabled
         volumeRow.sub(ButtonsText.volumePill(settings.volumePillEnabled))
         ButtonsText.volumeSummary(settings.volumePillEnabled, setup.dndAccess, setup.exactAlarms).showIn(volumeLine)
+
+        brightnessRow.switch.isChecked = settings.brightnessPillEnabled
+        brightnessRow.sub(ButtonsText.brightnessPill(settings.brightnessPillEnabled))
+        ButtonsText.brightnessSummary(settings.brightnessPillEnabled, setup.writeSettings).showIn(brightnessLine)
 
         arrowRow.switch.isChecked = settings.joystickEnabled
         arrowRow.sub(ButtonsText.arrowPad(settings.joystickEnabled))
