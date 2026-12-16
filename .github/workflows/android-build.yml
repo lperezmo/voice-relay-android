@@ -184,20 +184,24 @@ jobs:
       #
       # The entry is named after the Robolectric version plus a hash of the
       # jars it holds (saved below, after the tests). Restoring takes the newest
-      # entry for this Robolectric version, so a version bump starts clean and
-      # app/build.gradle.kts's release version stamp does not matter. If a run
-      # downloads a jar the entry lacked (a test moved to another SDK), the jar
-      # list changes and a new entry is saved, so the next run has it too.
+      # entry for this Robolectric version, looking in this run's own scope
+      # first (a pull request's, then main's), so a version bump starts clean
+      # and app/build.gradle.kts's release version stamp does not matter. If a
+      # run downloads a jar the entry lacked (a test moved to another SDK), the
+      # jar list changes and a new entry is saved, so the next run has it too.
+      # Jars a test stops using stay until the Robolectric version changes.
       # A pull request's entry stays scoped to that pull request; main reads
       # only main's.
       - name: Read Robolectric version
         id: robolectric
         run: |
           VERSION=$(grep -oP '"org\.robolectric:robolectric:\K[^"]+' app/build.gradle.kts | head -n1 || true)
-          if [ -z "$VERSION" ]; then
+          if [[ ! "$VERSION" =~ ^[0-9][0-9A-Za-z.-]*$ ]]; then
             echo "::warning::could not read the Robolectric version from app/build.gradle.kts; its cached jars will not be dropped on a version bump"
+            VERSION=unknown
           fi
-          echo "prefix=robolectric-${RUNNER_OS}-${VERSION:-unknown}-" >> "$GITHUB_OUTPUT"
+          # "-jars-" ends the prefix so 4.18 never matches a 4.18-beta entry.
+          echo "prefix=robolectric-${RUNNER_OS}-${VERSION}-jars-" >> "$GITHUB_OUTPUT"
 
       - name: Restore Robolectric jars
         id: robolectric-restore
@@ -215,7 +219,7 @@ jobs:
         # AGP 9 creates unit tests for the tested build type (debug) only.
         run: ./gradlew testDebugUnitTest assembleRelease -PversionCode=${{ steps.code.outputs.code }}
 
-      # Runs only when the tests passed, so every jar here has loaded. (Robolectric
+      # Runs only when the tests passed, so every jar they used has loaded. (Robolectric
       # also checks each download's SHA-512 before moving it into ~/.m2, and
       # trusts any jar it finds there afterwards.)
       - name: List Robolectric jars
@@ -224,7 +228,7 @@ jobs:
           PREFIX: ${{ steps.robolectric.outputs.prefix }}
         run: |
           DIR="$HOME/.m2/repository/org/robolectric"
-          JARS=$(find "$DIR" -name '*.jar' -printf '%P %s\n' 2>/dev/null | sort || true)
+          JARS=$(find "$DIR" -name '*.jar' -printf '%P %s\n' 2>/dev/null | LC_ALL=C sort || true)
           if [ -z "$JARS" ]; then
             echo "No Robolectric jars to cache."
             exit 0
