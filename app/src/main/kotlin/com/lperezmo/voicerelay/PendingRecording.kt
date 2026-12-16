@@ -14,7 +14,8 @@ class PendingRecording(private val dir: File) {
     private val audioFile get() = File(dir, "recording.bin")
     private val metaFile get() = File(dir, "recording.json")
 
-    fun save(audio: OpenAiClient.Audio) {
+    /** [locked]: the tap that sent it was on the lock screen, so it must not go to a computer. */
+    fun save(audio: OpenAiClient.Audio, locked: Boolean = false) {
         dir.mkdirs()
         // Audio first, then the metadata that marks it complete: a crash between the
         // two leaves no metadata, so a half-written file is never offered for retry.
@@ -24,6 +25,7 @@ class PendingRecording(private val dir: File) {
             .put("filename", audio.filename)
             .put("mime", audio.mime)
             .put("seconds", audio.seconds)
+            .put("locked", locked)
         writeAtomically(metaFile, meta.toString().toByteArray())
     }
 
@@ -37,6 +39,13 @@ class PendingRecording(private val dir: File) {
         )
     } catch (_: Exception) {
         null
+    }
+
+    /** Whether the saved recording was sent from the lock screen. */
+    fun locked(): Boolean = try {
+        JSONObject(metaFile.readText()).optBoolean("locked", false)
+    } catch (_: Exception) {
+        false
     }
 
     fun clear() {

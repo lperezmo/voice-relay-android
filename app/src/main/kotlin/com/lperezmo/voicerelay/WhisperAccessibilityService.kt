@@ -467,8 +467,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             AacEncoder.encode(pcm, Recorder.SAMPLE_RATE, cacheDir)?.let { OpenAiClient.Audio.m4a(it, seconds) }
                 ?: OpenAiClient.Audio.wav(WavWriter.encode(pcm), seconds)
 
-        override fun savePending(audio: OpenAiClient.Audio) = pending.save(audio)
+        override fun savePending(audio: OpenAiClient.Audio, locked: Boolean) = pending.save(audio, locked)
         override fun loadPending() = pending.load()
+        override fun pendingLocked() = pending.locked()
         override fun clearPending() = pending.clear()
 
         override fun standardTranscriber(apiKey: String): DictationPipeline.Transcriber {
