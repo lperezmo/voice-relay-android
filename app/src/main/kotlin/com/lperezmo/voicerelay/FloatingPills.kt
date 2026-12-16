@@ -342,25 +342,32 @@ class FloatingPills(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionTrack(params, bubble)
         // Wire outside apply: there "handler" would be View.handler, not the timer's owner.
+        // Every callback ignores a track that was already replaced; its events can still arrive.
         val view = VolumeTrackView(service)
         view.current = volume.current().preset?.ordinal ?: -1
-        view.onTouch = { handler.removeCallbacks(closeTrack) }
+        view.onTouch = { if (trackView === view) handler.removeCallbacks(closeTrack) }
         view.onLost = {
             // A V commits on MOVE; a later CANCEL must keep its brief post-pick close.
             if (trackView === view && !handler.hasCallbacks(closeTrack)) scheduleTrackClose(TRACK_IDLE_MS)
         }
-        view.onCommit = { preset -> applyPreset(preset) }
+        view.onCommit = { preset -> if (trackView === view) applyPreset(preset) }
         view.onTap = {
-            showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
-            scheduleTrackClose(TRACK_IDLE_MS)
+            if (trackView === view) {
+                showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
+                scheduleTrackClose(TRACK_IDLE_MS)
+            }
         }
         view.onCancel = {
-            showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
-            scheduleTrackClose(TRACK_IDLE_MS)
+            if (trackView === view) {
+                showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
+                scheduleTrackClose(TRACK_IDLE_MS)
+            }
         }
         view.onOutside = {
-            trackClosedOutsideAt = android.os.SystemClock.uptimeMillis()
-            hideTrack()
+            if (trackView === view) {
+                trackClosedOutsideAt = android.os.SystemClock.uptimeMillis()
+                hideTrack()
+            }
         }
         wm.addView(view, params)
         trackView = view

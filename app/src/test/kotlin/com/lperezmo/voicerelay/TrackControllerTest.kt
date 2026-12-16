@@ -215,6 +215,70 @@ class TrackControllerTest {
         assertTrue(track.name, track.feedback.isEmpty())
     }
 
+    @Test fun `a tap or cancel lifting on a replaced track does not reach the open one`() = forEachTrack { track ->
+        // Without a dip the lift is a tap; after one it is a cancelled V.
+        for (dipped in listOf(false, true)) {
+            val y = if (dipped) 40f else 10f
+            touch(track.view, MotionEvent.ACTION_DOWN)
+            if (dipped) touch(track.view, MotionEvent.ACTION_MOVE, y = y)
+            track.hide()
+            track.pill.performClick()
+            main.idle()
+            val replacement = window<VTrackView>()
+            assertNotSame(track.name, track.view, replacement)
+            touch(replacement, MotionEvent.ACTION_DOWN)
+            touch(track.view, MotionEvent.ACTION_UP, y = y)
+            advance(6001)
+            track.assertOpen()
+            assertTrue(track.name, track.feedback.isEmpty())
+            touch(replacement, MotionEvent.ACTION_CANCEL)
+            track.hide()
+            main.idle()
+        }
+    }
+
+    @Test fun `new target stops wait for the finger and a V still picks from the drawn track`() = withTarget { target ->
+        val first = window<TargetTrackView>()
+        touch(first, MotionEvent.ACTION_DOWN)
+        touch(first, MotionEvent.ACTION_MOVE, y = 40f)
+        target.options = target.three
+        target.controller.optionsChanged()
+        main.idle()
+        assertSame(first, window<TargetTrackView>())
+        val x = TrackStops.target(2).xDp(1)
+        touch(first, MotionEvent.ACTION_MOVE, x = x, y = 40f)
+        touch(first, MotionEvent.ACTION_MOVE, x = x, y = 10f)
+        assertSame(target.laptop, target.picked.single())
+        // The pick rebuilt the track with the new stops and keeps the short close.
+        main.idle()
+        assertNotSame(first, window<TargetTrackView>())
+        touch(first, MotionEvent.ACTION_UP, x = x)
+        advance(699)
+        assertTrue(target.controller.trackOpen)
+        advance(1)
+        assertFalse(target.controller.trackOpen)
+    }
+
+    @Test fun `new target stops held back during a gesture apply when it ends without a pick`() = withTarget { target ->
+        val first = window<TargetTrackView>()
+        touch(first, MotionEvent.ACTION_DOWN)
+        touch(first, MotionEvent.ACTION_MOVE, y = 40f)
+        target.options = target.three
+        target.controller.optionsChanged()
+        main.idle()
+        assertSame(first, window<TargetTrackView>())
+        touch(first, MotionEvent.ACTION_UP, y = 40f)
+        main.idle()
+        val replacement = window<TargetTrackView>()
+        assertNotSame(first, replacement)
+        assertTrue(target.picked.isEmpty())
+        assertEquals(listOf("Cancelled, nothing changed"), target.feedback)
+        advance(5999)
+        assertTrue(target.controller.trackOpen)
+        advance(1)
+        assertFalse(target.controller.trackOpen)
+    }
+
     @Test fun `the screenshot track stays open with touch exploration and keeps every stop action`() {
         val accessibility = service.getSystemService(AccessibilityManager::class.java)
         shadowOf(accessibility).setEnabled(true)
@@ -318,6 +382,39 @@ class TrackControllerTest {
         main.idle()
         return Track("target", pill, window<TargetTrackView>(), ReflectionHelpers.getField(controller, "handler"),
             openedAt, { controller.trackOpen }, controller::hideTrack, controller::hide, feedback, { picked.size }, TrackStops.target(2).xDp(1))
+    }
+
+    private class TargetHarness(val controller: TargetPill, val laptop: TargetOption, val three: List<TargetOption>) {
+        var options: List<TargetOption> = emptyList()
+        val picked = mutableListOf<TargetOption>()
+        val feedback = mutableListOf<String>()
+    }
+
+    /** A target controller whose pick rebuilds the track, as the service's does. */
+    private fun withTarget(check: (TargetHarness) -> Unit) {
+        val phone = TargetOption(null)
+        val laptop = TargetOption(Computer("Laptop", "laptop", "", 7443, "test-token", "test-fingerprint"))
+        val desk = TargetOption(Computer("Desk", "desk", "", 7443, "desk-token", "desk-fingerprint"))
+        lateinit var harness: TargetHarness
+        val controller = TargetPill(
+            service, 64, 48, 8, { bubble }, { 0 }, { harness.options }, { "" }, {},
+            onPick = {
+                harness.picked += it
+                harness.controller.optionsChanged()
+            },
+            onActivity = {}, showFeedback = { text, _ -> harness.feedback += text },
+        )
+        harness = TargetHarness(controller, laptop, listOf(phone, laptop, desk))
+        harness.options = listOf(phone, laptop)
+        try {
+            controller.show()
+            window<TargetPillView>().performClick()
+            main.idle()
+            check(harness)
+        } finally {
+            controller.hide()
+            main.idle()
+        }
     }
 
     private fun volume(): Track {
