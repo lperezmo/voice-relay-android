@@ -83,7 +83,7 @@ class ScreenshotSaver(private val service: AccessibilityService) {
         }
     }
 
-    /** Where [bitmap] was saved, or null when it could not be written. Recycles it either way. */
+    /** Where [bitmap] was saved, or null when it could not be written or published. Recycles it either way. */
     private fun save(bitmap: Bitmap): Uri? {
         return try {
             write(bitmap)
@@ -158,27 +158,38 @@ class ScreenshotSaver(private val service: AccessibilityService) {
         }
     }
 
-    /** Writes [bitmap] as a new picture in the screenshots album and answers where it is; the half-written file is removed if that fails. */
+    /**
+     * Writes [bitmap] as a new picture in the screenshots album and answers where it is, once
+     * MediaStore has published it ([ScreenshotWrite]); MediaStore is asked to remove the new
+     * picture if writing or publishing it fails.
+     */
     private fun write(bitmap: Bitmap): Uri {
         val resolver = service.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, ScreenshotFile.name(LocalDateTime.now()))
-            put(MediaStore.Images.Media.MIME_TYPE, ScreenshotFile.MIME)
-            put(MediaStore.Images.Media.RELATIVE_PATH, ScreenshotFile.folder(Build.MANUFACTURER))
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(collection, values) ?: throw IOException("no place to save the picture")
-        try {
-            val out = resolver.openOutputStream(uri) ?: throw IOException("could not open the new picture")
-            out.use { if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("could not write the picture") }
-            val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-            resolver.update(uri, ready, null, null)
-            return uri
-        } catch (t: Throwable) {
-            try { resolver.delete(uri, null, null) } catch (_: Throwable) {}
-            throw t
-        }
+        return ScreenshotWrite.save(object : ScreenshotWrite.Album<Uri> {
+            override fun create(): Uri? {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, ScreenshotFile.name(LocalDateTime.now()))
+                    put(MediaStore.Images.Media.MIME_TYPE, ScreenshotFile.MIME)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, ScreenshotFile.folder(Build.MANUFACTURER))
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                return resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+            }
+
+            override fun fill(place: Uri): Boolean {
+                val out = resolver.openOutputStream(place) ?: throw IOException("could not open the new picture")
+                return out.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+
+            override fun publish(place: Uri): Int {
+                val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                return resolver.update(place, ready, null, null)
+            }
+
+            override fun remove(place: Uri) {
+                resolver.delete(place, null, null)
+            }
+        })
     }
 
     private companion object {
