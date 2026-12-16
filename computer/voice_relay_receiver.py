@@ -92,6 +92,10 @@ class Locked(Exception):
     """The screen is locked, or its unlocked state cannot be confirmed."""
 
 
+class LockUnknown(Locked):
+    """The lock state could not be read (no answer or an odd reply): refused like a lock."""
+
+
 class Typist:
     """Types through org.gnome.Mutter.RemoteDesktop. One request at a time."""
 
@@ -110,14 +114,27 @@ class Typist:
         from gi.repository import Gio
         return bus.call_sync(name, path, iface, method, args, None, Gio.DBusCallFlags.NONE, 5000, None)
 
-    def locked(self, bus):
-        """Fail closed: only a single, explicit False reply permits typing."""
+    def lock_state(self, bus):
+        """Returns unlocked only for a single, explicit False reply, locked for True, else unknown."""
         try:
             reply = self._call(bus, "org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver", "GetActive")
             active, = reply.unpack()
-            return active is not False
         except Exception:
-            return True
+            return "unknown"
+        if active is False:
+            return "unlocked"
+        return "locked" if active is True else "unknown"
+
+    def locked(self, bus):
+        """Fail closed: only a confirmed unlocked screen permits typing."""
+        return self.lock_state(bus) != "unlocked"
+
+    def check_unlocked(self, bus):
+        state = self.lock_state(bus)
+        if state == "locked":
+            raise Locked()
+        if state != "unlocked":
+            raise LockUnknown()
 
     def in_layout(self, ch):
         """Whether the current keyboard layout can type [ch] directly."""
@@ -143,8 +160,7 @@ class Typist:
         from gi.repository import GLib
         with self.lock:
             bus = self._bus()
-            if self.locked(bus):
-                raise Locked()
+            self.check_unlocked(bus)
             session = self._call(bus, self.BUS, self.ROOT, self.BUS, "CreateSession").unpack()[0]
             pressed = []
 
@@ -152,8 +168,7 @@ class Typist:
                 if down:
                     # Recheck every press, including Unicode entry and the optional Enter.
                     # Key releases must still work after a lock or a failed lock check.
-                    if self.locked(bus):
-                        raise Locked()
+                    self.check_unlocked(bus)
                     # A failed D-Bus reply may still mean the press was delivered.
                     pressed.append(sym)
                 self._call(bus, self.BUS, session, self.SESSION, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (sym, down)))
@@ -305,8 +320,12 @@ def make_handler(config, typist):
             started = time.monotonic()
             try:
                 typist.type(text, enter=body.get("enter") is True)
+            except LockUnknown:
+                # Refused all the same; 503 because unlocking would not help (no screen saver answers).
+                print("refused: lock state unavailable", flush=True)
+                return self.reply(503, {"ok": False, "error": "lock state unavailable"})
             except Locked:
-                print("refused: screen locked or lock state unavailable", flush=True)
+                print("refused: screen locked", flush=True)
                 return self.reply(423, {"ok": False, "error": "locked"})
             except Exception as e:
                 print("typing failed: " + type(e).__name__, flush=True)

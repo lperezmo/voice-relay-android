@@ -71,6 +71,17 @@ class LockStateTest(unittest.TestCase):
                 with patch.object(self.typist, "_call", return_value=reply):
                     self.assertIs(self.typist.locked(self.bus), True)
 
+    def test_lock_state_tells_locked_from_unknown(self):
+        cases = [((False,), "unlocked"), ((True,), "locked"), ((None,), "unknown"),
+                 ((0,), "unknown"), ((), "unknown"), ((False, True), "unknown")]
+        for state, expected in cases:
+            with self.subTest(state=state):
+                reply = Mock(unpack=Mock(return_value=state))
+                with patch.object(self.typist, "_call", return_value=reply):
+                    self.assertEqual(self.typist.lock_state(self.bus), expected)
+        with patch.object(self.typist, "_call", side_effect=OSError("no service")):
+            self.assertEqual(self.typist.lock_state(self.bus), "unknown")
+
     def test_missing_or_unreadable_reply_is_locked(self):
         for reply in (None, Mock(unpack=Mock(side_effect=ValueError("bad reply")))):
             with self.subTest(reply=reply):
@@ -283,20 +294,26 @@ class HandlerTest(MockDesktopTest):
             handler.do_POST()
         return handler.reply
 
-    def test_initial_lock_or_unknown_returns_existing_423_response(self):
-        for state in (True, TimeoutError("no reply"), None):
+    LOCKED = (423, {"ok": False, "error": "locked"})
+    UNKNOWN = (503, {"ok": False, "error": "lock state unavailable"})
+
+    def test_initial_lock_returns_423_and_unknown_state_503(self):
+        # Unknown is still refused, but unlocking would not help, so it is not reported as locked.
+        for state, expected in ((True, self.LOCKED), (TimeoutError("no reply"), self.UNKNOWN),
+                                (None, self.UNKNOWN), (0, self.UNKNOWN)):
             with self.subTest(state=state):
                 self.reset_desktop()
                 self.active = state
-                self.post().assert_called_once_with(423, {"ok": False, "error": "locked"})
+                self.post().assert_called_once_with(*expected)
                 self.assertEqual(self.keys, [])
+                self.assertNotIn("CreateSession", self.methods)
 
     def test_partial_typing_is_failure_so_phone_can_use_clipboard(self):
-        for state in (True, TimeoutError("no reply")):
+        for state, expected in ((True, self.LOCKED), (TimeoutError("no reply"), self.UNKNOWN)):
             with self.subTest(state=state):
                 self.reset_desktop()
                 self.block_after_key((ord("a"), True), state)
-                self.post().assert_called_once_with(423, {"ok": False, "error": "locked"})
+                self.post().assert_called_once_with(*expected)
                 self.assertEqual(self.keys, [(ord("a"), True), (ord("a"), False)])
                 self.assertEqual(self.methods[-1], "Stop")
 
