@@ -690,7 +690,8 @@ class WhisperAccessibilityService : AccessibilityService() {
      * happened for a few seconds, and brings them back at once otherwise. Safe to call at any time.
      */
     fun refreshDim() {
-        if (!::settings.isInitialized || !::pills.isInitialized || overlayView == null) return
+        // Popups closing during onDestroy land here: nothing may be shown again then.
+        if (destroyed || !::settings.isInitialized || !::pills.isInitialized || overlayView == null) return
         handler.removeCallbacks(checkDim)
         val now = SystemClock.uptimeMillis()
         syncLockHold(now)
@@ -1346,11 +1347,15 @@ class WhisperAccessibilityService : AccessibilityService() {
         return true
     }
 
-    /** Puts [params] at the starting spot: the right side, a little above the middle. */
+    /**
+     * Puts [params] at the starting spot: the right side, above the middle. The lift is at most
+     * a quarter of the height, so a short landscape screen keeps it off the top edge.
+     */
     private fun placeAtDefaultPosition(params: WindowManager.LayoutParams) {
         val ringSize = (RING_DP * dp).toInt()
+        val lift = minOf((BUTTON_LIFT_DP * dp).toInt(), screenH / 4)
         params.x = screenW - ringSize - (MARGIN_DP * dp).toInt()
-        params.y = screenH / 2 - ringSize / 2 - (BUTTON_LIFT_DP * dp).toInt()
+        params.y = screenH / 2 - ringSize / 2 - lift
     }
 
     /**
