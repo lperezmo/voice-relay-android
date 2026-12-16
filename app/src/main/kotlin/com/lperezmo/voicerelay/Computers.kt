@@ -129,6 +129,19 @@ object Computers {
 
     fun typeBody(text: String): String = JSONObject().put("text", text).toString()
 
+    /**
+     * How long to wait for the receiver to answer a send of [chars] characters. It answers only
+     * once it has typed them all, and a letter the computer's layout lacks takes it tens of
+     * desktop calls (each key press also checks the lock), so a fixed wait would call a long
+     * dictation that did get typed a failure.
+     */
+    fun typeTimeoutMs(chars: Int): Long =
+        (TYPE_WAIT_BASE_MS + chars.coerceAtLeast(0).toLong() * TYPE_WAIT_PER_CHAR_MS).coerceAtMost(TYPE_WAIT_MAX_MS)
+
+    const val TYPE_WAIT_BASE_MS = 30_000L
+    const val TYPE_WAIT_PER_CHAR_MS = 200L
+    const val TYPE_WAIT_MAX_MS = 20 * 60_000L
+
     /** Whether [der], the certificate a server showed, is the paired computer's. */
     fun matches(fingerprint: String, der: ByteArray): Boolean {
         val shown = MessageDigest.getInstance("SHA-256").digest(der).joinToString("") { "%02x".format(it) }
@@ -142,6 +155,9 @@ object Computers {
     fun typed(name: String): String = "Typed on $name"
 
     fun unreachable(name: String): String = "Could not reach $name. Is it on, and on the same Wi-Fi?"
+
+    /** The text went out but no answer came back: it may be typed there, in full or in part. */
+    fun unconfirmed(name: String): String = "$name did not confirm the typing. Check what landed there before pasting"
 
     /** What to say when the receiver answered with an error. */
     fun failure(code: Int, name: String): String = when (code) {

@@ -33,6 +33,13 @@ from pathlib import Path
 
 DEFAULT_PORT = 18131
 MAX_BODY = 256 * 1024
+# A caller gets this long to finish the TLS handshake, and an open connection this long to send
+# its next request, so a silent one is dropped instead of holding a thread for good.
+HANDSHAKE_SECONDS = 10
+IDLE_SECONDS = 15
+# Connections served at once, in all and from one address; more are closed at once until one ends.
+MAX_CONNECTIONS = 16
+MAX_PER_ADDRESS = 4
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "voice-relay-receiver"
 CERT, KEY, CONFIG = CONFIG_DIR / "cert.pem", CONFIG_DIR / "key.pem", CONFIG_DIR / "config.json"
 
@@ -279,6 +286,8 @@ def make_handler(config, typist):
     class Handler(BaseHTTPRequestHandler):
         server_version = "VoiceRelayReceiver/1"
         protocol_version = "HTTP/1.1"
+        # Applies to reading and writing the socket, not to the typing itself.
+        timeout = IDLE_SECONDS
 
         def log_message(self, fmt, *args):
             pass
@@ -296,6 +305,7 @@ def make_handler(config, typist):
             ok = given.startswith("Bearer ") and hmac.compare_digest(given[7:].encode(), token)
             if not ok:
                 time.sleep(0.5)
+                self.close_connection = True  # no second try on the same connection
                 self.reply(401, {"ok": False, "error": "unauthorized"})
             return ok
 
@@ -341,13 +351,89 @@ def make_handler(config, typist):
     return Handler
 
 
-def serve():
-    config = load_config()
+class Server(ThreadingHTTPServer):
+    """Serves each connection on its own thread, TLS handshake included.
+
+    Wrapping the listening socket instead would run every handshake on the one thread that
+    accepts connections, so a single caller that connects and sends nothing would stop all others.
+    """
+
+    def __init__(self, address, handler, context, max_connections=MAX_CONNECTIONS,
+                 handshake_seconds=HANDSHAKE_SECONDS, max_per_address=MAX_PER_ADDRESS):
+        self.context = context
+        self.handshake_seconds = handshake_seconds
+        self.max_per_address = max_per_address
+        self.slots = threading.BoundedSemaphore(max_connections)
+        self.per_address = {}
+        self.per_address_lock = threading.Lock()
+        super().__init__(address, handler)
+
+    def take_slot(self, host):
+        """A slot for a connection from [host], or False when it has too many or all are taken."""
+        with self.per_address_lock:
+            if self.per_address.get(host, 0) >= self.max_per_address:
+                return False
+            if not self.slots.acquire(blocking=False):
+                return False
+            self.per_address[host] = self.per_address.get(host, 0) + 1
+            return True
+
+    def give_slot(self, host):
+        with self.per_address_lock:
+            left = self.per_address[host] - 1
+            if left:
+                self.per_address[host] = left
+            else:
+                del self.per_address[host]
+            self.slots.release()
+
+    def process_request(self, request, client_address):
+        host = client_address[0]
+        if not self.take_slot(host):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.give_slot(host)
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.give_slot(client_address[0])
+
+    def finish_request(self, request, client_address):
+        request.settimeout(self.handshake_seconds)
+        try:
+            conn = self.context.wrap_socket(request, server_side=True)
+        except (OSError, ValueError):
+            return  # no handshake in time, or not TLS: nothing to answer
+        try:
+            self.RequestHandlerClass(conn, client_address, self)
+        finally:
+            conn.close()
+
+    def handle_error(self, request, client_address):
+        error = sys.exc_info()[1]
+        if isinstance(error, (ConnectionError, TimeoutError, socket.timeout, ssl.SSLError)):
+            # One line, no traceback: a dropped or timed out connection is routine on a phone.
+            print("connection ended: " + type(error).__name__, flush=True)
+        else:
+            super().handle_error(request, client_address)
+
+
+def tls_context():
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(str(CERT), str(KEY))
-    server = ThreadingHTTPServer(("0.0.0.0", config["port"]), make_handler(config, Typist()))
-    server.socket = context.wrap_socket(server.socket, server_side=True)
+    return context
+
+
+def serve():
+    config = load_config()
+    server = Server(("0.0.0.0", config["port"]), make_handler(config, Typist()), tls_context())
     print("listening on port %d" % config["port"], flush=True)
     server.serve_forever()
 

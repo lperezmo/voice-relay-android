@@ -35,6 +35,9 @@ If the computer has a firewall, allow TCP port 18131 from your local network.
 - Only a caller with the token is served. The phone accepts only this computer's certificate
   (its fingerprint is in the pairing link), so nothing else on the network can read the text or
   pose as the computer.
+- A connection gets 10 seconds to finish its TLS handshake and 15 seconds between requests,
+  a wrong token closes it, and at most 16 are served at once (4 from one address), so one
+  device that connects and stays silent or sends slowly cannot hold up the phone.
 - The text is typed through GNOME's remote desktop interface, the same one GNOME's own screen
   sharing uses. GNOME shows its "screen is being shared" mark in the top bar for the moment the
   typing takes.
@@ -60,7 +63,7 @@ keys and close its typing session, without sending extra key presses to cancel o
 
 ```sh
 python3 voice_relay_receiver.py type "hello from the receiver"   # click where it should land; it types after 3 s
-python3 -m unittest test_receiver
+python3 -m unittest            # runs test_receiver.py and test_server.py
 ```
 
 ## Remove

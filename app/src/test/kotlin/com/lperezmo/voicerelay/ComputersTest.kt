@@ -124,6 +124,20 @@ class ComputersTest {
         assertEquals("{\"text\":\"say \\\"hi\\\"\"}", Computers.typeBody("say \"hi\""))
     }
 
+    @Test fun `a long send gets longer to be typed, up to a cap`() {
+        assertEquals(30_000L, Computers.typeTimeoutMs(0))
+        assertEquals(230_000L, Computers.typeTimeoutMs(1000))
+        assertTrue(Computers.typeTimeoutMs(1000) > Computers.typeTimeoutMs(10))
+        assertEquals(Computers.TYPE_WAIT_MAX_MS, Computers.typeTimeoutMs(256 * 1024))
+        assertEquals(30_000L, Computers.typeTimeoutMs(-5))
+    }
+
+    @Test fun `a send with no answer does not claim the computer was not reached`() {
+        val text = Computers.unconfirmed("box")
+        assertTrue(text.startsWith("box did not confirm"))
+        assertFalse(text.contains("Could not reach"))
+    }
+
     @Test fun `only the paired certificate matches`() {
         val der = byteArrayOf(1, 2, 3)
         val print = MessageDigest.getInstance("SHA-256").digest(der).joinToString("") { "%02x".format(it) }
