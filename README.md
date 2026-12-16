@@ -155,6 +155,7 @@ repository's releases (see [Signing](#signing-and-forks)).
 | Notifications | The wake word's "listening" notification, the timer phrase's spoken answers in writing, and the notification that rings when a timer ends (Android 13+) | The first time you open Voice Relay (for the timer pill, which is on from the start), and turning on the wake word, the timer phrase or the timer pill |
 | Display over other apps | Letting the wake word open Claude from the background or the lock screen. Nothing is drawn with it | Turning on the wake word |
 | Do Not Disturb access | The volume presets | Tapping the row in the Volume presets section |
+| Modify system settings | Setting the screen's brightness from the Brightness pill, and the Do Not Disturb preset putting the screen at its lowest | Tapping the row in the Brightness or Volume presets section, or on Home |
 | Alarms and reminders | Ending the one-hour Do Not Disturb preset on time, and ringing timers on time | Granted at install on Android 13 and up. On Android 12, tapping the row in the Volume presets or Timers section (optional) |
 | Input method (Voice Relay arrows) | Sending arrow keys and Enter for the arrow pad (optional) | Enabled by hand in the system keyboard settings |
 | Keep the screen on | Holding the screen on while a timer rings, for **Power button stops the ring** | Granted at install |

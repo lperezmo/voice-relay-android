@@ -457,7 +457,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         sayFlow = null
         handler.removeCallbacks(checkTuck)
         handler.removeCallbacks(recheckLock)
-        railAnim?.cancel()
+        // Settled first: a finger still on the grip or the tab would otherwise start a new slide as its view goes.
+        stopSlide()
         edge.hide()
         grip.hide()
         if (::settingsPill.isInitialized) settingsPill.stop()
@@ -1406,7 +1407,7 @@ class WhisperAccessibilityService : AccessibilityService() {
      * tucking away or comes back out, whichever way it was flung or nearer to.
      */
     private fun slideEnd(velocity: Float) {
-        if (!railSliding || railAnim != null) return
+        if (destroyed || !railSliding || railAnim != null) return
         val now = SystemClock.uptimeMillis()
         val tuck = Tuck.tucksOnRelease(railShift, railTravel, velocity, Tuck.FLING_DP_S * dp) && ring.canTuck(now)
         val to = if (tuck) railTravel else 0f
@@ -1431,7 +1432,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** The rail has settled: tucked away ([tuck]) or back at rest, and drawn where it rests again. */
     private fun endSlide(tuck: Boolean) {
         // Folded away first, so nothing is drawn back at rest before it goes.
-        if (tuck && !tucked && !buttonsHidden && ring.canTuck(SystemClock.uptimeMillis())) setTucked(true)
+        val now = SystemClock.uptimeMillis()
+        if (tuck && settings.tuckAway && !lockHeld && !tucked && !buttonsHidden && ring.canTuck(now)) setTucked(true)
         stopSlide()
         touched()
     }
@@ -1510,7 +1512,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         val params = WindowManager.LayoutParams(
             ringSize, ringSize,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            // No limits so a shove or a drawer pull can carry it past the edge; at rest it is clamped in code.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START

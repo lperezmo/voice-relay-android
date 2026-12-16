@@ -130,6 +130,14 @@ class FloatingPills(
         // The brightness pill shows its lowest stop in the DND colour while DND is on.
         renderBrightness()
     }
+    /** DND going on or off recolours the brightness pill's lowest stop, with or without the volume pill. */
+    private val dndReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            handler.removeCallbacks(refreshBright)
+            handler.postDelayed(refreshBright, PILL_REFRESH_MS)
+        }
+    }
+
     /** Any volume, ringer or DND change, from the presets or not, redraws the pill. */
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -191,6 +199,10 @@ class FloatingPills(
         rotation?.removeListener(rotationChanged)
         handler.removeCallbacks(tickTimers)
         try { service.unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) {}
+        // Nothing left to redraw: the views go with hide().
+        service.contentResolver.unregisterContentObserver(brightnessObserver)
+        try { service.unregisterReceiver(dndReceiver) } catch (_: IllegalArgumentException) {}
+        handler.removeCallbacks(refreshBright)
     }
 
     /** Takes down every pill and whatever they have open. */
@@ -514,6 +526,11 @@ class FloatingPills(
         brightView = view
         brightParams = params
         renderBrightness()
+        ContextCompat.registerReceiver(
+            service, dndReceiver,
+            IntentFilter(android.app.NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         // The volume pill's window shrinks to make room.
         restack()
         pillAdded()
@@ -526,6 +543,7 @@ class FloatingPills(
         hideBrightTrack()
         val view = brightView ?: return
         service.contentResolver.unregisterContentObserver(brightnessObserver)
+        try { service.unregisterReceiver(dndReceiver) } catch (_: IllegalArgumentException) {}
         handler.removeCallbacks(refreshBright)
         wm.removeView(view)
         brightView = null

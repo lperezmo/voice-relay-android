@@ -85,6 +85,8 @@ class EdgeTabView(context: Context) : View(context) {
 
     init {
         isHapticFeedbackEnabled = true
+        // A screen reader's double tap reaches performClick only on a clickable view.
+        isClickable = true
         mode = Mode.TAB
     }
 
@@ -184,10 +186,10 @@ class EdgeTabView(context: Context) : View(context) {
                 sliding = false
                 drawing = false
                 velocity?.recycle()
-                velocity = VelocityTracker.obtain().also { it.addMovement(event) }
+                velocity = VelocityTracker.obtain().also { it.addRaw(event) }
             }
             MotionEvent.ACTION_MOVE -> {
-                velocity?.addMovement(event)
+                velocity?.addRaw(event)
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
                 if (drawing) {
@@ -197,10 +199,12 @@ class EdgeTabView(context: Context) : View(context) {
                     if (!sliding && Tuck.isPull(dx, dy, onRight, Tuck.PULL_DP * dp)) {
                         fired = true
                         performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        // Held before the rail opens, so the windows re-added under the finger leave this one alone.
+                        drawing = true
                         if (onDrawerStart?.invoke() == true) {
-                            drawing = true
                             onDrawer?.invoke(event.rawX)
                         } else {
+                            drawing = false
                             onOpen?.invoke()
                         }
                     } else if (sliding || Tuck.isSlide(dx, dy, onRight, Tuck.TAP_SLOP_DP * dp)) {
@@ -210,7 +214,7 @@ class EdgeTabView(context: Context) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                velocity?.addMovement(event)
+                velocity?.addRaw(event)
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
                 val towardEdge = velocity?.let {
                     it.computeCurrentVelocity(1000)

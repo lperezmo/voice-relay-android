@@ -47,6 +47,8 @@ class GripView(context: Context) : View(context) {
 
     init {
         isHapticFeedbackEnabled = true
+        // A screen reader's double tap reaches performClick only on a clickable view.
+        isClickable = true
         contentDescription = "Tuck Voice Relay away"
     }
 
@@ -74,10 +76,10 @@ class GripView(context: Context) : View(context) {
                 shoving = false
                 refused = false
                 velocity?.recycle()
-                velocity = VelocityTracker.obtain().also { it.addMovement(event) }
+                velocity = VelocityTracker.obtain().also { it.addRaw(event) }
             }
             MotionEvent.ACTION_MOVE -> {
-                velocity?.addMovement(event)
+                velocity?.addRaw(event)
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
                 if (!shoving && !refused && abs(dx) >= Tuck.TAP_SLOP_DP * dp && abs(dx) > abs(dy)) {
@@ -86,7 +88,7 @@ class GripView(context: Context) : View(context) {
                 if (shoving) onShove?.invoke(dx)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                velocity?.addMovement(event)
+                velocity?.addRaw(event)
                 val up = event.actionMasked == MotionEvent.ACTION_UP
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
                 if (shoving) {
@@ -243,4 +245,15 @@ class Grip(
         p.y = spot.y
         return true
     }
+}
+
+/**
+ * Tracks speed on the screen, not in the window: the grip's and the open tab's windows ride
+ * under the finger, so their own x barely changes during a flick.
+ */
+internal fun VelocityTracker.addRaw(event: MotionEvent) {
+    val copy = MotionEvent.obtain(event)
+    copy.setLocation(event.rawX, event.rawY)
+    addMovement(copy)
+    copy.recycle()
 }
