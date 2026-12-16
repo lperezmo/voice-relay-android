@@ -701,7 +701,7 @@ class DictationMachine(
                 fx.delivered()
                 return fx.showFeedback(note ?: Computers.typed(computer.name))
             }
-            // Not typed there: the words are kept, on the clipboard.
+            // Not typed there, or not confirmed: the words are kept, on the clipboard.
             fx.copyToClipboard(text)
             return fx.showFeedback("$error\n${Computers.COPIED_INSTEAD}", 4500)
         }

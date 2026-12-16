@@ -31,10 +31,11 @@ class ServerTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.dir.cleanup()
 
-    def start(self, max_connections=8, handshake_seconds=0.5, idle_seconds=0.5, typist=None):
+    def start(self, max_connections=8, handshake_seconds=0.5, idle_seconds=0.5, typist=None, max_per_address=8):
         handler = r.make_handler({"token": "test-token"}, typist=typist)
         handler.timeout = idle_seconds
-        server = r.Server(("127.0.0.1", 0), handler, self.context, max_connections, handshake_seconds)
+        server = r.Server(("127.0.0.1", 0), handler, self.context, max_connections, handshake_seconds,
+                          max_per_address)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
@@ -119,11 +120,28 @@ class ServerTest(unittest.TestCase):
         time.sleep(0.2)
         self.assertIn(b'"ok": true', self.ping(self.tls()))
         time.sleep(0.8)  # that connection is closed after its idle time
-        # Every slot came back exactly once: a second release would raise in BoundedSemaphore.
+        # Every slot came back: the count is full again, and no address is left holding one.
+        self.assertEqual(server.per_address, {})
         self.assertTrue(server.slots.acquire(blocking=False))
         self.assertTrue(server.slots.acquire(blocking=False))
         self.assertFalse(server.slots.acquire(blocking=False))
 
+    def test_one_address_cannot_take_every_slot(self):
+        server = self.start(max_connections=8, max_per_address=2, handshake_seconds=2)
+        held = [self.raw(), self.raw()]
+        time.sleep(0.2)
+        self.assertEqual(self.raw().recv(1), b"")  # a third from the same address is turned away
+        self.assertEqual(server.per_address, {"127.0.0.1": 2})
+        for sock in held:
+            sock.close()
+
+    def test_a_wrong_token_closes_the_connection(self):
+        self.start()
+        sock = self.tls()
+        sock.sendall(b"GET /ping HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer wrong\r\n\r\n")
+        self.assertIn(b"401", self.answer(sock))
+        sock.settimeout(5)
+        self.assertEqual(sock.recv(1), b"")
 
 
 if __name__ == "__main__":

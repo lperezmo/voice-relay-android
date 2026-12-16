@@ -37,8 +37,9 @@ MAX_BODY = 256 * 1024
 # its next request, so a silent one is dropped instead of holding a thread for good.
 HANDSHAKE_SECONDS = 10
 IDLE_SECONDS = 15
-# Connections served at once; more are closed at once until one ends.
+# Connections served at once, in all and from one address; more are closed at once until one ends.
 MAX_CONNECTIONS = 16
+MAX_PER_ADDRESS = 4
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "voice-relay-receiver"
 CERT, KEY, CONFIG = CONFIG_DIR / "cert.pem", CONFIG_DIR / "key.pem", CONFIG_DIR / "config.json"
 
@@ -265,6 +266,7 @@ def make_handler(config, typist):
             ok = given.startswith("Bearer ") and hmac.compare_digest(given[7:].encode(), token)
             if not ok:
                 time.sleep(0.5)
+                self.close_connection = True  # no second try on the same connection
                 self.reply(401, {"ok": False, "error": "unauthorized"})
             return ok
 
@@ -314,27 +316,50 @@ class Server(ThreadingHTTPServer):
     """
 
     def __init__(self, address, handler, context, max_connections=MAX_CONNECTIONS,
-                 handshake_seconds=HANDSHAKE_SECONDS):
+                 handshake_seconds=HANDSHAKE_SECONDS, max_per_address=MAX_PER_ADDRESS):
         self.context = context
         self.handshake_seconds = handshake_seconds
+        self.max_per_address = max_per_address
         self.slots = threading.BoundedSemaphore(max_connections)
+        self.per_address = {}
+        self.per_address_lock = threading.Lock()
         super().__init__(address, handler)
 
+    def take_slot(self, host):
+        """A slot for a connection from [host], or False when it has too many or all are taken."""
+        with self.per_address_lock:
+            if self.per_address.get(host, 0) >= self.max_per_address:
+                return False
+            if not self.slots.acquire(blocking=False):
+                return False
+            self.per_address[host] = self.per_address.get(host, 0) + 1
+            return True
+
+    def give_slot(self, host):
+        with self.per_address_lock:
+            left = self.per_address[host] - 1
+            if left:
+                self.per_address[host] = left
+            else:
+                del self.per_address[host]
+            self.slots.release()
+
     def process_request(self, request, client_address):
-        if not self.slots.acquire(blocking=False):
+        host = client_address[0]
+        if not self.take_slot(host):
             self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except BaseException:
-            self.slots.release()
+            self.give_slot(host)
             raise
 
     def process_request_thread(self, request, client_address):
         try:
             super().process_request_thread(request, client_address)
         finally:
-            self.slots.release()
+            self.give_slot(client_address[0])
 
     def finish_request(self, request, client_address):
         request.settimeout(self.handshake_seconds)
@@ -349,7 +374,7 @@ class Server(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         error = sys.exc_info()[1]
-        if isinstance(error, OSError):
+        if isinstance(error, (ConnectionError, TimeoutError, socket.timeout, ssl.SSLError)):
             # One line, no traceback: a dropped or timed out connection is routine on a phone.
             print("connection ended: " + type(error).__name__, flush=True)
         else:
