@@ -193,6 +193,12 @@ class TargetPill(
     private val closeTrack = Runnable { hideTrack() }
     /** A tap on the pill closes an open track through its outside touch first; this keeps it from reopening. */
     private var closedOutsideAt = 0L
+    /** A finger is on the open track and has not finished a V. */
+    private var fingerDown = false
+    /** The stops changed while [fingerDown]; the track is rebuilt when the finger lifts. */
+    private var rebuildPending = false
+    /** When the posted [closeTrack] runs, in uptime milliseconds. */
+    private var closeAt = 0L
 
     private val dp get() = service.resources.displayMetrics.density
     private val screenW get() = service.resources.displayMetrics.widthPixels
@@ -268,8 +274,28 @@ class TargetPill(
     /** The stops changed (a computer started or stopped answering): an open track is drawn again with them. */
     fun optionsChanged() {
         if (track == null) return
+        // A new track window would not get the rest of a V being drawn: rebuild once it lifts.
+        if (fingerDown) {
+            rebuildPending = true
+            return
+        }
+        // A pending close (the brief one after a pick) keeps its deadline on the new track.
+        val due = if (handler.hasCallbacks(closeTrack)) closeAt else -1L
         hideTrack()
         showTrack(quiet = true)
+        if (track != null && due >= 0) {
+            val left = due - SystemClock.uptimeMillis()
+            if (left < IDLE_MS) scheduleClose(left.coerceAtLeast(0))
+        }
+    }
+
+    /** The finger left the track without a pick: run a rebuild that waited for it. */
+    private fun fingerLifted() {
+        fingerDown = false
+        if (rebuildPending) {
+            rebuildPending = false
+            optionsChanged()
+        }
     }
 
     private fun pillTapped() {
@@ -301,22 +327,58 @@ class TargetPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionTrack(p, bubble, pill)
         val now = current()
-        val t = TargetTrackView(service, stops).apply {
-            current = stops.indexOfFirst { it.fingerprint == now }
-            onTouch = { handler.removeCallbacks(closeTrack); onActivity() }
-            onCommit = { option ->
+        // Wire outside apply: there "handler" would be View.handler, not the timer's owner.
+        // Every callback ignores a track that was already replaced; its events can still arrive.
+        val t = TargetTrackView(service, stops)
+        t.current = stops.indexOfFirst { it.fingerprint == now }
+        t.onTouch = {
+            if (track === t) {
+                fingerDown = true
+                handler.removeCallbacks(closeTrack)
+                onActivity()
+            }
+        }
+        t.onLost = {
+            if (track === t) {
+                fingerLifted()
+                // A V commits on MOVE; a later CANCEL must keep its brief post-pick close.
+                if (!handler.hasCallbacks(closeTrack)) scheduleClose(IDLE_MS)
+            }
+        }
+        t.onCommit = { option ->
+            if (track === t) {
+                // The V is done, so the pick's own rebuild, or one held back, may go ahead.
+                fingerDown = false
                 onPick(option)
+                if (rebuildPending) {
+                    rebuildPending = false
+                    optionsChanged()
+                }
                 scheduleClose(CLOSE_AFTER_PICK_MS)
             }
-            onTap = {
-                showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
-                scheduleClose(IDLE_MS)
+        }
+        t.onTap = {
+            if (track === t) {
+                fingerLifted()
+                // A held-back rebuild may have closed the track (one stop left).
+                if (track != null) {
+                    showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
+                    scheduleClose(IDLE_MS)
+                }
             }
-            onCancel = {
-                showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
-                scheduleClose(IDLE_MS)
+        }
+        t.onCancel = {
+            if (track === t) {
+                fingerLifted()
+                // A held-back rebuild may have closed the track (one stop left).
+                if (track != null) {
+                    showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
+                    scheduleClose(IDLE_MS)
+                }
             }
-            onOutside = {
+        }
+        t.onOutside = {
+            if (track === t) {
                 closedOutsideAt = SystemClock.uptimeMillis()
                 hideTrack()
             }
@@ -330,6 +392,8 @@ class TargetPill(
     /** Closes the track if it is open. Safe to call at any time. */
     fun hideTrack() {
         handler.removeCallbacks(closeTrack)
+        fingerDown = false
+        rebuildPending = false
         val t = track ?: return
         wm.removeView(t)
         track = null
@@ -338,6 +402,7 @@ class TargetPill(
 
     private fun scheduleClose(delayMs: Long) {
         handler.removeCallbacks(closeTrack)
+        closeAt = SystemClock.uptimeMillis() + delayMs
         handler.postDelayed(closeTrack, delayMs)
     }
 

@@ -341,19 +341,30 @@ class FloatingPills(
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionTrack(params, bubble)
-        val view = VolumeTrackView(service).apply {
-            current = volume.current().preset?.ordinal ?: -1
-            onTouch = { handler.removeCallbacks(closeTrack) }
-            onCommit = { preset -> applyPreset(preset) }
-            onTap = {
+        // Wire outside apply: there "handler" would be View.handler, not the timer's owner.
+        // Every callback ignores a track that was already replaced; its events can still arrive.
+        val view = VolumeTrackView(service)
+        view.current = volume.current().preset?.ordinal ?: -1
+        view.onTouch = { if (trackView === view) handler.removeCallbacks(closeTrack) }
+        view.onLost = {
+            // A V commits on MOVE; a later CANCEL must keep its brief post-pick close.
+            if (trackView === view && !handler.hasCallbacks(closeTrack)) scheduleTrackClose(TRACK_IDLE_MS)
+        }
+        view.onCommit = { preset -> if (trackView === view) applyPreset(preset) }
+        view.onTap = {
+            if (trackView === view) {
                 showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
                 scheduleTrackClose(TRACK_IDLE_MS)
             }
-            onCancel = {
+        }
+        view.onCancel = {
+            if (trackView === view) {
                 showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
                 scheduleTrackClose(TRACK_IDLE_MS)
             }
-            onOutside = {
+        }
+        view.onOutside = {
+            if (trackView === view) {
                 trackClosedOutsideAt = android.os.SystemClock.uptimeMillis()
                 hideTrack()
             }
