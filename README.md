@@ -78,6 +78,11 @@ are off until you turn them on:
   a short line by the button says what was done. Android limits how often one can be taken
   (about one a second), and apps that block screenshots come out black. It hides while the phone
   is locked.
+- **Print pill on the lock screen** (on by default, shown only when Fridge Labels is installed):
+  with the phone locked, a small gold Print pill sits under the Glyph pill. One tap prints a date
+  label at once. The pill then shows a check and a gold line that drains for 2 seconds, and takes
+  no second tap until it ends. It shares the lock screen's count with Glyph: 5 labels at most
+  until you unlock, then it dims and says to unlock. It never shows while the phone is unlocked.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 

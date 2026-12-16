@@ -59,14 +59,7 @@ class TargetPillView(context: Context) : View(context) {
     private var computer = false
 
     private val dp = context.resources.displayMetrics.density
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ButtonRing.FILL }
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = PillSkin.COLOR_TEXT
-        textSize = 10f * dp
-        typeface = PillSkin.MEDIUM
-    }
-    private val body = RectF()
+    private val skin = PillSkin(dp)
     private val icon = RectF()
     private var downX = 0f
     private var downY = 0f
@@ -77,27 +70,13 @@ class TargetPillView(context: Context) : View(context) {
         contentDescription = "Dictation types on this phone. Tap to choose."
     }
 
+    /** A link pill like the others; a computer gets a violet edge and icon, so where dictation goes shows at a glance. */
     override fun onDraw(canvas: Canvas) {
-        val accent = if (computer) ButtonRing.VIOLET else Tuck.SAGE
-        val iconW = 11f * dp
-        val gap = 4f * dp
-        val labelW = text.measureText(label)
-        val w = minOf(iconW + gap + labelW + 18f * dp, width - 8f * dp)
-        val h = PillLayout.SETTINGS_PILL_H_DP * dp
-        val r = h / 2f
-        body.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
-        line.color = ButtonRing.EDGE_OUT
-        line.strokeWidth = 1f * dp
-        canvas.drawRoundRect(body.left - 0.5f * dp, body.top - 0.5f * dp, body.right + 0.5f * dp, body.bottom + 0.5f * dp, r, r, line)
-        canvas.drawRoundRect(body, r, r, fill)
-        line.color = accent
-        canvas.drawRoundRect(body.left + 0.5f * dp, body.top + 0.5f * dp, body.right - 0.5f * dp, body.bottom - 0.5f * dp, r, r, line)
-
-        val start = (width - iconW - gap - labelW) / 2f
-        val cy = height / 2f
-        line.strokeWidth = 1.4f * dp
-        drawTargetIcon(canvas, computer, start + iconW / 2f, cy, dp, line, icon)
-        canvas.drawText(label, start + iconW + gap, cy - (text.ascent() + text.descent()) / 2f, text)
+        val edge = if (computer) ButtonRing.VIOLET else PillSkin.COLOR_EDGE
+        skin.icon.color = if (computer) ButtonRing.VIOLET else PillSkin.COLOR_ICON
+        skin.drawLinkPill(canvas, width, height, label, edge) { cx, cy ->
+            drawTargetIcon(canvas, computer, cx, cy, dp, skin.icon, icon)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -162,8 +141,9 @@ class TargetTrackView(context: Context, private val options: List<TargetOption>)
 
 /**
  * Shows, places and takes down the target pill and its track for the service, the way
- * [SettingsPill] does for its pill. [drawnBelow] is how far what is drawn above the pill (the
- * Glyph pill, the Settings pill, the Screenshot pill) reaches past the button's window. [options] are the track's
+ * [SettingsPill] does for its pill. [linkTop] is where the pill's drawn top goes, past the
+ * bottom of the button's window, under the Settings and Screenshot pills that show
+ * ([PillLayout.linkTop]). [options] are the track's
  * stops as they stand now and [current] the fingerprint dictation goes to (blank for the phone).
  * Everything runs on the main thread.
  */
@@ -173,7 +153,7 @@ class TargetPill(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
-    private val drawnBelow: () -> Int,
+    private val linkTop: () -> Int,
     private val options: () -> List<TargetOption>,
     private val current: () -> String,
     /** The track is about to open: close what else is open, and look again for who answers. */
@@ -267,7 +247,7 @@ class TargetPill(
     }
 
     /** How far its window reaches past the bottom of the button's window, for the button's bounds. */
-    fun below(): Int = layout().settingsBelow(drawnBelow(), (TargetPillView.WINDOW_H_DP * dp).toInt())
+    fun below(): Int = layout().linkBelow(linkTop(), (TargetPillView.WINDOW_H_DP * dp).toInt())
 
     val trackOpen: Boolean get() = track != null
 
@@ -414,7 +394,7 @@ class TargetPill(
 
     /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
-        val spot = layout().settingsPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
+        val spot = layout().linkPill(bubble.x, bubble.y, p.width, p.height, linkTop(), screenW, screenH)
         if (spot.x == p.x && spot.y == p.y) return false
         p.x = spot.x
         p.y = spot.y

@@ -32,19 +32,21 @@ class RotateDialTest {
     }
 
     @Test fun `the arc clears the Glyph pill's outer corner by 10 dp`() {
-        // The drawn Glyph pill is 50 x 18, 6 dp under the button: its corner is (25, 46).
-        assertEquals(hypot(25f, 46f) + 10f, dial.radius(glyphOnly), eps)
+        // The drawn Glyph pill is 56 x 20, 8 dp under the button: its corner is (28, 50).
+        assertEquals(hypot(28f, 50f) + 10f, dial.radius(glyphOnly), eps)
     }
 
-    @Test fun `with every pill the timer tab's corner sets the radius`() {
-        // The tab is 20 wide, 5 dp from the button, at most 56 tall: its outer corner is (-47, 28).
-        assertEquals(hypot(47f, 28f) + 10f, dial.radius(all), eps)
+    @Test fun `with every pill the arc clears the timer tab's corner too`() {
+        // The tab is 20 wide, 6 dp from the button, at most 56 tall: its outer corner is (-48, 28).
+        // The Glyph and volume pills' corners are further out, so they set the radius.
+        assertTrue(dial.radius(all) >= hypot(48f, 28f) + 10f)
+        assertEquals(hypot(28f, 50f) + 10f, dial.radius(all), eps)
     }
 
-    @Test fun `fewer pills make a smaller arc`() {
+    @Test fun `fewer pills make an arc no bigger`() {
         assertTrue(dial.radius(none) < dial.radius(volumeOnly))
-        assertTrue(dial.radius(volumeOnly) < dial.radius(glyphOnly))
-        assertTrue(dial.radius(glyphOnly) < dial.radius(all))
+        assertTrue(dial.radius(volumeOnly) <= dial.radius(glyphOnly))
+        assertTrue(dial.radius(glyphOnly) <= dial.radius(all))
     }
 
     @Test fun `the radius scales with the density`() {
@@ -145,8 +147,8 @@ class RotateDialTest {
     // --- The dot's touch window ---
 
     @Test fun `at Auto the touch window sits under the Glyph pill, not on it`() {
-        // The dot is at 62.4; a square around it would cover the pill's bottom, which ends at 46.
-        assertBox(-22f, 46f, 22f, 90f, dial.touchBox(RotateStop.AUTO, glyphOnly, onRight = true))
+        // The dot is at 67.3; a square around it would cover the pill's bottom, which ends at 50.
+        assertBox(-22f, 50f, 22f, 94f, dial.touchBox(RotateStop.AUTO, glyphOnly, onRight = true))
     }
 
     @Test fun `with no pills the touch window clears the button's window`() {
@@ -154,12 +156,12 @@ class RotateDialTest {
     }
 
     @Test fun `at Upright the touch window sits past the timer tab`() {
-        assertBox(-91f, -22f, -47f, 22f, dial.touchBox(RotateStop.UPRIGHT, all, onRight = true))
-        assertBox(47f, -22f, 91f, 22f, dial.touchBox(RotateStop.UPRIGHT, all, onRight = false))
+        assertBox(-92f, -22f, -48f, 22f, dial.touchBox(RotateStop.UPRIGHT, all, onRight = true))
+        assertBox(48f, -22f, 92f, 22f, dial.touchBox(RotateStop.UPRIGHT, all, onRight = false))
     }
 
     @Test fun `at Sideways the touch window sits over the volume pill`() {
-        assertBox(-22f, -90f, 22f, -46f, dial.touchBox(RotateStop.SIDEWAYS, volumeOnly, onRight = false))
+        assertBox(-22f, -94f, 22f, -50f, dial.touchBox(RotateStop.SIDEWAYS, volumeOnly, onRight = false))
     }
 
     @Test fun `the dot is always inside its touch window, which is 44 dp square`() {
@@ -181,7 +183,7 @@ class RotateDialTest {
     }
 
     @Test fun `the dot's reach above and below is its top and bottom windows`() {
-        assertEquals(90f, dial.reachAbove(all), eps)
+        assertEquals(94f, dial.reachAbove(all), eps)
         assertEquals(72f, dial.reachBelow(none), eps)
     }
 }

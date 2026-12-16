@@ -110,16 +110,31 @@ object Actions {
 
     fun fridgeLabelsInstalled(context: Context) = installed(context, LABELS_PKG)
 
-    /** Copies goes as a string, the way Tasker sent it; Fridge Labels takes a string or a number. */
     private fun printDateLabel(context: Context): Boolean {
         if (!fridgeLabelsInstalled(context)) return false.also { toast(context, "Fridge Labels is not installed.") }
-        context.sendBroadcast(
-            Intent(LABELS_PRINT).apply {
-                setClassName(LABELS_PKG, LABELS_RECEIVER)
-                putExtra("copies", "1")
-            },
-        )
+        sendDateLabel(context)
         return true
+    }
+
+    /**
+     * Asks Fridge Labels to print one date label, with no toast, for the Print pill on the lock
+     * screen. False when Fridge Labels is not installed or Android refused the broadcast.
+     * Copies goes as a string, the way Tasker sent it; Fridge Labels takes a string or a number.
+     */
+    fun sendDateLabel(context: Context): Boolean {
+        if (!fridgeLabelsInstalled(context)) return false
+        return try {
+            context.sendBroadcast(
+                Intent(LABELS_PRINT).apply {
+                    setClassName(LABELS_PKG, LABELS_RECEIVER)
+                    putExtra("copies", "1")
+                },
+            )
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "print refused: ${e.message}")
+            false
+        }
     }
 
     private fun installed(context: Context, pkg: String) = try {

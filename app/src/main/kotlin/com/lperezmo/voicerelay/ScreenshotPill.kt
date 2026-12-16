@@ -29,14 +29,7 @@ class ScreenshotPillView(context: Context) : View(context) {
     var onTap: (() -> Unit)? = null
 
     private val dp = context.resources.displayMetrics.density
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ButtonRing.FILL }
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = PillSkin.COLOR_TEXT
-        textSize = 10f * dp
-        typeface = PillSkin.MEDIUM
-    }
-    private val body = RectF()
+    private val skin = PillSkin(dp)
     private val icon = RectF()
     private var downX = 0f
     private var downY = 0f
@@ -47,34 +40,14 @@ class ScreenshotPillView(context: Context) : View(context) {
         contentDescription = "Screenshot. Tap to open its track."
     }
 
-    override fun onDraw(canvas: Canvas) {
-        val iconW = 11f * dp
-        val gap = 4f * dp
-        val labelW = text.measureText(LABEL)
-        val w = minOf(iconW + gap + labelW + 18f * dp, width - 8f * dp)
-        val h = PillLayout.SETTINGS_PILL_H_DP * dp
-        val r = h / 2f
-        body.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
-        line.color = ButtonRing.EDGE_OUT
-        line.strokeWidth = 1f * dp
-        canvas.drawRoundRect(body.left - 0.5f * dp, body.top - 0.5f * dp, body.right + 0.5f * dp, body.bottom + 0.5f * dp, r, r, line)
-        canvas.drawRoundRect(body, r, r, fill)
-        line.color = Tuck.SAGE
-        canvas.drawRoundRect(body.left + 0.5f * dp, body.top + 0.5f * dp, body.right - 0.5f * dp, body.bottom - 0.5f * dp, r, r, line)
+    override fun onDraw(canvas: Canvas) =
+        skin.drawLinkPill(canvas, width, height, LABEL) { cx, cy -> drawCamera(canvas, cx, cy) }
 
-        val start = (width - iconW - gap - labelW) / 2f
-        val cy = height / 2f
-        drawCamera(canvas, start + iconW / 2f, cy)
-        canvas.drawText(LABEL, start + iconW + gap, cy - (text.ascent() + text.descent()) / 2f, text)
-    }
-
-    /** A small camera: a rounded box with a lens in it. */
+    /** A small camera: a rounded box with a lens in it, in the 12 dp icon box. */
     private fun drawCamera(canvas: Canvas, cx: Float, cy: Float) {
-        line.color = Tuck.SAGE
-        line.strokeWidth = 1.4f * dp
-        icon.set(cx - 5.5f * dp, cy - 4f * dp, cx + 5.5f * dp, cy + 4f * dp)
-        canvas.drawRoundRect(icon, 1.6f * dp, 1.6f * dp, line)
-        canvas.drawCircle(cx, cy, 1.8f * dp, line)
+        icon.set(cx - 5f * dp, cy - 3.5f * dp, cx + 5f * dp, cy + 3.5f * dp)
+        canvas.drawRoundRect(icon, 1.6f * dp, 1.6f * dp, skin.icon)
+        canvas.drawCircle(cx, cy, 1.6f * dp, skin.icon)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -166,8 +139,8 @@ class ScreenshotTrackView(context: Context, private val options: List<Screenshot
 /**
  * Shows, places and takes down the [ScreenshotPillView] window and its track for the service,
  * the way [TargetPill] does for its pill. [bubble] reads the button's window as it is now,
- * [drawnBelow] how far what is drawn above this pill (the Glyph pill, the Settings pill) reaches
- * past the button's window. [stops] are the track's stops as they stand now. Not shown while the
+ * [linkTop] where the pill's drawn top goes, past the bottom of the button's window (under the
+ * Settings pill when it shows, [PillLayout.linkTop]). [stops] are the track's stops as they stand now. Not shown while the
  * phone is locked. Everything runs on the main thread.
  */
 class ScreenshotPill(
@@ -176,7 +149,7 @@ class ScreenshotPill(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
-    private val drawnBelow: () -> Int,
+    private val linkTop: () -> Int,
     private val stops: () -> List<ScreenshotStop>,
     /** The pill was tapped with the track shut: close what else is open. False keeps the track shut. */
     private val onOpen: () -> Boolean,
@@ -260,7 +233,7 @@ class ScreenshotPill(
     }
 
     /** How far its window reaches past the bottom of the button's window, for the button's bounds. */
-    fun below(): Int = layout().settingsBelow(drawnBelow(), (ScreenshotPillView.WINDOW_H_DP * dp).toInt())
+    fun below(): Int = layout().linkBelow(linkTop(), (ScreenshotPillView.WINDOW_H_DP * dp).toInt())
 
     val trackOpen: Boolean get() = track != null
 
@@ -356,7 +329,7 @@ class ScreenshotPill(
 
     /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
-        val spot = layout().settingsPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
+        val spot = layout().linkPill(bubble.x, bubble.y, p.width, p.height, linkTop(), screenW, screenH)
         if (spot.x == p.x && spot.y == p.y) return false
         p.x = spot.x
         p.y = spot.y

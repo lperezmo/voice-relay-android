@@ -1,5 +1,7 @@
 package com.lperezmo.voicerelay
 
+import com.lperezmo.voicerelay.glyph.LockedCanvas
+
 /**
  * The texts of the Buttons tab and its pill pages, kept free of Android so they can be unit
  * tested. A pill's row has a short line; `full = true` gives the longer one its page opens with.
@@ -64,6 +66,12 @@ object ButtonsText {
     fun screenshotPill(on: Boolean): String =
         if (on) "A small pill under the button. Tap it, then draw a V on the track to take a screenshot, with no sound and no side buttons."
         else "Off. A pill that takes a screenshot with a drawn V, with no sound and no side buttons."
+
+    fun printPill(on: Boolean, installed: Boolean): String = when {
+        !on -> "Off. A pill on the lock screen that prints a fridge date label with one tap."
+        !installed -> "On, but Fridge Labels is not installed, so it does not show."
+        else -> "Only on the lock screen, under the Glyph pill. One tap prints a date label, ${LockedCanvas.MAX_PRINTS} at most until you unlock."
+    }
 
     fun volumePill(on: Boolean, full: Boolean = false): String = when {
         !on -> "Off. Four one-gesture presets: Silent + DND for an hour, Mute, Medium, Loud."

@@ -30,6 +30,8 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.lperezmo.voicerelay.DictationMachine.Fb
 import com.lperezmo.voicerelay.DictationMachine.State
+import com.lperezmo.voicerelay.glyph.Action
+import com.lperezmo.voicerelay.glyph.Actions
 import com.lperezmo.voicerelay.glyph.LockedCanvas
 import kotlin.math.abs
 
@@ -132,6 +134,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var screenshotPill: ScreenshotPill
     private val screenshots = ScreenshotSaver(this)
     private lateinit var targetPill: TargetPill
+    /** The Print pill under the Glyph pill, on the lock screen only ([PrintPill]). */
+    private lateinit var printPill: PrintPill
     /** The paired computers, read when the service starts and whenever they or the target change ([refreshTarget]). */
     private var computers: List<Computer> = emptyList()
     /** The paired computers that answered the last look ([probeComputers]), by fingerprint. */
@@ -217,14 +221,14 @@ class WhisperAccessibilityService : AccessibilityService() {
         settingsPill = SettingsPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
-            drawnBelow = { pills.drawnBelow() },
+            linkTop = { linkTop(0) },
             onTap = { openSettings() },
             onLockChanged = { refreshDim() },
         )
         screenshotPill = ScreenshotPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
-            drawnBelow = { screenshotDrawnBelow() },
+            linkTop = { linkTop(if (settings.settingsPillEnabled) 1 else 0) },
             stops = {
                 ScreenshotStops.available(
                     tidyFiles = screenshots.offers(ScreenshotStop.PC),
@@ -240,7 +244,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         targetPill = TargetPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
-            drawnBelow = { targetDrawnBelow() },
+            linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)) },
             options = { Computers.options(computers, reachable, settings.typeOn).map { TargetOption(it) } },
             current = { settings.typeOn },
             onOpen = {
@@ -250,6 +254,12 @@ class WhisperAccessibilityService : AccessibilityService() {
             onPick = { option -> pickTarget(option) },
             onActivity = { touched() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
+        )
+        printPill = PrintPill(
+            this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
+            bubble = { layoutParams },
+            drawnBelow = { pills.drawnBelow() },
+            onTap = { printTapped() },
         )
         renameVoice = TimerRenameVoice(
             this, settings, handler,
@@ -306,6 +316,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             settingsPill.hide()
             screenshotPill.hide()
             targetPill.hide()
+            printPill.hide()
             handler.removeCallbacks(hideFeedback)
             feedbackView?.visibility = View.GONE
             pills.hidePopups()
@@ -347,6 +358,12 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::settingsPill.isInitialized) layoutParams?.let { settingsPill.place(it) }
         if (::screenshotPill.isInitialized) layoutParams?.let { screenshotPill.place(it) }
         if (::targetPill.isInitialized) layoutParams?.let { targetPill.place(it) }
+        // The Print pill sits under the Glyph pill too, and its window must stay over the Glyph
+        // pill's, which reaches down into it and may have just been added again.
+        if (::printPill.isInitialized) {
+            layoutParams?.let { printPill.place(it) }
+            printPill.raise()
+        }
     }
 
     /**
@@ -410,6 +427,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(giveUpShot)
         if (::screenshotPill.isInitialized) screenshotPill.hide()
         if (::targetPill.isInitialized) targetPill.hide()
+        if (::printPill.isInitialized) printPill.hide()
         // A recording in progress is kept for a retry instead of thrown away.
         machine.destroy()
         voicePress.cancel()
@@ -725,6 +743,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         settingsPill.fade(alpha, ms)
         screenshotPill.fade(alpha, ms)
         targetPill.fade(alpha, ms)
+        printPill.fade(alpha, ms)
     }
 
     // --- Settings pill ---
@@ -741,7 +760,60 @@ class WhisperAccessibilityService : AccessibilityService() {
             locked = phoneLocked(),
         )
         if (shown) settingsPill.show() else settingsPill.hide()
+        showPrintPill()
         showScreenshotPill()
+    }
+
+    // --- Print pill: a date label from the lock screen ---
+
+    /** Shows the Print pill under the Glyph pill while the phone is locked and the cluster is open, and dims it once no prints are left. */
+    private fun showPrintPill() {
+        if (!::printPill.isInitialized || destroyed) return
+        val locked = phoneLocked()
+        val shown = PrintPill.shows(
+            enabled = settings.printPillEnabled,
+            // Looked up only while locked, where the pill can show at all.
+            installed = locked && Actions.fridgeLabelsInstalled(this),
+            clusterHidden = buttonsHidden || overlayView == null,
+            tucked = tucked,
+            popupsOpen = pills.popupsOpen(),
+            locked = locked,
+        )
+        printPill.spent(LockedCanvas.shared.used >= LockedCanvas.shared.maxPrints)
+        if (shown) printPill.show() else printPill.hide()
+    }
+
+    /**
+     * The Print pill was tapped: prints one date label at once, counted with Glyph's locked
+     * prints ([LockedCanvas.shared]) so the lock screen allows the same few before an unlock.
+     * Nothing happens while the drain from the last print still runs, or if the phone turned
+     * out to be unlocked.
+     */
+    private fun printTapped() {
+        if (destroyed) return
+        touched()
+        val now = SystemClock.uptimeMillis()
+        if (!phoneLocked() || printPill.busy(now)) return
+        when (val decision = LockedCanvas.shared.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
+            is LockedCanvas.Decision.Refuse -> showFeedback(decision.message, PrintPill.FEEDBACK_MS)
+            is LockedCanvas.Decision.Run ->
+                if (Actions.sendDateLabel(this)) {
+                    Log.i(TAG, "Print pill: date label sent, ${decision.remaining} left before an unlock")
+                    printPill.printed(now)
+                    showFeedback(LockedCanvas.printed(decision.remaining), PrintPill.FEEDBACK_MS)
+                } else {
+                    LockedCanvas.shared.refund()
+                    showFeedback(LockedCanvas.PRINT_FAILED, PrintPill.FEEDBACK_MS)
+                }
+            LockedCanvas.Decision.Unlocked -> Unit
+        }
+        printPill.spent(LockedCanvas.shared.used >= LockedCanvas.shared.maxPrints)
+    }
+
+    /** The Print pill setting changed. Safe to call at any time. */
+    fun refreshPrintPill() {
+        refreshDim()
+        if (!buttonsHidden && !tucked) settleBubble()
     }
 
     // --- Screenshot pill ---
@@ -774,12 +846,12 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun phoneLocked(): Boolean = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
     /**
-     * How far what is drawn above the Screenshot pill reaches past the button's window: the Glyph
-     * pill, then the Settings pill when its setting is on. Neither small pill shows while the
-     * phone is locked, so this is always their unlocked place.
+     * Where the link pill [index] places down in the link group (Settings, Screenshot, target)
+     * starts, below the button's window. No link pill shows while the phone is locked, so this
+     * is always their unlocked place.
      */
-    private fun screenshotDrawnBelow(): Int =
-        PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), if (settings.settingsPillEnabled) 1 else 0)
+    private fun linkTop(index: Int): Int =
+        PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).linkTop(pills.drawnBelow(), index)
 
     /** The Screenshot pill setting changed. Safe to call at any time. */
     fun refreshScreenshotPill() {
@@ -918,16 +990,6 @@ class WhisperAccessibilityService : AccessibilityService() {
         // The open screenshot track lies where this pill would be, unless it had to open upward.
         val covered = ::screenshotPill.isInitialized && screenshotPill.trackOpen
         if (open && !covered) targetPill.show() else targetPill.hide()
-    }
-
-    /**
-     * How far what is drawn above the target pill reaches past the button's window: the Glyph
-     * pill, then the Settings pill and the Screenshot pill when they show. None of the three
-     * shows on the lock screen.
-     */
-    private fun targetDrawnBelow(): Int {
-        val above = (if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)
-        return PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), above)
     }
 
     /**
@@ -1383,9 +1445,11 @@ class WhisperAccessibilityService : AccessibilityService() {
         val settingsBelow = if (settings.settingsPillEnabled && ::settingsPill.isInitialized) settingsPill.below() else 0
         val screenshotBelow = if (settings.screenshotPillEnabled && ::screenshotPill.isInitialized) screenshotPill.below() else 0
         val targetBelow = if (::targetPill.isInitialized && Computers.pillShown(computers, reachable, settings.typeOn)) targetPill.below() else 0
+        // Kept whenever the setting is on, so the pill has room the moment the phone locks.
+        val printBelow = if (settings.printPillEnabled && ::printPill.isInitialized) printPill.below() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
-            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, screenshotBelow, targetBelow),
+            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, screenshotBelow, targetBelow, printBelow),
         )
     }
 
@@ -1426,6 +1490,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::settingsPill.isInitialized) settingsPill.raise()
         if (::screenshotPill.isInitialized) screenshotPill.raise()
         if (::targetPill.isInitialized) targetPill.raise()
+        if (::printPill.isInitialized) printPill.raise()
     }
 
     /** Keeps the feedback bubble, the volume pill and track, and the Glyph pill next to the button as it moves. */
@@ -1439,6 +1504,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::settingsPill.isInitialized) settingsPill.place(bubble)
         if (::screenshotPill.isInitialized) screenshotPill.place(bubble)
         if (::targetPill.isInitialized) targetPill.place(bubble)
+        if (::printPill.isInitialized) printPill.place(bubble)
     }
 
     private fun removeOverlay() {

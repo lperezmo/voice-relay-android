@@ -53,4 +53,9 @@ class AppSettingsDefaultsTest {
         // Luis asked for the button: it is there after the update, with nothing to turn on first
         assertTrue(AppSettings.DEFAULT_SCREENSHOT_PILL)
     }
+
+    @Test fun `the Print pill on the lock screen is on by default`() {
+        // Luis asked for a one-tap date label on the lock screen; it shows only where Fridge Labels is installed
+        assertTrue(AppSettings.DEFAULT_PRINT_PILL)
+    }
 }

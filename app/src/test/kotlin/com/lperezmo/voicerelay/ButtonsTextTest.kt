@@ -58,7 +58,15 @@ class ButtonsTextTest {
         }
         assertTrue(ButtonsText.settingsPill(false).startsWith("Off."))
         assertTrue(ButtonsText.screenshotPill(false).startsWith("Off."))
+        assertTrue(ButtonsText.printPill(false, installed = true).startsWith("Off."))
         assertTrue(ButtonsText.rotateDot(false).startsWith("Off."))
+    }
+
+    @Test fun `the Print pill line says where it shows, the cap, and when Fridge Labels is missing`() {
+        val on = ButtonsText.printPill(true, installed = true)
+        assertTrue(on, on.startsWith("Only on the lock screen"))
+        assertTrue(on, on.contains("5 at most until you unlock"))
+        assertTrue(ButtonsText.printPill(true, installed = false).contains("Fridge Labels is not installed"))
     }
 
     @Test fun `the Screenshot pill line says a tap opens the track and a V takes the picture`() {

@@ -7,9 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RectF
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -21,28 +19,15 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The small Settings pill under the button and its pills: a gear and "Settings", drawn like
- * the Hide pill over them. A tap opens Voice Relay.
+ * The small Settings pill under the button and its pills: a gear and "Settings", the first of
+ * the link pills ([PillSkin.drawLinkPill]). A tap opens Voice Relay.
  */
 class SettingsPillView(context: Context) : View(context) {
 
     var onTap: (() -> Unit)? = null
 
     private val dp = context.resources.displayMetrics.density
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ButtonRing.FILL }
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val teeth = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = Tuck.SAGE
-        strokeWidth = 1.8f * dp
-        strokeCap = Paint.Cap.BUTT
-    }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = PillSkin.COLOR_TEXT
-        textSize = 10f * dp
-        typeface = PillSkin.MEDIUM
-    }
-    private val body = RectF()
+    private val skin = PillSkin(dp)
     private var downX = 0f
     private var downY = 0f
 
@@ -52,40 +37,20 @@ class SettingsPillView(context: Context) : View(context) {
         contentDescription = "Settings"
     }
 
-    override fun onDraw(canvas: Canvas) {
-        val w = PillLayout.SETTINGS_PILL_W_DP * dp
-        val h = PillLayout.SETTINGS_PILL_H_DP * dp
-        val r = h / 2f
-        body.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
-        line.color = ButtonRing.EDGE_OUT
-        line.strokeWidth = 1f * dp
-        canvas.drawRoundRect(body.left - 0.5f * dp, body.top - 0.5f * dp, body.right + 0.5f * dp, body.bottom + 0.5f * dp, r, r, line)
-        canvas.drawRoundRect(body, r, r, fill)
-        line.color = Tuck.SAGE
-        canvas.drawRoundRect(body.left + 0.5f * dp, body.top + 0.5f * dp, body.right - 0.5f * dp, body.bottom - 0.5f * dp, r, r, line)
+    override fun onDraw(canvas: Canvas) =
+        skin.drawLinkPill(canvas, width, height, "Settings") { cx, cy -> drawGear(canvas, cx, cy) }
 
-        val gear = 10f * dp
-        val gap = 3f * dp
-        val label = "Settings"
-        val labelW = text.measureText(label)
-        val start = (width - gear - gap - labelW) / 2f
-        val cy = height / 2f
-        drawGear(canvas, start + gear / 2f, cy)
-        canvas.drawText(label, start + gear + gap, cy - (text.ascent() + text.descent()) / 2f, text)
-    }
-
-    /** A small gear: a ring with eight short teeth around it. */
+    /** A small gear: a ring with eight short teeth around it, in the 12 dp icon box. */
     private fun drawGear(canvas: Canvas, cx: Float, cy: Float) {
-        line.color = Tuck.SAGE
-        line.strokeWidth = 1.5f * dp
-        canvas.drawCircle(cx, cy, 2.8f * dp, line)
-        val inner = 3.4f * dp
+        val line = skin.icon
+        canvas.drawCircle(cx, cy, 2.6f * dp, line)
+        val inner = 3.6f * dp
         val outer = 5f * dp
         for (i in 0 until 8) {
             val a = i * Math.PI / 4
             val dx = cos(a).toFloat()
             val dy = sin(a).toFloat()
-            canvas.drawLine(cx + dx * inner, cy + dy * inner, cx + dx * outer, cy + dy * outer, teeth)
+            canvas.drawLine(cx + dx * inner, cy + dy * inner, cx + dx * outer, cy + dy * outer, line)
         }
     }
 
@@ -116,15 +81,15 @@ class SettingsPillView(context: Context) : View(context) {
 
     companion object {
         /** The window: the drawn pill with room around it for a finger. */
-        const val WINDOW_W_DP = 72
+        const val WINDOW_W_DP = 96
         const val WINDOW_H_DP = 36
     }
 }
 
 /**
  * Shows, places and takes down the [SettingsPillView] window for the service. [bubble] reads
- * the button's window as it is now, [drawnBelow] how far what is drawn under the button reaches
- * past its window (the pill goes under that). [onLockChanged] fires when the phone locks or
+ * the button's window as it is now, [linkTop] where the pill's drawn top goes, past the bottom
+ * of the button's window ([PillLayout.linkTop]). [onLockChanged] fires when the phone locks or
  * unlocks, since the pill is not shown while it is locked. Everything runs on the main thread.
  */
 class SettingsPill(
@@ -133,7 +98,7 @@ class SettingsPill(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
-    private val drawnBelow: () -> Int,
+    private val linkTop: () -> Int,
     private val onTap: () -> Unit,
     private val onLockChanged: () -> Unit,
 ) {
@@ -226,11 +191,11 @@ class SettingsPill(
     }
 
     /** How far its window reaches past the bottom of the button's window, for the button's bounds. */
-    fun below(): Int = layout().settingsBelow(drawnBelow(), (SettingsPillView.WINDOW_H_DP * dp).toInt())
+    fun below(): Int = layout().linkBelow(linkTop(), (SettingsPillView.WINDOW_H_DP * dp).toInt())
 
     /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
-        val spot = layout().settingsPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
+        val spot = layout().linkPill(bubble.x, bubble.y, p.width, p.height, linkTop(), screenW, screenH)
         if (spot.x == p.x && spot.y == p.y) return false
         p.x = spot.x
         p.y = spot.y
