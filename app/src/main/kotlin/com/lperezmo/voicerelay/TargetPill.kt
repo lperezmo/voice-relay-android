@@ -197,6 +197,8 @@ class TargetPill(
     private var fingerDown = false
     /** The stops changed while [fingerDown]; the track is rebuilt when the finger lifts. */
     private var rebuildPending = false
+    /** When the posted [closeTrack] runs, in uptime milliseconds. */
+    private var closeAt = 0L
 
     private val dp get() = service.resources.displayMetrics.density
     private val screenW get() = service.resources.displayMetrics.widthPixels
@@ -277,8 +279,11 @@ class TargetPill(
             rebuildPending = true
             return
         }
+        // A pending close (the brief one after a pick) keeps its time on the new track.
+        val left = if (handler.hasCallbacks(closeTrack)) closeAt - SystemClock.uptimeMillis() else -1L
         hideTrack()
         showTrack(quiet = true)
+        if (track != null && left in 0 until IDLE_MS) scheduleClose(left)
     }
 
     /** The finger left the track without a pick: run a rebuild that waited for it. */
@@ -352,15 +357,21 @@ class TargetPill(
         t.onTap = {
             if (track === t) {
                 fingerLifted()
-                showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
-                scheduleClose(IDLE_MS)
+                // A held-back rebuild may have closed the track (one stop left).
+                if (track != null) {
+                    showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
+                    scheduleClose(IDLE_MS)
+                }
             }
         }
         t.onCancel = {
             if (track === t) {
                 fingerLifted()
-                showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
-                scheduleClose(IDLE_MS)
+                // A held-back rebuild may have closed the track (one stop left).
+                if (track != null) {
+                    showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
+                    scheduleClose(IDLE_MS)
+                }
             }
         }
         t.onOutside = {
@@ -388,6 +399,7 @@ class TargetPill(
 
     private fun scheduleClose(delayMs: Long) {
         handler.removeCallbacks(closeTrack)
+        closeAt = SystemClock.uptimeMillis() + delayMs
         handler.postDelayed(closeTrack, delayMs)
     }
 

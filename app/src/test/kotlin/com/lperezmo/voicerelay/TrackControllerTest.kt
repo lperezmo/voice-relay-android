@@ -248,12 +248,14 @@ class TrackControllerTest {
         val x = TrackStops.target(2).xDp(1)
         touch(first, MotionEvent.ACTION_MOVE, x = x, y = 40f)
         touch(first, MotionEvent.ACTION_MOVE, x = x, y = 10f)
+        val pickedAt = SystemClock.uptimeMillis()
         assertSame(target.laptop, target.picked.single())
         // The pick rebuilt the track with the new stops and keeps the short close.
         main.idle()
         assertNotSame(first, window<TargetTrackView>())
         touch(first, MotionEvent.ACTION_UP, x = x)
-        advance(699)
+        // Attaching and drawing the new window can advance Robolectric's frame clock.
+        advanceTo(pickedAt + 699)
         assertTrue(target.controller.trackOpen)
         advance(1)
         assertFalse(target.controller.trackOpen)
@@ -268,12 +270,13 @@ class TrackControllerTest {
         main.idle()
         assertSame(first, window<TargetTrackView>())
         touch(first, MotionEvent.ACTION_UP, y = 40f)
+        val liftedAt = SystemClock.uptimeMillis()
         main.idle()
         val replacement = window<TargetTrackView>()
         assertNotSame(first, replacement)
         assertTrue(target.picked.isEmpty())
         assertEquals(listOf("Cancelled, nothing changed"), target.feedback)
-        advance(5999)
+        advanceTo(liftedAt + 5999)
         assertTrue(target.controller.trackOpen)
         advance(1)
         assertFalse(target.controller.trackOpen)
@@ -321,6 +324,12 @@ class TrackControllerTest {
     }
 
     private fun advance(ms: Long) = main.idleFor(Duration.ofMillis(ms))
+
+    private fun advanceTo(uptime: Long) {
+        val left = uptime - SystemClock.uptimeMillis()
+        assertTrue("already ${-left} ms past the moment to check", left >= 0)
+        advance(left)
+    }
 
     private fun drawV(track: Track) {
         touch(track.view, MotionEvent.ACTION_DOWN)
@@ -382,6 +391,43 @@ class TrackControllerTest {
         main.idle()
         return Track("target", pill, window<TargetTrackView>(), ReflectionHelpers.getField(controller, "handler"),
             openedAt, { controller.trackOpen }, controller::hideTrack, controller::hide, feedback, { picked.size }, TrackStops.target(2).xDp(1))
+    }
+
+    @Test fun `new target stops held back apply quietly when Android takes the touch away`() = withTarget { target ->
+        val first = window<TargetTrackView>()
+        touch(first, MotionEvent.ACTION_DOWN)
+        touch(first, MotionEvent.ACTION_MOVE, y = 40f)
+        target.options = target.three
+        target.controller.optionsChanged()
+        touch(first, MotionEvent.ACTION_CANCEL, y = 40f)
+        val lostAt = SystemClock.uptimeMillis()
+        main.idle()
+        assertNotSame(first, window<TargetTrackView>())
+        assertTrue(target.feedback.isEmpty())
+        advanceTo(lostAt + 5999)
+        assertTrue(target.controller.trackOpen)
+        advance(1)
+        assertFalse(target.controller.trackOpen)
+    }
+
+    @Test fun `a rebuild after a pick keeps the short close`() = withTarget { target ->
+        val first = window<TargetTrackView>()
+        val x = TrackStops.target(2).xDp(1)
+        touch(first, MotionEvent.ACTION_DOWN)
+        touch(first, MotionEvent.ACTION_MOVE, x = x, y = 40f)
+        touch(first, MotionEvent.ACTION_MOVE, x = x, y = 10f)
+        val pickedAt = SystemClock.uptimeMillis()
+        assertSame(target.laptop, target.picked.single())
+        touch(first, MotionEvent.ACTION_UP, x = x)
+        advance(100)
+        // A reachability answer arrives after the pick, as a probe started by the touch can.
+        target.options = target.three
+        target.controller.optionsChanged()
+        main.idle()
+        advanceTo(pickedAt + 699)
+        assertTrue(target.controller.trackOpen)
+        advance(1)
+        assertFalse(target.controller.trackOpen)
     }
 
     private class TargetHarness(val controller: TargetPill, val laptop: TargetOption, val three: List<TargetOption>) {
