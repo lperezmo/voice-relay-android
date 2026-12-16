@@ -25,6 +25,14 @@ class PendingRecordingTest {
         assertEquals(582.4, back.seconds, 1e-9)
     }
 
+    @Test fun `whether it was sent from the lock screen comes back with it`() {
+        val s = store()
+        s.save(OpenAiClient.Audio.wav(ByteArray(10), 1.0), locked = true)
+        assertEquals(true, store().locked())
+        s.save(OpenAiClient.Audio.wav(ByteArray(10), 1.0))
+        assertEquals(false, store().locked())
+    }
+
     @Test fun `nothing is pending until something is saved, and after it is cleared`() {
         val s = store()
         assertNull(s.load())

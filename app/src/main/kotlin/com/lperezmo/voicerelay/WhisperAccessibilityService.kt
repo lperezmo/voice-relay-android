@@ -467,8 +467,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             AacEncoder.encode(pcm, Recorder.SAMPLE_RATE, cacheDir)?.let { OpenAiClient.Audio.m4a(it, seconds) }
                 ?: OpenAiClient.Audio.wav(WavWriter.encode(pcm), seconds)
 
-        override fun savePending(audio: OpenAiClient.Audio) = pending.save(audio)
+        override fun savePending(audio: OpenAiClient.Audio, locked: Boolean) = pending.save(audio, locked)
         override fun loadPending() = pending.load()
+        override fun pendingLocked() = pending.locked()
         override fun clearPending() = pending.clear()
 
         override fun standardTranscriber(apiKey: String): DictationPipeline.Transcriber {
@@ -708,6 +709,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         // Only something that ends on its own needs a later look; every other change calls this itself.
         val due = ring.dimDueIn(now)
         if (enabled && !dim && due != null) handler.postDelayed(checkDim, due.coerceAtLeast(DIM_RECHECK_MS))
+        drawRingTarget()
         refreshTuck()
         showSettingsPill()
     }
@@ -897,8 +899,8 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * Shows the target pill whenever the cluster is open and there is a computer to pick: one that
-     * answers now, or the one dictation already goes to. Unlike the Settings pill it stays on the
-     * lock screen: dictation works there, so where it goes must show.
+     * answers now, or the one dictation already goes to. Like the Settings pill it hides on the
+     * lock screen: dictation there goes to the clipboard, never to a computer.
      */
     private fun showTargetPill() {
         if (!::targetPill.isInitialized || destroyed) return
@@ -907,7 +909,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             clusterHidden = buttonsHidden || overlayView == null,
             tucked = tucked,
             popupsOpen = pills.popupsOpen(),
-            locked = false,
+            locked = phoneLocked(),
         )
         // The open screenshot track lies where this pill would be, unless it had to open upward.
         val covered = ::screenshotPill.isInitialized && screenshotPill.trackOpen
@@ -916,11 +918,11 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * How far what is drawn above the target pill reaches past the button's window: the Glyph
-     * pill, then the Settings pill and the Screenshot pill when they show (they do not on the
-     * lock screen, so the target pill moves up into their place there).
+     * pill, then the Settings pill and the Screenshot pill when they show. None of the three
+     * shows on the lock screen.
      */
     private fun targetDrawnBelow(): Int {
-        val above = if (phoneLocked()) 0 else (if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)
+        val above = (if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)
         return PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP).underPills(pills.drawnBelow(), above)
     }
 
@@ -937,11 +939,21 @@ class WhisperAccessibilityService : AccessibilityService() {
         ComputerTileService.requestUpdate(this)
     }
 
+    /**
+     * The ring's computer color, which is off on the lock screen: what is dictated there goes
+     * to the clipboard, not to the computer.
+     */
+    private fun drawRingTarget() {
+        val toComputer = Computers.target(computers, settings.typeOn) != null && !phoneLocked()
+        if (toComputer == ring.toComputer) return
+        ring.toComputer = toComputer
+        button?.refresh()
+    }
+
     /** The pill, its track and the ring, from what is known now. */
     private fun drawTarget() {
         val target = Computers.target(computers, settings.typeOn)
-        ring.toComputer = target != null
-        button?.refresh()
+        drawRingTarget()
         targetPill.set(Computers.pillLabel(target), target != null)
         targetPill.optionsChanged()
         showTargetPill()
@@ -979,6 +991,11 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** A V on the target track picked [option]. */
     private fun pickTarget(option: TargetOption) {
         touched()
+        // A track left open as the phone locked: the target is not changed from the lock screen.
+        if (phoneLocked()) {
+            targetPill.hideTrack()
+            return showFeedback(Computers.UNLOCK_TO_SWITCH, 1800)
+        }
         settings.typeOn = option.fingerprint
         drawTarget()
         ComputerTileService.requestUpdate(this)

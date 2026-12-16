@@ -150,13 +150,16 @@ class DictationMachineTest {
             return OpenAiClient.Audio.m4a(pcm.copyOf(16), seconds)
         }
 
-        override fun savePending(audio: OpenAiClient.Audio) {
+        var onDiskLocked = false
+        override fun savePending(audio: OpenAiClient.Audio, locked: Boolean) {
             events += "save"
             if (saveFails) throw java.io.IOException("disk full")
             saves += audio
             onDisk = audio
+            onDiskLocked = locked
         }
         override fun loadPending() = onDisk
+        override fun pendingLocked() = onDiskLocked
         override fun clearPending() {
             events += "clear"
             onDisk = null
@@ -292,6 +295,93 @@ class DictationMachineTest {
         assertTrue(fx.injected.isEmpty())
         assertEquals(listOf("hello"), fx.clipboard)
         assertEquals("Could not reach Box\nCopied to the clipboard instead", lastFeedback())
+    }
+
+    @Test fun `with the phone locked the text for a computer goes to the clipboard`() {
+        fx.computerOn = true
+        fx.locked = true
+        dictate()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertTrue(fx.injected.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
+        assertEquals("Phone locked, so copied to clipboard, not typed on Box", lastFeedback())
+        assertEquals(State.IDLE, machine.state)
+    }
+
+    @Test fun `locking the phone after the stop tap still types on the computer`() {
+        fx.computerOn = true
+        fx.transcribe = {
+            fx.locked = true
+            OpenAiClient.Result("hello", null)
+        }
+        dictate()
+        assertEquals(listOf("hello"), fx.sentToComputer)
+        assertTrue(fx.clipboard.isEmpty())
+    }
+
+    @Test fun `unlocking after a locked stop tap does not type on the computer`() {
+        fx.computerOn = true
+        fx.locked = true
+        fx.transcribe = {
+            fx.locked = false
+            OpenAiClient.Result("hello", null)
+        }
+        dictate()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
+    }
+
+    @Test fun `a recording sent from the lock screen is not typed on the computer when retried after unlocking`() {
+        fx.computerOn = true
+        fx.locked = true
+        fx.transcribe = { failed() }
+        dictate()
+        assertEquals(State.RETRY, machine.state)
+        assertTrue(fx.onDiskLocked)
+        fx.locked = false
+        fx.transcribe = { OpenAiClient.Result("hello", null) }
+        tap()
+        settle()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
+    }
+
+    @Test fun `an unlocked recording restored after a restart is still typed on the computer`() {
+        fx.computerOn = true
+        fx.onDisk = OpenAiClient.Audio.m4a(ByteArray(16), 2.0)
+        fx.onDiskLocked = false
+        machine.restorePending()
+        settle()
+        assertEquals(State.RETRY, machine.state)
+        tap()
+        settle()
+        assertEquals(listOf("hello"), fx.sentToComputer)
+    }
+
+    @Test fun `a lock screen recording restored after a restart is not typed on the computer`() {
+        fx.computerOn = true
+        fx.onDisk = OpenAiClient.Audio.m4a(ByteArray(16), 2.0)
+        fx.onDiskLocked = true
+        machine.restorePending()
+        settle()
+        assertEquals(State.RETRY, machine.state)
+        tap()
+        settle()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
+    }
+
+    @Test fun `a retry tapped on the locked phone does not type on the computer`() {
+        fx.computerOn = true
+        fx.transcribe = { failed() }
+        dictate()
+        assertEquals(State.RETRY, machine.state)
+        fx.locked = true
+        fx.transcribe = { OpenAiClient.Result("hello", null) }
+        tap()
+        settle()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
     }
 
     @Test fun `live words for a computer are not typed on the phone while talking`() {

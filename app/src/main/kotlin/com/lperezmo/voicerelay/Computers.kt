@@ -169,6 +169,12 @@ object Computers {
 
     const val COPIED_INSTEAD = "Copied to the clipboard instead"
 
+    /** A target picked from a track left open as the phone locked. */
+    const val UNLOCK_TO_SWITCH = "Unlock to change where dictation goes"
+
+    /** Dictation for computer [name] was sent while the phone was locked. */
+    fun lockedCopied(name: String): String = "Phone locked, so copied to clipboard, not typed on $name"
+
     /** The "Dictation types on" row. */
     fun typeOnRow(list: List<Computer>, typeOn: String): String = when {
         list.isEmpty() -> "This phone. Add a computer below to type there instead."
