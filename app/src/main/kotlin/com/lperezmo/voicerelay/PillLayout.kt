@@ -216,9 +216,13 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
             (bubbleY + ring + printBelow(drawnBelow, height) - height).coerceIn(0, maxOf(0, screenH - height)),
         )
 
-    /** How far the Print pill's window, [height] tall, reaches past the bottom of the ring window, for [BubbleBounds]. */
+    /**
+     * How far the Print pill's window, [height] tall, reaches past the bottom of the ring
+     * window, for [BubbleBounds]. At least [height]: the window never starts inside the ring
+     * window, where it would take taps meant for the button.
+     */
     fun printBelow(drawnBelow: Int, height: Int): Int =
-        drawnBelow + (PILL_GAP_DP * dp).toInt() + ((PRINT_PILL_H_DP * dp).toInt() + height) / 2
+        maxOf(height, drawnBelow + (PILL_GAP_DP * dp).toInt() + ((PRINT_PILL_H_DP * dp).toInt() + height) / 2)
 
     /** The timer pill's touch window is centred on the ring window and this much taller on each side. */
     private fun timerOverhang(): Int = maxOf(0, ((TIMER_H_DP * dp).toInt() - ring + 1) / 2)

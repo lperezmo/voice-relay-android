@@ -164,8 +164,6 @@ class PrintPill(
     private val wm get() = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private fun layout() = PillLayout(dp, ringDp, buttonDp, marginDp)
 
-    val shown: Boolean get() = view != null
-
     /** Shows it under the Glyph pill, adding the window if it is not up, or moves it there. */
     fun show() {
         val bubble = bubble() ?: return

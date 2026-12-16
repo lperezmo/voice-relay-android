@@ -106,10 +106,13 @@ class WhisperAccessibilityService : AccessibilityService() {
                 Intent.ACTION_USER_PRESENT -> {
                     machine.onUnlock()
                     LockedCanvas.shared.onUnlock()
+                    unlockSeen = true
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     machine.onScreenOff()
                     pills.hidePopups()
+                    unlockSeen = false
+                    lookForFridgeLabels()
                 }
             }
             refreshDim()
@@ -136,6 +139,14 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var targetPill: TargetPill
     /** The Print pill under the Glyph pill, on the lock screen only ([PrintPill]). */
     private lateinit var printPill: PrintPill
+    /**
+     * Set by an unlock and cleared once the keyguard reads unlocked or the screen goes off.
+     * The keyguard can still read locked for a moment after an unlock, and the Print pill
+     * must not print then.
+     */
+    private var unlockSeen = false
+    /** Whether Fridge Labels is installed, looked up at start, as the screen goes off and when the setting changes. */
+    private var fridgeLabels = false
     /** The paired computers, read when the service starts and whenever they or the target change ([refreshTarget]). */
     private var computers: List<Computer> = emptyList()
     /** The paired computers that answered the last look ([probeComputers]), by fingerprint. */
@@ -255,6 +266,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             onActivity = { touched() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
         )
+        lookForFridgeLabels()
         printPill = PrintPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
@@ -769,11 +781,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Shows the Print pill under the Glyph pill while the phone is locked and the cluster is open, and dims it once no prints are left. */
     private fun showPrintPill() {
         if (!::printPill.isInitialized || destroyed) return
-        val locked = phoneLocked()
+        val locked = printLocked()
         val shown = PrintPill.shows(
             enabled = settings.printPillEnabled,
-            // Looked up only while locked, where the pill can show at all.
-            installed = locked && Actions.fridgeLabelsInstalled(this),
+            installed = fridgeLabels,
             clusterHidden = buttonsHidden || overlayView == null,
             tucked = tucked,
             popupsOpen = pills.popupsOpen(),
@@ -793,7 +804,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (destroyed) return
         touched()
         val now = SystemClock.uptimeMillis()
-        if (!phoneLocked() || printPill.busy(now)) return
+        if (!printLocked() || printPill.busy(now)) return
         when (val decision = LockedCanvas.shared.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
             is LockedCanvas.Decision.Refuse -> showFeedback(decision.message, PrintPill.FEEDBACK_MS)
             is LockedCanvas.Decision.Run ->
@@ -810,8 +821,20 @@ class WhisperAccessibilityService : AccessibilityService() {
         printPill.spent(LockedCanvas.shared.used >= LockedCanvas.shared.maxPrints)
     }
 
+    /** True while the phone is locked and no unlock has been seen since the screen went off. */
+    private fun printLocked(): Boolean {
+        val locked = phoneLocked()
+        if (!locked) unlockSeen = false
+        return locked && !unlockSeen
+    }
+
+    private fun lookForFridgeLabels() {
+        fridgeLabels = Actions.fridgeLabelsInstalled(this)
+    }
+
     /** The Print pill setting changed. Safe to call at any time. */
     fun refreshPrintPill() {
+        lookForFridgeLabels()
         refreshDim()
         if (!buttonsHidden && !tucked) settleBubble()
     }
@@ -1445,8 +1468,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         val settingsBelow = if (settings.settingsPillEnabled && ::settingsPill.isInitialized) settingsPill.below() else 0
         val screenshotBelow = if (settings.screenshotPillEnabled && ::screenshotPill.isInitialized) screenshotPill.below() else 0
         val targetBelow = if (::targetPill.isInitialized && Computers.pillShown(computers, reachable, settings.typeOn)) targetPill.below() else 0
-        // Kept whenever the setting is on, so the pill has room the moment the phone locks.
-        val printBelow = if (settings.printPillEnabled && ::printPill.isInitialized) printPill.below() else 0
+        // Kept whenever the pill could show, so it has room the moment the phone locks.
+        val printBelow = if (settings.printPillEnabled && fridgeLabels && ::printPill.isInitialized) printPill.below() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
             ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, screenshotBelow, targetBelow, printBelow),

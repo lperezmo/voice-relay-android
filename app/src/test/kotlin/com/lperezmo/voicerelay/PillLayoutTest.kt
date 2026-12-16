@@ -302,9 +302,11 @@ class PillLayoutTest {
         // Its window starts no higher than where the Glyph pill's drawn pill ends, so a tap on the Glyph pill stays the Glyph pill's.
         assertTrue(spot.y >= 578)
         assertEquals(spot.y + printH - 556, layout.printBelow(underGlyph, printH))
-        // With no Glyph pill it sits a gap under the button.
+        // With no Glyph pill its window starts right at the ring window's bottom, never inside it,
+        // so it takes no taps meant for the button.
         val alone = layout.printPill(336, 500, printW, printH, layout.drawnBelow(glyphShown = false), 400, 2000)
-        assertEquals(550 + PillLayout.PILL_GAP_DP, alone.y + (printH - printBody) / 2)
+        assertEquals(556, alone.y)
+        assertEquals(printH, layout.printBelow(layout.drawnBelow(glyphShown = false), printH))
     }
 
     @Test fun `the Print pill stays on the screen`() {
