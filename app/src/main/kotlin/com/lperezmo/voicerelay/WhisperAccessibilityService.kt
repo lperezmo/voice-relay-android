@@ -631,6 +631,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val checkDim = Runnable { refreshDim() }
 
     private fun touched() {
+        // Popups closing during onDestroy land here: no probe for a service that is going.
+        if (destroyed) return
         val now = SystemClock.uptimeMillis()
         probeComputers(force = false)
         skipUnlockTuck(now)
@@ -1326,7 +1328,8 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * Rotation or a resize: put the button back at the side and share of the height
-     * it was dragged to (or just inside the new screen), with everything riding along.
+     * it was dragged to, or at the starting spot of the new screen if it never was,
+     * with everything riding along.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
