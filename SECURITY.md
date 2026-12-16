@@ -43,8 +43,9 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
 - **Clipboard copies are marked sensitive**, so they stay out of clipboard previews and keyboard
   clipboard history.
 - **Limits on the lock screen.** A recording started while locked stops after 2 minutes, and after
-  5 recordings the button asks you to unlock. Nothing is typed on a paired computer while the
-  phone is locked (the text goes to the clipboard), and the target cannot be changed there.
+  5 recordings the button asks you to unlock. Dictation stopped while the phone is locked is
+  not typed on a paired computer (the text goes to the clipboard), and the target cannot be
+  changed there.
 - **The Glyph canvas stays behind the lock screen** unless you turn on **Draw on the lock screen**
   (off by default). With it on, the canvas shows over the lock screen and a shape can do one
   thing there: print a date label, 5 at most until you unlock. What may run there is one list in
