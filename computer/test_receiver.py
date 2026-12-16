@@ -153,8 +153,9 @@ class TypistTest(MockDesktopTest):
             with self.subTest(state=state):
                 self.reset_desktop()
                 self.active = state
-                with self.assertRaises(r.Locked):
+                with self.assertRaises(r.Locked) as raised:
                     self.typist.type("private text", enter=True)
+                self.assertIs(type(raised.exception), r.Locked if state is True else r.LockUnknown)
                 self.assertEqual(self.methods, ["GetActive"])
                 self.assertEqual(self.keys, [])
 
@@ -169,6 +170,28 @@ class TypistTest(MockDesktopTest):
         self.assertEqual(self.keys, self.UNICODE_KEYS +
                          [(r.KEY_RETURN, True), (r.KEY_RETURN, False)] * 2)
         self.assertEqual(self.methods[-1], "Stop")
+
+    def test_one_unreadable_check_mid_typing_is_retried(self):
+        failures = []
+        def on_call(method, args):
+            if method == "NotifyKeyboardKeysym" and args.unpack() == (ord("a"), False):
+                failures.append(TimeoutError("slow reply"))
+            if method == "GetActive" and failures:
+                self.active = failures.pop()
+            elif method == "GetActive":
+                self.active = False
+        self.on_call = on_call
+        self.typist.type("ab")
+        self.assertEqual(self.keys, [(ord("a"), True), (ord("a"), False),
+                                     (ord("b"), True), (ord("b"), False)])
+
+    def test_a_lock_mid_typing_is_not_retried(self):
+        self.block_after_key((ord("a"), False))
+        with self.assertRaises(r.Locked) as raised:
+            self.typist.type("ab")
+        self.assertIs(type(raised.exception), r.Locked)
+        self.assertEqual(self.keys, [(ord("a"), True), (ord("a"), False)])
+        self.assertEqual(self.methods.count("GetActive"), 3)
 
     def test_lock_or_query_failure_after_start_blocks_first_key(self):
         for state in (True, TimeoutError("no reply")):

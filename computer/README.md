@@ -40,7 +40,8 @@ If the computer has a firewall, allow TCP port 18131 from your local network.
   typing takes.
 - Typing is refused if the screen is locked or its lock state cannot be checked. The receiver
   checks before every new key press, including Unicode entry and an optional final Enter, and
-  stops on a locked or unknown result. A locked screen answers 423 ("is locked" on the phone);
+  stops on a locked or unknown result (a check that gets no usable answer mid-text is tried once
+  more first). A locked screen answers 423 ("is locked" on the phone);
   an unknown state, such as no screen saver answering, answers 503 ("no desktop open"). The
   phone keeps the full text on its clipboard on failure.
 - The text is never written to disk or to the log; the log has counts and timings only.

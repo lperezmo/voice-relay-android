@@ -129,8 +129,13 @@ class Typist:
         """Fail closed: only a confirmed unlocked screen permits typing."""
         return self.lock_state(bus) != "unlocked"
 
-    def check_unlocked(self, bus):
+    def check_unlocked(self, bus, retry=False):
+        """Raises Locked or LockUnknown unless the screen is confirmed unlocked."""
         state = self.lock_state(bus)
+        if state == "unknown" and retry:
+            # One slow or dropped reply should not cut a dictation short; still fail closed.
+            time.sleep(0.05)
+            state = self.lock_state(bus)
         if state == "locked":
             raise Locked()
         if state != "unlocked":
@@ -168,7 +173,7 @@ class Typist:
                 if down:
                     # Recheck every press, including Unicode entry and the optional Enter.
                     # Key releases must still work after a lock or a failed lock check.
-                    self.check_unlocked(bus)
+                    self.check_unlocked(bus, retry=True)
                     # A failed D-Bus reply may still mean the press was delivered.
                     pressed.append(sym)
                 self._call(bus, self.BUS, session, self.SESSION, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (sym, down)))
