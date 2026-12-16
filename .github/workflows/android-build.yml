@@ -178,6 +178,33 @@ jobs:
           SHERPA_LIB: ${{ runner.temp }}/sherpa/libsherpa-onnx-jni.so
         run: scripts/fetch_sherpa.sh
 
+      # Robolectric fetches its Android framework jar (android-all-instrumented,
+      # a few hundred MB) from Maven Central into ~/.m2 the first time a test
+      # needs it, and a failed download fails the test run. Cached so a hit
+      # skips the network. The jar is picked by the Robolectric version and the
+      # SDK the tests run on (@Config, robolectric.properties, else targetSdk),
+      # so the key is built from those and not from app/build.gradle.kts as a
+      # whole, which every release's version stamp changes. Saved only when the
+      # job succeeds, so a half-written jar is never cached (Robolectric trusts
+      # any jar it finds there). A pull request's entry stays scoped to that
+      # pull request; main reads only main's.
+      - name: Compute Robolectric cache key
+        id: robolectric
+        run: |
+          VERSION=$(grep -oP '"org\.robolectric:robolectric:\K[^"]+' app/build.gradle.kts | head -n1)
+          TARGET_SDK=$(grep -oP '^\s*targetSdk\s*=\s*\K\d+' app/build.gradle.kts | head -n1)
+          if [ -z "$VERSION" ] || [ -z "$TARGET_SDK" ]; then
+            echo "::warning::could not read the Robolectric version or targetSdk from app/build.gradle.kts; the Robolectric cache key will not follow them"
+          fi
+          CONFIG=$( { grep -rh '@Config' app/src/test || true; find app/src/test -name robolectric.properties -exec cat {} +; } | sort | sha256sum | cut -c1-12)
+          echo "key=robolectric-${RUNNER_OS}-${VERSION:-unknown}-sdk${TARGET_SDK:-unknown}-${CONFIG}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Robolectric jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric.outputs.key }}
+
       - name: Test and build APK
         env:
           KEYSTORE_PASSWORD: ${{ env.IS_RELEASE == 'true' && secrets.KEYSTORE_PASSWORD || '' }}
