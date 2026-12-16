@@ -557,13 +557,14 @@ class FloatingPills(
         // The timer being renamed was stopped or dismissed meanwhile: nothing left to rename.
         if (renameCard != null && sorted.none { it.id == renameId }) hideTimerCards()
         val view = timerView
-        onTimers(sorted.firstOrNull { !it.done(now) }?.fractionLeft(now), TimerText.ringDone(sorted, now, view != null))
+        onTimers(sorted.firstOrNull { !it.done(now) }?.fractionLeft(now), TimerText.ringDone(sorted, now, view != null, timers::ringsSince))
         if (view == null) {
-            val goldEndsIn = TimerText.ringDoneEndsIn(sorted, now, pillShown = false)
+            val goldEndsIn = TimerText.ringDoneEndsIn(sorted, now, pillShown = false, timers::ringsSince)
             when {
                 sorted.any { !it.done(now) } -> handler.postDelayed(tickTimers, RING_TICK_MS)
                 // Without the pill a finished timer shows on the ring only while it rings: take it off then.
-                goldEndsIn != null -> handler.postDelayed(tickTimers, goldEndsIn)
+                // Looked at now and then too: a ring's notification can go away without telling us.
+                goldEndsIn != null -> handler.postDelayed(tickTimers, goldEndsIn.coerceAtMost(GOLD_RECHECK_MS))
             }
             return
         }
@@ -764,6 +765,7 @@ class FloatingPills(
         const val TIMER_TICK_MS = 250L
         /** With no timer pill, only the button's gold arc moves: once a second is plenty. */
         const val RING_TICK_MS = 1000L
+        const val GOLD_RECHECK_MS = 15_000L
         const val TIMER_FEEDBACK_MS = 2400L
         /** How long the timer panel stays after a V picks a stop, so the lit stop shows. */
         const val TIMER_CLOSE_AFTER_PICK_MS = 350L

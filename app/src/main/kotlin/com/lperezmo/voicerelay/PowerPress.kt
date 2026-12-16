@@ -44,8 +44,9 @@ class PowerPress {
 
     /**
      * The screen went off at [now]. Returns the timers to stop: the ones ringing at [wallNow]
-     * whose sound is still going ([sounding]), or none when this was not a press. A timer
-     * still counting down is never in it. [screenTimeoutMs] is the screen timeout setting;
+     * ([TimerText.ringing], with [ringsSince] saying when each one's ring started, null when it
+     * is not sounding), or none when this was not a press. A timer still counting down is
+     * never in it. [screenTimeoutMs] is the screen timeout setting;
      * [heldFor] how long the screen has been held on, or null when it is not held.
      */
     fun screenOff(
@@ -54,12 +55,12 @@ class PowerPress {
         timers: List<TimerEntry>,
         screenTimeoutMs: Long,
         heldFor: Long?,
-        sounding: (Int) -> Boolean = { true },
+        ringsSince: (Int) -> Long?,
     ): List<TimerEntry> {
         val sinceAwake = awakeAt?.let { now - it }
         val locked = lockScreen
         reset()
-        val ringing = TimerText.ringing(timers, wallNow).filter { sounding(it.id) }
+        val ringing = TimerText.ringing(timers, wallNow, ringsSince)
         if (ringing.isEmpty()) return emptyList()
         return if (isPress(sinceAwake, locked, screenTimeoutMs, heldFor)) ringing else emptyList()
     }

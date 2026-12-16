@@ -566,10 +566,8 @@ class WakeWordService : Service() {
         apply(actions)
     }
 
-    private fun ringingTimers(): List<TimerEntry> {
-        val timers = TimerController.get(this)
-        return TimerText.ringing(timers.timers(), System.currentTimeMillis())
-    }
+    /** The timers whose alarm sounds now: a swiped-away or run-out one does not count, a late one does. */
+    private fun ringingTimers(): List<TimerEntry> = TimerController.get(this).ringing().map { it.first }
 
     /** "hey timer" while a timer rings: silence them all through the Stop button's own call. */
     private fun stopRingingTimers() {

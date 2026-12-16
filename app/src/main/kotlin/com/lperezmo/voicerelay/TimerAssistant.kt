@@ -119,7 +119,7 @@ class TimerAssistant(
         when (use.name) {
             TOOL_SET_TIMER -> {
                 val seconds = use.input.optDouble("seconds", Double.NaN)
-                val label = use.input.optString("label").trim().ifEmpty { null }
+                val label = textAt(use.input, "label").ifEmpty { null }
                 when {
                     seconds.isNaN() -> ToolResult("seconds is required: how long the timer runs, in seconds.", isError = true)
                     seconds < 1 || seconds > Timers.MAX_SECONDS ->
@@ -132,7 +132,7 @@ class TimerAssistant(
             TOOL_CANCEL_TIMER -> cancel(use.input)
             TOOL_GET_TIME -> ToolResult(tools.getTime())
             TOOL_ASK_USER -> {
-                val question = use.input.optString("question").trim()
+                val question = textAt(use.input, "question")
                 when {
                     question.isEmpty() -> ToolResult("question is required.", isError = true)
                     questionsLeft <= 0 -> ToolResult("No more questions this time. Decide with what you know, or set nothing.", isError = true)
@@ -175,6 +175,13 @@ class TimerAssistant(
     }
 
     companion object {
+        /**
+         * The trimmed string at [key], or "" when it is missing or JSON null. Android's org.json
+         * turns a null into the text "null" in optString, which would name a timer "null".
+         */
+        internal fun textAt(input: JSONObject, key: String): String =
+            if (input.isNull(key)) "" else input.optString(key).trim()
+
         /** Rounds of asking Claude before giving up: enough for the time, one question and the timer. */
         const val MAX_ROUNDS = 5
         /** Spoken questions per request. */

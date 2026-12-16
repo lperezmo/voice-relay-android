@@ -74,24 +74,45 @@ class TimerFractionTest {
         book = book.start(now = 0, seconds = 60).first        // ends at 60 s
         book = book.start(now = 0, seconds = 90).first        // ends at 90 s
         book = book.start(now = 0, seconds = 3_600).first     // still running
-        assertTrue(TimerText.ringing(book.sorted(), 30_000).isEmpty())
-        assertEquals(listOf(1), TimerText.ringing(book.sorted(), 60_000).map { it.id })
-        assertEquals(listOf(1, 2), TimerText.ringing(book.sorted(), 100_000).map { it.id })
-        // Ten minutes after its end a timer's alarm has gone quiet: it is no longer ringing.
-        assertEquals(listOf(2), TimerText.ringing(book.sorted(), 60_000 + TimerText.RING_MS).map { it.id })
+        // Each ring starts at its timer's end here.
+        val rang: (Int) -> Long? = { id -> book.find(id)?.endsAt }
+        assertTrue(TimerText.ringing(book.sorted(), 30_000, rang).isEmpty())
+        assertEquals(listOf(1), TimerText.ringing(book.sorted(), 60_000, rang).map { it.id })
+        assertEquals(listOf(1, 2), TimerText.ringing(book.sorted(), 100_000, rang).map { it.id })
+        // Ten minutes after its ring started a timer's alarm has gone quiet: it is no longer ringing.
+        assertEquals(listOf(2), TimerText.ringing(book.sorted(), 60_000 + TimerText.RING_MS, rang).map { it.id })
+        // A timer whose alarm was stopped, or never sounded, is not ringing.
+        assertEquals(listOf(2), TimerText.ringing(book.sorted(), 100_000) { if (it == 1) null else rang(it) }.map { it.id })
+    }
+
+    @Test fun `a timer that rang late counts its ringing from the ring, not from its end`() {
+        val (book, _) = Timers().start(now = 0, seconds = 60)
+        val late = 60_000 + 5 * 60_000L      // the phone slept through the end and rang five minutes later
+        val rang: (Int) -> Long? = { late }
+        // Ten minutes after its end it still rings, because it started ringing late.
+        assertEquals(listOf(1), TimerText.ringing(book.sorted(), 60_000 + TimerText.RING_MS, rang).map { it.id })
+        assertTrue(TimerText.ringing(book.sorted(), late + TimerText.RING_MS, rang).isEmpty())
     }
 
     @Test fun `with the pill off the ring shows a finished timer only while it rings`() {
         val (book, _) = Timers().start(now = 0, seconds = 60)
         val list = book.sorted()
-        assertFalse(TimerText.ringDone(list, 30_000, pillShown = false))
-        assertTrue(TimerText.ringDone(list, 60_000, pillShown = false))
-        assertEquals(TimerText.RING_MS, TimerText.ringDoneEndsIn(list, 60_000, pillShown = false))
+        val rang: (Int) -> Long? = { 60_000L }
+        assertFalse(TimerText.ringDone(list, 30_000, pillShown = false, rang))
+        assertTrue(TimerText.ringDone(list, 60_000, pillShown = false, rang))
+        assertEquals(TimerText.RING_MS, TimerText.ringDoneEndsIn(list, 60_000, pillShown = false, rang))
         val quiet = 60_000 + TimerText.RING_MS
-        assertFalse(TimerText.ringDone(list, quiet, pillShown = false))
-        assertNull(TimerText.ringDoneEndsIn(list, quiet, pillShown = false))
+        assertFalse(TimerText.ringDone(list, quiet, pillShown = false, rang))
+        assertNull(TimerText.ringDoneEndsIn(list, quiet, pillShown = false, rang))
+        // Swiped away or run out: the ring no longer shows it.
+        assertFalse(TimerText.ringDone(list, 60_000, pillShown = false) { null })
+        assertNull(TimerText.ringDoneEndsIn(list, 60_000, pillShown = false) { null })
+        // A late ring shows for as long as it rings.
+        val late = 60_000 + 30 * 60_000L
+        assertTrue(TimerText.ringDone(list, late + 1_000, pillShown = false) { late })
+        assertEquals(TimerText.RING_MS - 1_000, TimerText.ringDoneEndsIn(list, late + 1_000, pillShown = false) { late })
         // With the pill it stays until it is dismissed there.
-        assertTrue(TimerText.ringDone(list, quiet, pillShown = true))
-        assertNull(TimerText.ringDoneEndsIn(list, 60_000, pillShown = true))
+        assertTrue(TimerText.ringDone(list, quiet, pillShown = true, rang))
+        assertNull(TimerText.ringDoneEndsIn(list, 60_000, pillShown = true, rang))
     }
 }
