@@ -203,11 +203,11 @@ object TimerText {
     /**
      * Whether the button's ring shows a finished timer. With the timer pill shown it stays
      * until it is dismissed there. With the pill off there is nothing on screen to dismiss it
-     * with, so only for as long as it rings ([RING_MS] from its end); after that the timer
-     * waits in the list for the pill.
+     * with, so only for as long as it rings ([ringing]); after that the timer waits in the list
+     * for the pill.
      */
-    fun ringDone(sorted: List<TimerEntry>, now: Long, pillShown: Boolean): Boolean =
-        sorted.any { it.done(now) && (pillShown || now - it.endsAt < RING_MS) }
+    fun ringDone(sorted: List<TimerEntry>, now: Long, pillShown: Boolean, ringsSince: (Int) -> Long?): Boolean =
+        if (pillShown) sorted.any { it.done(now) } else ringing(sorted, now, ringsSince).isNotEmpty()
 
     /**
      * The timers whose alarm is sounding now: done, and less than [RING_MS] since their ring
@@ -219,9 +219,9 @@ object TimerText {
         sorted.filter { t -> t.done(now) && ringsSince(t.id).let { it != null && now - it < RING_MS } }
 
     /** With the pill off, how long until [ringDone] turns false on its own; null when it will not. */
-    fun ringDoneEndsIn(sorted: List<TimerEntry>, now: Long, pillShown: Boolean): Long? {
+    fun ringDoneEndsIn(sorted: List<TimerEntry>, now: Long, pillShown: Boolean, ringsSince: (Int) -> Long?): Long? {
         if (pillShown) return null
-        return sorted.filter { it.done(now) && now - it.endsAt < RING_MS }.maxOfOrNull { it.endsAt + RING_MS - now }
+        return ringing(sorted, now, ringsSince).mapNotNull { ringsSince(it.id) }.maxOrNull()?.let { it + RING_MS - now }
     }
 
     /**

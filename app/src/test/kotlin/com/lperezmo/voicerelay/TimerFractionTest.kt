@@ -97,14 +97,22 @@ class TimerFractionTest {
     @Test fun `with the pill off the ring shows a finished timer only while it rings`() {
         val (book, _) = Timers().start(now = 0, seconds = 60)
         val list = book.sorted()
-        assertFalse(TimerText.ringDone(list, 30_000, pillShown = false))
-        assertTrue(TimerText.ringDone(list, 60_000, pillShown = false))
-        assertEquals(TimerText.RING_MS, TimerText.ringDoneEndsIn(list, 60_000, pillShown = false))
+        val rang: (Int) -> Long? = { 60_000L }
+        assertFalse(TimerText.ringDone(list, 30_000, pillShown = false, rang))
+        assertTrue(TimerText.ringDone(list, 60_000, pillShown = false, rang))
+        assertEquals(TimerText.RING_MS, TimerText.ringDoneEndsIn(list, 60_000, pillShown = false, rang))
         val quiet = 60_000 + TimerText.RING_MS
-        assertFalse(TimerText.ringDone(list, quiet, pillShown = false))
-        assertNull(TimerText.ringDoneEndsIn(list, quiet, pillShown = false))
+        assertFalse(TimerText.ringDone(list, quiet, pillShown = false, rang))
+        assertNull(TimerText.ringDoneEndsIn(list, quiet, pillShown = false, rang))
+        // Swiped away or run out: the ring no longer shows it.
+        assertFalse(TimerText.ringDone(list, 60_000, pillShown = false) { null })
+        assertNull(TimerText.ringDoneEndsIn(list, 60_000, pillShown = false) { null })
+        // A late ring shows for as long as it rings.
+        val late = 60_000 + 30 * 60_000L
+        assertTrue(TimerText.ringDone(list, late + 1_000, pillShown = false) { late })
+        assertEquals(TimerText.RING_MS - 1_000, TimerText.ringDoneEndsIn(list, late + 1_000, pillShown = false) { late })
         // With the pill it stays until it is dismissed there.
-        assertTrue(TimerText.ringDone(list, quiet, pillShown = true))
-        assertNull(TimerText.ringDoneEndsIn(list, 60_000, pillShown = true))
+        assertTrue(TimerText.ringDone(list, quiet, pillShown = true, rang))
+        assertNull(TimerText.ringDoneEndsIn(list, 60_000, pillShown = true, rang))
     }
 }

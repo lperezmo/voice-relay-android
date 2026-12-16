@@ -557,9 +557,9 @@ class FloatingPills(
         // The timer being renamed was stopped or dismissed meanwhile: nothing left to rename.
         if (renameCard != null && sorted.none { it.id == renameId }) hideTimerCards()
         val view = timerView
-        onTimers(sorted.firstOrNull { !it.done(now) }?.fractionLeft(now), TimerText.ringDone(sorted, now, view != null))
+        onTimers(sorted.firstOrNull { !it.done(now) }?.fractionLeft(now), TimerText.ringDone(sorted, now, view != null, timers::ringsSince))
         if (view == null) {
-            val goldEndsIn = TimerText.ringDoneEndsIn(sorted, now, pillShown = false)
+            val goldEndsIn = TimerText.ringDoneEndsIn(sorted, now, pillShown = false, timers::ringsSince)
             when {
                 sorted.any { !it.done(now) } -> handler.postDelayed(tickTimers, RING_TICK_MS)
                 // Without the pill a finished timer shows on the ring only while it rings: take it off then.

@@ -113,13 +113,6 @@ class TimerAssistant(
         return end(SAY_PROBLEM, failed = true, rounds = maxRounds)
     }
 
-    /**
-     * The trimmed string at [key], or "" when it is missing or JSON null. Android's org.json
-     * turns a null into the text "null" in optString, which would name a timer "null".
-     */
-    private fun textAt(input: JSONObject, key: String): String =
-        if (input.isNull(key)) "" else input.optString(key).trim()
-
     private class ToolResult(val text: String, val isError: Boolean = false, val cancelled: Int = 0)
 
     private fun run(use: ToolUse, questionsLeft: Int, timersLeft: Int): ToolResult = try {
@@ -182,6 +175,13 @@ class TimerAssistant(
     }
 
     companion object {
+        /**
+         * The trimmed string at [key], or "" when it is missing or JSON null. Android's org.json
+         * turns a null into the text "null" in optString, which would name a timer "null".
+         */
+        internal fun textAt(input: JSONObject, key: String): String =
+            if (input.isNull(key)) "" else input.optString(key).trim()
+
         /** Rounds of asking Claude before giving up: enough for the time, one question and the timer. */
         const val MAX_ROUNDS = 5
         /** Spoken questions per request. */

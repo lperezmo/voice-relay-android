@@ -43,12 +43,13 @@ class TimerController private constructor(private val context: Context) {
     }
     /** The ringtone ran its minute: what it rang for is no longer heard. */
     private val ringtoneDone = Runnable {
-        stopRingtone.run()
+        // Silenced first, so a timer that rings meanwhile gets its own ringtone after this.
         synchronized(this@TimerController) {
             silenced += ringtoneFor
             ringtoneFor.clear()
         }
-        powerButton.refresh()
+        stopRingtone.run()
+        changed()
     }
     /** With notifications off, the done timers the fallback ringtone plays for. */
     private val ringtoneFor = mutableSetOf<Int>()
@@ -147,18 +148,28 @@ class TimerController private constructor(private val context: Context) {
      */
     @Synchronized fun ringsSince(id: Int): Long? {
         if (id in silenced) return null
-        return rangAt[id] ?: shownFor(id)
+        val at = rangAt[id]
+        if (id in ringtoneFor) return at
+        // Just rung: its notification may not show as active yet. After that it must still be up
+        // (turning off the app's notifications removes it without telling us).
+        if (at != null && now() - at < JUST_RUNG_MS) return at
+        return shownFor(id)
     }
 
     /** The timers whose alarm sounds now, each with when its ring started ([TimerText.ringing]). */
-    @Synchronized fun ringing(): List<Pair<TimerEntry, Long>> =
-        TimerText.ringing(book.sorted(), now(), ::ringsSince).mapNotNull { t -> ringsSince(t.id)?.let { t to it } }
+    @Synchronized fun ringing(): List<Pair<TimerEntry, Long>> {
+        val now = now()
+        return book.sorted().mapNotNull { t ->
+            if (!t.done(now)) return@mapNotNull null
+            ringsSince(t.id)?.takeIf { now - it < RING_MS }?.let { t to it }
+        }
+    }
 
     /** A done timer's notification was swiped away: it stays in the list but no longer sounds. */
     @Synchronized fun silence(id: Int) {
         if (book.find(id) == null || !silenced.add(id)) return
         quietIfNothingRings(id)
-        main.post { powerButton.refresh() }
+        changed()
     }
 
     /** "Power button stops the ring" was turned on or off. */
@@ -192,6 +203,11 @@ class TimerController private constructor(private val context: Context) {
     private fun save(next: Timers) {
         book = next
         prefs.edit().putString(KEY_BOOK, next.toJson()).apply()
+        changed()
+    }
+
+    /** The list or what rings changed: redraw and recheck the power button, on the main thread. */
+    private fun changed() {
         main.post {
             for (listener in listeners) listener()
             powerButton.refresh()
@@ -292,13 +308,16 @@ class TimerController private constructor(private val context: Context) {
     private fun playRingtone() {
         if (synchronized(this) { ringtoneFor.isEmpty() }) return
         main.removeCallbacks(ringtoneDone)
+        if (ringtone == null) {
+            val tone = try { RingtoneManager.getRingtone(context, alarmSound()) } catch (_: Exception) { null }
+            // Nothing can sound: these timers do not count as ringing.
+            if (tone == null) return ringtoneDone.run()
+            tone.audioAttributes = alarmAttributes()
+            tone.isLooping = true
+            tone.play()
+            ringtone = tone
+        }
         main.postDelayed(ringtoneDone, RINGTONE_MS)
-        if (ringtone != null) return
-        val tone = try { RingtoneManager.getRingtone(context, alarmSound()) } catch (_: Exception) { null } ?: return
-        tone.audioAttributes = alarmAttributes()
-        tone.isLooping = true
-        tone.play()
-        ringtone = tone
     }
 
     /** Timer [id] no longer rings: the ringtone stops once it plays for no other. Caller holds the lock. */
@@ -320,6 +339,8 @@ class TimerController private constructor(private val context: Context) {
         private const val EXTRA_SHOWN_AT = "com.lperezmo.voicerelay.SHOWN_AT"
         private const val RING_MS = TimerText.RING_MS
         private const val RINGTONE_MS = 60_000L
+        /** How long after a ring its notification is taken as up without asking for it. */
+        private const val JUST_RUNG_MS = 5_000L
         const val ACTION_FIRE = "com.lperezmo.voicerelay.TIMER_FIRE"
         const val ACTION_STOP = "com.lperezmo.voicerelay.TIMER_STOP"
         /** The "is done" notification was swiped away. */
