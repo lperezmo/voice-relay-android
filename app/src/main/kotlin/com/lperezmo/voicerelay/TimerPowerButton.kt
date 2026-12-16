@@ -51,8 +51,9 @@ internal class TimerPowerButton(private val context: Context, private val timers
         val quietAt = if (settings.powerButtonStopsRing) timers.ringing().map { it.second + TimerText.RING_MS } else emptyList()
         if (quietAt.isEmpty()) return stop()
         start(quietAt.max() - wall)
-        // A ring goes quiet by itself after RING_MS: look again when the first one does.
-        main.postDelayed(recheck, (quietAt.min() - wall).coerceAtLeast(1_000))
+        // A ring goes quiet by itself after RING_MS: look again when the first one does, and
+        // now and then before that, as a notification can go away without telling us.
+        main.postDelayed(recheck, (quietAt.min() - wall).coerceIn(1_000, RECHECK_MS))
     }
 
     private fun start(ringsForMs: Long) {
@@ -117,5 +118,7 @@ internal class TimerPowerButton(private val context: Context, private val timers
 
     private companion object {
         const val TAG = "VoiceRelay"
+        /** Longest wait between looks while something rings. */
+        const val RECHECK_MS = 15_000L
     }
 }
