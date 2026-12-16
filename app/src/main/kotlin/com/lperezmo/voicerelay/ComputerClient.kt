@@ -1,6 +1,8 @@
 package com.lperezmo.voicerelay
 
 import android.annotation.SuppressLint
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -9,6 +11,7 @@ import java.io.IOException
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
@@ -23,7 +26,8 @@ class ComputerClient(private val computer: Computer) {
     /** Null when the computer typed [text], else what went wrong, ready to show. */
     fun type(text: String): String? {
         val base = reach() ?: return lastError ?: Computers.unreachable(computer.name)
-        val answer = call(base, "/type", Computers.typeBody(text)) ?: return Computers.unreachable(computer.name)
+        val answer = call(base, "/type", Computers.typeBody(text), Computers.typeTimeoutMs(text.length))
+            ?: return Computers.unreachable(computer.name)
         return if (answer == OK) null else answer
     }
 
@@ -44,17 +48,32 @@ class ComputerClient(private val computer: Computer) {
         return null
     }
 
-    /** [OK], the receiver's error as text, or null when address [index] cannot be reached. */
-    private fun call(index: Int, path: String, body: String?): String? {
+    /**
+     * [OK], the receiver's error as text, or null when address [index] cannot be reached. A POST
+     * ([body]) waits up to [readTimeoutMs] for the answer, which the receiver sends only once it
+     * has typed everything, and is never sent twice. If it fails after the text went out, the
+     * computer may have typed some or all of it, so the answer says that instead of "not reached".
+     */
+    private fun call(index: Int, path: String, body: String?, readTimeoutMs: Long? = null): String? {
         val url = computer.urls(path).getOrNull(index) ?: return null
+        val sent = AtomicBoolean(false)
         return try {
             val request = Request.Builder().url(url).header("Authorization", "Bearer " + computer.token)
-            if (body != null) request.post(body.toRequestBody(JSON))
-            client.newCall(request.build()).execute().use { response ->
+            val http = if (body == null) client else {
+                request.post(body.toRequestBody(JSON))
+                client.newBuilder()
+                    .readTimeout(readTimeoutMs ?: READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    .retryOnConnectionFailure(false)
+                    .eventListener(object : EventListener() {
+                        override fun requestBodyEnd(call: Call, byteCount: Long) = sent.set(true)
+                    })
+                    .build()
+            }
+            http.newCall(request.build()).execute().use { response ->
                 if (response.isSuccessful) OK else Computers.failure(response.code, computer.name)
             }
         } catch (_: IOException) {
-            null
+            if (sent.get()) Computers.unconfirmed(computer.name) else null
         } catch (_: IllegalArgumentException) {
             null
         }
@@ -78,12 +97,13 @@ class ComputerClient(private val computer: Computer) {
             .hostnameVerifier { _, _ -> true }
             .connectTimeout(1500, TimeUnit.MILLISECONDS)
             .writeTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .build()
     }
 
     private companion object {
         const val OK = "ok"
+        const val READ_TIMEOUT_MS = 30_000L
         val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }
