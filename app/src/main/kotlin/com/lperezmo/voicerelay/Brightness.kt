@@ -119,28 +119,40 @@ class BrightnessController(private val context: Context) {
 
     /** Returns null on success, or a message saying what stopped it. */
     fun apply(stop: BrightnessStop): String? {
-        if (!canWrite) return GRANT
-        return try {
-            val raw = BrightnessMath.rawFor(stop)
-            if (raw == null) {
-                Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
-            } else {
-                // Manual first, or adaptive brightness moves the level straight back.
-                Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-                Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, raw)
-            }
-            Log.i(TAG, "Brightness ${stop.label}: ${raw ?: "adaptive"}")
-            null
-        } catch (e: RuntimeException) {
-            // SecurityException when the permission went away, IllegalArgumentException on odd ROMs.
-            Log.w(TAG, "Brightness refused: ${e.javaClass.simpleName}")
-            "Android refused the change. Check Modify system settings."
-        }
+        val raw = BrightnessMath.rawFor(stop)
+        val error = write(canWrite, raw) { name, value -> Settings.System.putInt(resolver, name, value) }
+        if (error == null) Log.i(TAG, "Brightness ${stop.label}: ${raw ?: "adaptive"}")
+        else Log.w(TAG, "Brightness ${stop.label}: $error")
+        return error
     }
 
     companion object {
         private const val TAG = "VoiceRelay"
         const val GRANT = "Grant Modify system settings in Voice Relay to set brightness"
+        private const val REFUSED = "Android refused the brightness change."
+
+        /** A null level means Auto. A settings write can fail without throwing. */
+        internal fun write(allowed: Boolean, raw: Int?, putInt: (String, Int) -> Boolean): String? {
+            if (!allowed) return GRANT
+            return try {
+                val mode = if (raw == null) Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                    else Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                // Manual first, or adaptive brightness moves the level straight back.
+                if (!putInt(Settings.System.SCREEN_BRIGHTNESS_MODE, mode)) return REFUSED
+                if (raw != null && !putInt(Settings.System.SCREEN_BRIGHTNESS, raw)) return REFUSED
+                null
+            } catch (_: RuntimeException) {
+                // Permission can be revoked between the check and either write.
+                REFUSED
+            }
+        }
+
+        /** DND itself succeeded; only report dimming if both brightness writes succeeded. */
+        internal fun dimNote(error: String?): String = when (error) {
+            null -> ", screen at lowest"
+            GRANT -> ", screen not dimmed: allow Modify system settings"
+            else -> ", couldn't set screen to lowest"
+        }
     }
 }
 

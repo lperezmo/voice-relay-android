@@ -467,7 +467,7 @@ class FloatingPills(
             val note = if (preset.dnd && !volume.exactTimer) " (ends within 10 min of the hour)" else ""
             // DND also puts the screen at its lowest, and leaves it there: nothing puts it back.
             val screen = if (preset.dnd) {
-                if (brightness.apply(BrightnessStop.MIN) == null) ", screen at lowest" else ", screen not dimmed: allow Modify system settings"
+                BrightnessController.dimNote(brightness.apply(BrightnessStop.MIN))
             } else ""
             renderBrightness()
             showFeedback("${preset.label} applied$screen$note", FEEDBACK_MS)
