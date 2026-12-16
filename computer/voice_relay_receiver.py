@@ -12,8 +12,8 @@ packages (Python 3 with PyGObject, which GNOME ships).
     voice_relay_receiver.py type TEXT type TEXT locally after a short delay, to try it
 
 Security: only a caller with the pairing token is served, the token travels
-inside TLS, and the phone pins this computer's certificate. Nothing is typed
-while the screen is locked. Text is never written to disk or to the log.
+inside TLS, and the phone pins this computer's certificate. New key presses
+require a confirmed unlocked screen. Text is never written to disk or to the log.
 """
 import argparse
 import hashlib
@@ -89,7 +89,11 @@ def pairing_link(name, host, ip, port, token, fingerprint):
 # ---------- typing through GNOME ----------
 
 class Locked(Exception):
-    pass
+    """The screen is locked, or its unlocked state cannot be confirmed."""
+
+
+class LockUnknown(Locked):
+    """The lock state could not be read (no answer or an odd reply): refused like a lock."""
 
 
 class Typist:
@@ -110,12 +114,32 @@ class Typist:
         from gi.repository import Gio
         return bus.call_sync(name, path, iface, method, args, None, Gio.DBusCallFlags.NONE, 5000, None)
 
-    def locked(self, bus):
+    def lock_state(self, bus):
+        """Returns unlocked only for a single, explicit False reply, locked for True, else unknown."""
         try:
             reply = self._call(bus, "org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver", "GetActive")
-            return bool(reply.unpack()[0])
+            active, = reply.unpack()
         except Exception:
-            return False
+            return "unknown"
+        if active is False:
+            return "unlocked"
+        return "locked" if active is True else "unknown"
+
+    def locked(self, bus):
+        """Fail closed: only a confirmed unlocked screen permits typing."""
+        return self.lock_state(bus) != "unlocked"
+
+    def check_unlocked(self, bus, retry=False):
+        """Raises Locked or LockUnknown unless the screen is confirmed unlocked."""
+        state = self.lock_state(bus)
+        if state == "unknown" and retry:
+            # One slow or dropped reply should not cut a dictation short; still fail closed.
+            time.sleep(0.05)
+            state = self.lock_state(bus)
+        if state == "locked":
+            raise Locked()
+        if state != "unlocked":
+            raise LockUnknown()
 
     def in_layout(self, ch):
         """Whether the current keyboard layout can type [ch] directly."""
@@ -141,19 +165,27 @@ class Typist:
         from gi.repository import GLib
         with self.lock:
             bus = self._bus()
-            if self.locked(bus):
-                raise Locked()
+            self.check_unlocked(bus)
             session = self._call(bus, self.BUS, self.ROOT, self.BUS, "CreateSession").unpack()[0]
-            self._call(bus, self.BUS, session, self.SESSION, "Start")
+            pressed = []
 
             def key(sym, down):
+                if down:
+                    # Recheck every press, including Unicode entry and the optional Enter.
+                    # Key releases must still work after a lock or a failed lock check.
+                    self.check_unlocked(bus, retry=True)
+                    # A failed D-Bus reply may still mean the press was delivered.
+                    pressed.append(sym)
                 self._call(bus, self.BUS, session, self.SESSION, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (sym, down)))
+                if not down:
+                    pressed.remove(sym)
 
             def tap(sym):
                 key(sym, True)
                 key(sym, False)
 
             try:
+                self._call(bus, self.BUS, session, self.SESSION, "Start")
                 count = 0
                 for kind, value in strokes(text, self.in_layout):
                     if kind == "key":
@@ -171,6 +203,13 @@ class Typist:
                 if enter:
                     tap(KEY_RETURN)
             finally:
+                # An interrupted Unicode chord must not leave Ctrl or Shift held.
+                # Never send new presses (even Escape) into a locked/unknown desktop.
+                for sym in reversed(pressed[:]):
+                    try:
+                        key(sym, False)
+                    except Exception:
+                        pass
                 try:
                     time.sleep(0.05)
                     self._call(bus, self.BUS, session, self.SESSION, "Stop")
@@ -286,6 +325,10 @@ def make_handler(config, typist):
             started = time.monotonic()
             try:
                 typist.type(text, enter=body.get("enter") is True)
+            except LockUnknown:
+                # Refused all the same; 503 because unlocking would not help (no screen saver answers).
+                print("refused: lock state unavailable", flush=True)
+                return self.reply(503, {"ok": False, "error": "lock state unavailable"})
             except Locked:
                 print("refused: screen locked", flush=True)
                 return self.reply(423, {"ok": False, "error": "locked"})
@@ -331,7 +374,7 @@ def main():
         try:
             Typist().type(prepare(args.text))
         except Locked:
-            sys.exit("The screen is locked.")
+            sys.exit("The screen is locked or its lock state could not be checked.")
 
 
 if __name__ == "__main__":
