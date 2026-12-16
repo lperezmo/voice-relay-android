@@ -169,6 +169,9 @@ object Computers {
 
     const val COPIED_INSTEAD = "Copied to the clipboard instead"
 
+    /** Dictation for computer [name] ended while the phone was locked. */
+    fun lockedCopied(name: String): String = "Phone locked, copied to clipboard. Unlock to type on $name"
+
     /** The "Dictation types on" row. */
     fun typeOnRow(list: List<Computer>, typeOn: String): String = when {
         list.isEmpty() -> "This phone. Add a computer below to type there instead."

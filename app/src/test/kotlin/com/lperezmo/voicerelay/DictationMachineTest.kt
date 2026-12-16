@@ -294,6 +294,17 @@ class DictationMachineTest {
         assertEquals("Could not reach Box\nCopied to the clipboard instead", lastFeedback())
     }
 
+    @Test fun `with the phone locked the text for a computer goes to the clipboard`() {
+        fx.computerOn = true
+        fx.locked = true
+        dictate()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertTrue(fx.injected.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
+        assertEquals("Phone locked, copied to clipboard. Unlock to type on Box", lastFeedback())
+        assertEquals(State.IDLE, machine.state)
+    }
+
     @Test fun `live words for a computer are not typed on the phone while talking`() {
         fx.computerOn = true
         fx.liveOn = true

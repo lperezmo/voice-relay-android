@@ -695,6 +695,11 @@ class DictationMachine(
             }
         }
         val computer = if (draft == null || draft.typed == 0) fx.computer() else null
+        if (computer != null && fx.isLocked()) {
+            // Someone holding the locked phone must not type on the computer: the clipboard, as on the phone.
+            fx.copyToClipboard(text)
+            return fx.showFeedback(Computers.lockedCopied(computer.name), 3500)
+        }
         if (computer != null) {
             val error = withContext(io) { computer.type(text) }
             if (error == null) {

@@ -235,6 +235,9 @@ from recording for hours:
   Locking the phone during a recording also caps it at 2 more minutes.
 - After **5 recordings** on the lock screen, the button asks you to unlock first. Unlocking
   resets the count.
+- Dictation never goes to a paired computer from the lock screen: it goes to the clipboard, and
+  the button says to unlock to type there. The target pill hides, and the Quick Settings tile asks
+  you to unlock before it switches the target.
 
 ### Fix grammar from the selection menu
 

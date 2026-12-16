@@ -28,6 +28,8 @@ class ComputerTileService : TileService() {
     override fun onStartListening() = render()
 
     override fun onClick() {
+        // The target is not changed from the lock screen: unlock first, then switch.
+        if (isLocked) return unlockAndRun { onClick() }
         val settings = AppSettings(this)
         val list = Computers.fromJson(SecretStore(this).getComputers())
         if (list.isEmpty()) return openApp()
