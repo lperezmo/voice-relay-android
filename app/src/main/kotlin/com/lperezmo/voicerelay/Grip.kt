@@ -168,6 +168,9 @@ class Grip(
 
     val showing: Boolean get() = view != null
 
+    /** A finger is shoving the rail through the grip now. */
+    val held: Boolean get() = view?.held == true
+
     fun show() {
         if (view != null) return
         val bubble = bubble() ?: return
