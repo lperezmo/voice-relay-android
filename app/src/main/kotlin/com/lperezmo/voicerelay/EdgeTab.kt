@@ -62,11 +62,8 @@ class EdgeTabView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = PillSkin.COLOR_TEXT
-        textSize = 10f * dp
-        typeface = PillSkin.MEDIUM
-    }
+    /** The Hide pill is drawn like the other pills. */
+    private val skin = PillSkin(dp)
     private val body = RectF()
     private val chevron = Path()
     private var downX = 0f
@@ -137,31 +134,25 @@ class EdgeTabView(context: Context) : View(context) {
         }
     }
 
-    /** "Hide" and two arrows toward the edge, in a pill in the middle of the window. */
+    /** "Hide" and two arrows toward the edge, in a pill in the middle of the window, drawn like the other pills. */
     private fun drawPill(canvas: Canvas) {
         val w = PillLayout.HIDE_PILL_W_DP * dp
         val h = PillLayout.HIDE_PILL_H_DP * dp
-        val r = h / 2f
         body.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
-        line.color = ButtonRing.EDGE_OUT
-        line.strokeWidth = 1f * dp
-        canvas.drawRoundRect(body.left - 0.5f * dp, body.top - 0.5f * dp, body.right + 0.5f * dp, body.bottom + 0.5f * dp, r, r, line)
-        canvas.drawRoundRect(body, r, r, fill)
-        line.color = Tuck.SAGE
-        canvas.drawRoundRect(body.left + 0.5f * dp, body.top + 0.5f * dp, body.right - 0.5f * dp, body.bottom - 0.5f * dp, r, r, line)
+        skin.drawFill(canvas, body)
+        skin.drawEdge(canvas, body)
 
         val arrows = 8f * dp
-        val gap = 3f * dp
+        val gap = PillSkin.ICON_GAP_DP * dp
         val label = "Hide"
-        val labelW = text.measureText(label)
+        val labelW = skin.text.measureText(label)
         val cy = height / 2f
         // The arrows lead: they sit on the side the cluster goes to.
         val start = (width - labelW - gap - arrows) / 2f
         val labelX = if (onRight) start else start + arrows + gap
         val arrowX = if (onRight) start + labelW + gap else start
-        canvas.drawText(label, labelX, cy - (text.ascent() + text.descent()) / 2f, text)
+        canvas.drawText(label, labelX, skin.baseline(cy), skin.text)
         val toEdge = if (onRight) 1f else -1f
-        line.strokeWidth = 1.5f * dp
         chevron.reset()
         for (i in 0..1) {
             val x = arrowX + arrows / 2f + (i * 4f - 2f) * dp
@@ -169,7 +160,7 @@ class EdgeTabView(context: Context) : View(context) {
             chevron.lineTo(x + 1.5f * dp * toEdge, cy)
             chevron.lineTo(x - 1.5f * dp * toEdge, cy + 3f * dp)
         }
-        canvas.drawPath(chevron, line)
+        canvas.drawPath(chevron, skin.icon)
     }
 
     @SuppressLint("ClickableViewAccessibility")

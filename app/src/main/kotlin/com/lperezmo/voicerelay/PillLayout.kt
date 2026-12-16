@@ -146,14 +146,14 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
 
     /**
      * The Hide pill's touch window ([EdgeTabView]), [width] x [height]: centred over the button,
-     * its drawn pill [PILL_GAP_DP] above whatever reaches [drawnAbove] px past the ring window's top.
+     * its drawn pill [GROUP_GAP_DP] above whatever reaches [drawnAbove] px past the ring window's top.
      */
     fun hidePill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, drawnAbove: Int): Spot =
         Spot(bubbleX + (ring - width) / 2, (bubbleY - hideAbove(drawnAbove, height)).coerceAtLeast(0))
 
     /** How far the Hide pill's window, [height] tall, reaches past the top of the ring window, for [BubbleBounds]. */
     fun hideAbove(drawnAbove: Int, height: Int): Int =
-        drawnAbove + (PILL_GAP_DP * dp).toInt() + (height + (HIDE_PILL_H_DP * dp).toInt()) / 2
+        drawnAbove + (GROUP_GAP_DP * dp).toInt() + (height + (HIDE_PILL_H_DP * dp).toInt()) / 2
 
     /**
      * How far what is drawn under the button reaches past the bottom of the ring window: the
@@ -165,16 +165,30 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     }
 
     /**
-     * The Settings pill's touch window ([SettingsPillView]), [width] x [height]: centred under the
-     * button, its drawn pill [PILL_GAP_DP] below whatever reaches [drawnBelow] px past the ring
-     * window's bottom, so it never moves the pills above it. The Screenshot pill and the target
-     * pill are placed the same way, each under the one before ([underPills]). Kept on the screen.
+     * Where the drawn top of the link pill in place [index] (Settings, Screenshot, target, in that
+     * order, counting only the ones shown) is, past the bottom of the ring window, when what is
+     * drawn under the button reaches [drawnBelow] px past it: the first [GROUP_GAP_DP] under that,
+     * the rest [LINK_GAP_DP] apart.
      */
-    fun settingsPill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, drawnBelow: Int, screenW: Int, screenH: Int): Spot =
-        Spot(
-            (bubbleX + (ring - width) / 2).coerceIn(0, maxOf(0, screenW - width)),
-            (bubbleY + ring + settingsBelow(drawnBelow, height) - height).coerceIn(0, maxOf(0, screenH - height)),
+    fun linkTop(drawnBelow: Int, index: Int): Int =
+        drawnBelow + (GROUP_GAP_DP * dp).toInt() + index * ((LINK_PILL_H_DP + LINK_GAP_DP) * dp).toInt()
+
+    /**
+     * A link pill's touch window ([SettingsPillView], [ScreenshotPillView], [TargetPillView]),
+     * [width] x [height], for a drawn pill whose top is [linkTop] px past the ring window's
+     * bottom. The drawn pill, [LINK_PILL_W_DP] wide in the middle of the window, ends where the
+     * ring window ends on the screen edge side, so every pill of the cluster shares that edge.
+     * Kept on the screen.
+     */
+    fun linkPill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, linkTop: Int, screenW: Int, screenH: Int): Spot {
+        // The drawn pill sits this far in from each side of the window.
+        val side = (width - (LINK_PILL_W_DP * dp).toInt()) / 2
+        val x = if (onRight(bubbleX, screenW)) bubbleX + ring + side - width else bubbleX - side
+        return Spot(
+            x.coerceIn(0, maxOf(0, screenW - width)),
+            (bubbleY + ring + linkBelow(linkTop, height) - height).coerceIn(0, maxOf(0, screenH - height)),
         )
+    }
 
     /**
      * The target track ([TargetTrackView]), [width] x [height], for a target pill whose window
@@ -188,30 +202,49 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         return Spot(x.coerceIn(margin, maxOf(margin, screenW - width - margin)), y.coerceAtLeast(margin))
     }
 
-    /** How far the Settings pill's window, [height] tall, reaches past the bottom of the ring window, for [BubbleBounds]. */
-    fun settingsBelow(drawnBelow: Int, height: Int): Int =
-        drawnBelow + (PILL_GAP_DP * dp).toInt() + (height + (SETTINGS_PILL_H_DP * dp).toInt()) / 2
+    /** How far a link pill's window, [height] tall, reaches past the bottom of the ring window, for [BubbleBounds]. */
+    fun linkBelow(linkTop: Int, height: Int): Int = linkTop + ((LINK_PILL_H_DP * dp).toInt() + height) / 2
 
     /**
-     * How far what is drawn under the button reaches once [pills] of the small pills (Settings,
-     * Screenshot) are stacked under whatever reaches [drawnBelow] px past the ring window's
-     * bottom: where the next pill down starts from.
+     * The Print pill's touch window ([PrintPillView]), [width] x [height]: centred under the
+     * button like the Glyph pill, its drawn pill [PILL_GAP_DP] below whatever reaches
+     * [drawnBelow] px past the ring window's bottom. Kept on the screen.
      */
-    fun underPills(drawnBelow: Int, pills: Int): Int =
-        drawnBelow + pills * ((PILL_GAP_DP + SETTINGS_PILL_H_DP) * dp).toInt()
+    fun printPill(bubbleX: Int, bubbleY: Int, width: Int, height: Int, drawnBelow: Int, screenW: Int, screenH: Int): Spot =
+        Spot(
+            (bubbleX + (ring - width) / 2).coerceIn(0, maxOf(0, screenW - width)),
+            (bubbleY + ring + printBelow(drawnBelow, height) - height).coerceIn(0, maxOf(0, screenH - height)),
+        )
+
+    /**
+     * How far the Print pill's window, [height] tall, reaches past the bottom of the ring
+     * window, for [BubbleBounds]. At least [height]: the window never starts inside the ring
+     * window, where it would take taps meant for the button.
+     */
+    fun printBelow(drawnBelow: Int, height: Int): Int =
+        maxOf(height, drawnBelow + (PILL_GAP_DP * dp).toInt() + ((PRINT_PILL_H_DP * dp).toInt() + height) / 2)
 
     /** The timer pill's touch window is centred on the ring window and this much taller on each side. */
     private fun timerOverhang(): Int = maxOf(0, ((TIMER_H_DP * dp).toInt() - ring + 1) / 2)
 
     companion object {
-        /** Space between each pill (volume above, Glyph below) and the dictate button. */
-        const val PILL_GAP_DP = 6
+        /** Space between each pill (volume above, Glyph and Print below) and the dictate button, and between the pills of one group. */
+        const val PILL_GAP_DP = 8
+        /** Space between groups: the Hide pill and what is over the button, the Glyph pill and the link pills. */
+        const val GROUP_GAP_DP = 20
+        /** The pills over and under the button (Hide, volume, Glyph, Print), centred on it: as wide as the ring window. */
+        const val PILL_W_DP = 56f
         /** The drawn Hide pill, in the middle of its touch window. */
-        const val HIDE_PILL_W_DP = 54f
-        const val HIDE_PILL_H_DP = 20f
-        /** The drawn Settings pill under the button, as tall as the Hide pill and a little wider for its word. */
-        const val SETTINGS_PILL_W_DP = 64f
-        const val SETTINGS_PILL_H_DP = HIDE_PILL_H_DP
+        const val HIDE_PILL_W_DP = PILL_W_DP
+        const val HIDE_PILL_H_DP = PillSkin.PILL_H_DP
+        /** The drawn Print pill under the Glyph pill, shown only on the lock screen. */
+        const val PRINT_PILL_W_DP = PILL_W_DP
+        const val PRINT_PILL_H_DP = PillSkin.PILL_H_DP
+        /** The link pills under the button (Settings, Screenshot, the target): wider, for their words. */
+        const val LINK_PILL_W_DP = 88f
+        const val LINK_PILL_H_DP = PillSkin.PILL_H_DP
+        /** Space between one link pill and the next. */
+        const val LINK_GAP_DP = PILL_GAP_DP
         /** The target pill's window has room around the drawn pill; the track sits this far into it. */
         const val TARGET_TRACK_OVERLAP_DP = 4
         /** Space between the track and the volume pill. */
@@ -224,7 +257,7 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         const val TIMER_W_DP = 44
         const val TIMER_H_DP = 60
         const val TIMER_STUB_W_DP = 20f
-        const val TIMER_TAB_H_DP = 54f
+        const val TIMER_TAB_H_DP = 52f
         /** The tallest the tab gets for a long countdown: the button's ring window's height, so it never reaches the volume or Glyph pill. */
         const val TIMER_STUB_MAX_H_DP = 56f
         /** Room kept at each end of the tab, past its content. */
@@ -236,8 +269,8 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
          */
         fun timerTabHeightDp(contentDp: Float): Float =
             maxOf(TIMER_TAB_H_DP, contentDp + 2 * TIMER_END_PAD_DP).coerceAtMost(TIMER_STUB_MAX_H_DP)
-        /** Space between the tab and the button. */
-        const val TIMER_STUB_GAP_DP = 5f
+        /** Space between the tab and the button: it then meets the column of the pills over and under the button. */
+        const val TIMER_STUB_GAP_DP = 6f
 
         /** Space between the timer panel and the button's window, and between the panel and the screen edge. */
         const val TIMER_CARD_GAP_DP = 38

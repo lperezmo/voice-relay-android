@@ -34,7 +34,13 @@ class GlyphPillView(context: Context) : View(context) {
     private val skin = PillSkin(dp)
     private val text = skin.text
     private val flash = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_GOLD }
-    private val star = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_GOLD }
+    /** The pill's own star: a gold outline in the 12 dp icon box. The glitter is filled. */
+    private val star = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = COLOR_GOLD
+        style = Paint.Style.STROKE
+        strokeWidth = STAR_LINE_DP * dp
+        strokeJoin = Paint.Join.ROUND
+    }
     private val glitter = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val starPath = Path()
@@ -102,13 +108,13 @@ class GlyphPillView(context: Context) : View(context) {
         }
         skin.drawEdge(canvas, rect)
 
-        val starR = 4f * dp
-        val gap = 3f * dp
+        val box = PillSkin.ICON_DP * dp
+        val gap = PillSkin.ICON_GAP_DP * dp
         val labelW = text.measureText(LABEL)
-        val startX = left + (w - (starR * 2 + gap + labelW)) / 2f
+        val startX = left + (w - (box + gap + labelW)) / 2f
         val cy = top + h / 2f
-        drawStar(canvas, startX + starR, cy, starR, star)
-        canvas.drawText(LABEL, startX + starR * 2 + gap, skin.baseline(cy), text)
+        drawOutlineStar(canvas, startX + box / 2f, cy)
+        canvas.drawText(LABEL, startX + box + gap, skin.baseline(cy), text)
 
         if (sparkling) {
             val cx = width / 2f
@@ -124,6 +130,24 @@ class GlyphPillView(context: Context) : View(context) {
         } else if (specks.isNotEmpty()) {
             specks = emptyList()
         }
+    }
+
+    /**
+     * The pill's star: four points joined by inward curves, 10 dp across, centred on ([x], [y]),
+     * outlined in gold like the timer pill's ring.
+     */
+    private fun drawOutlineStar(canvas: Canvas, x: Float, y: Float) {
+        val r = 5f * dp
+        val c = 0.5f * dp
+        val k = 2f * dp
+        starPath.reset()
+        starPath.moveTo(x, y - r)
+        starPath.cubicTo(x + c, y - k, x + k, y - c, x + r, y)
+        starPath.cubicTo(x + k, y + c, x + c, y + k, x, y + r)
+        starPath.cubicTo(x - c, y + k, x - k, y + c, x - r, y)
+        starPath.cubicTo(x - k, y - c, x - c, y - k, x, y - r)
+        starPath.close()
+        canvas.drawPath(starPath, star)
     }
 
     /** A four-point sparkle. */
@@ -143,9 +167,9 @@ class GlyphPillView(context: Context) : View(context) {
     }
 
     companion object {
-        const val W_DP = 56
+        const val W_DP = 60
         const val H_DP = 44
-        const val PILL_W_DP = 50f
+        const val PILL_W_DP = PillLayout.PILL_W_DP
         const val PILL_H_DP = PillSkin.PILL_H_DP
         /** Space above the drawn pill, inside the view. */
         const val TOP_PAD_DP = 4f
@@ -154,6 +178,7 @@ class GlyphPillView(context: Context) : View(context) {
         private const val TAP_SLOP_DP = 10f
         private const val SPARKLE_MS = 520L
         private const val SPECKS = 12
+        private const val STAR_LINE_DP = 1.3f
         private const val LABEL = "Glyph"
 
         private const val COLOR_GOLD = PillSkin.COLOR_GOLD

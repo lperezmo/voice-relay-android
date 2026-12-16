@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import android.view.View
 import android.widget.TextView
+import com.lperezmo.voicerelay.glyph.Actions
 import com.lperezmo.voicerelay.glyph.GlyphTileService
 import com.lperezmo.voicerelay.glyph.Prefs as GlyphPrefs
 
@@ -28,6 +29,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
     private val glyphLine: SettingsUi.SummaryLine
     private val settingsPillRow: SettingsUi.SwitchRow
     private val screenshotPillRow: SettingsUi.SwitchRow
+    private val printPillRow: SettingsUi.SwitchRow
     private val volumeRow: SettingsUi.SwitchRow
     private val volumeLine: SettingsUi.SummaryLine
     private val arrowRow: SettingsUi.SwitchRow
@@ -87,6 +89,11 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             WhisperAccessibilityService.instance?.refreshScreenshotPill()
             host.refresh()
         }
+        printPillRow = ui.switchRow("Print pill on the lock screen") {
+            settings.printPillEnabled = !settings.printPillEnabled
+            WhisperAccessibilityService.instance?.refreshPrintPill()
+            host.refresh()
+        }
         volumeRow = ui.switchRow("Volume pill") {
             settings.volumePillEnabled = !settings.volumePillEnabled
             WhisperAccessibilityService.instance?.refreshVolumePill()
@@ -112,6 +119,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             .add(ui.group(glyphRow.view, glyphLine.view))
             .add(settingsPillRow.view)
             .add(screenshotPillRow.view)
+            .add(printPillRow.view)
             .add(ui.group(volumeRow.view, volumeLine.view))
             .add(ui.group(arrowRow.view, arrowLine.view))
             .add(rotateRow.view)
@@ -164,6 +172,9 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
 
         screenshotPillRow.switch.isChecked = settings.screenshotPillEnabled
         screenshotPillRow.sub(ButtonsText.screenshotPill(settings.screenshotPillEnabled))
+
+        printPillRow.switch.isChecked = settings.printPillEnabled
+        printPillRow.sub(ButtonsText.printPill(settings.printPillEnabled, Actions.fridgeLabelsInstalled(activity)))
 
         volumeRow.switch.isChecked = settings.volumePillEnabled
         volumeRow.sub(ButtonsText.volumePill(settings.volumePillEnabled))

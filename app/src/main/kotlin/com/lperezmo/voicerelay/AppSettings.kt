@@ -204,6 +204,15 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("screenshot_pill", v).apply()
 
     /**
+     * A small Print pill under the Glyph pill, shown only while the phone is locked: one tap
+     * prints a fridge date label through Fridge Labels ([PrintPill]). On by default
+     * ([DEFAULT_PRINT_PILL]); it never shows unless Fridge Labels is installed.
+     */
+    var printPillEnabled: Boolean
+        get() = prefs.getBoolean("print_pill", DEFAULT_PRINT_PILL)
+        set(v) = prefs.edit().putBoolean("print_pill", v).apply()
+
+    /**
      * A sixth stop, Say, on the timer track: say what timer you want, as after "hey timer",
      * without the phrase. Settings calls it "Mic on the timer track". On by default
      * ([DEFAULT_TIMER_SAY_STOP]); picked without both keys, it says which are missing.
@@ -405,6 +414,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_TUCK_AWAY = true
         const val DEFAULT_SETTINGS_PILL = true
         const val DEFAULT_SCREENSHOT_PILL = true
+        const val DEFAULT_PRINT_PILL = true
         const val DEFAULT_TIMER_SAY_STOP = true
         const val DEFAULT_TIMER_MODEL = "claude-opus-5-5"
         const val DEFAULT_LANGUAGES = ""

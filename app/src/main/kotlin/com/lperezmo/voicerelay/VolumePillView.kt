@@ -69,9 +69,9 @@ class VolumePillView(context: Context) : View(context) {
     }
 
     companion object {
-        const val W_DP = 50
+        const val W_DP = 60
         const val H_DP = 44
-        const val PILL_W_DP = 46f
+        const val PILL_W_DP = PillLayout.PILL_W_DP
         const val PILL_H_DP = PillSkin.PILL_H_DP
         /** Space under the drawn pill, inside the view. */
         const val BOTTOM_PAD_DP = 4f

@@ -10,14 +10,14 @@ class PillLayoutTest {
     // At 1x the ring is 56 px and the button sits 6 px inside it.
     private val layout = PillLayout(dp = 1f, ringDp = 56, buttonDp = 44, marginDp = 8)
 
-    // The views' own sizes at 1x: volume pill 50 x 44, track 262 x 76, Glyph pill 56 x 44.
-    private fun volume(x: Int, y: Int) = layout.volumePill(x, y, 50, 44)
+    // The views' own sizes at 1x: volume pill 60 x 44, track 262 x 76, Glyph pill 60 x 44.
+    private fun volume(x: Int, y: Int) = layout.volumePill(x, y, 60, 44)
     private fun track(x: Int, y: Int, screenW: Int = 400) = layout.track(x, y, 262, 76, screenW)
-    private fun glyph(x: Int, y: Int, screenH: Int = 2000) = layout.glyphPill(x, y, 56, 44, screenH)
+    private fun glyph(x: Int, y: Int, screenH: Int = 2000) = layout.glyphPill(x, y, 60, 44, screenH)
 
     @Test fun `the volume pill is centered over the button, a gap above it`() {
-        // Button top 506, pill bottom 500, the touch area reaches 4 px further down.
-        assertEquals(PillLayout.Spot(303, 460), volume(300, 500))
+        // Button top 506, pill bottom 498, the touch area reaches 4 px further down.
+        assertEquals(PillLayout.Spot(298, 458), volume(300, 500))
     }
 
     @Test fun `the volume pill never goes above the screen`() {
@@ -25,8 +25,8 @@ class PillLayoutTest {
     }
 
     @Test fun `the Glyph pill is centered under the button, a gap below it`() {
-        // Button bottom 550, pill top 556, the touch area reaches 4 px further up.
-        assertEquals(PillLayout.Spot(300, 552), glyph(300, 500))
+        // Button bottom 550, pill top 558, the touch area reaches 4 px further up.
+        assertEquals(PillLayout.Spot(298, 554), glyph(300, 500))
     }
 
     @Test fun `the Glyph pill never goes below the screen`() {
@@ -34,12 +34,12 @@ class PillLayoutTest {
     }
 
     @Test fun `on the right the track ends at the button's outer edge`() {
-        // Button right edge 350; pill top 482, then a 12 px gap.
-        assertEquals(PillLayout.Spot(350 - 262, 394), track(300, 500))
+        // Button right edge 350; pill top 478, then a 12 px gap.
+        assertEquals(PillLayout.Spot(350 - 262, 390), track(300, 500))
     }
 
     @Test fun `on the left the track starts at the button's outer edge`() {
-        assertEquals(PillLayout.Spot(8 + 6, 394), track(8, 500))
+        assertEquals(PillLayout.Spot(8 + 6, 390), track(8, 500))
     }
 
     @Test fun `the track stays a margin inside the screen`() {
@@ -49,18 +49,18 @@ class PillLayoutTest {
     }
 
     @Test fun `only a shown pill takes room above or below the button`() {
-        assertEquals(40, layout.above(volumeShown = true))
-        assertEquals(40, layout.below(glyphShown = true))
+        assertEquals(42, layout.above(volumeShown = true))
+        assertEquals(42, layout.below(glyphShown = true))
         assertEquals(0, layout.above(volumeShown = false))
         assertEquals(0, layout.below(glyphShown = false))
     }
 
     @Test fun `sizes scale with the density and round down like the views do`() {
         val l = PillLayout(dp = 2.75f, ringDp = 56, buttonDp = 44, marginDp = 8)
-        // ring 154, button 121, inset 16; (44 - 4 + 6) * 2.75 = 126.5 -> 126.
-        assertEquals(126 - 16, l.above(volumeShown = true))
-        // Width 137 (50 dp), height 121: button top 1016, gap 16, pad 11.
-        assertEquals(PillLayout.Spot(1000 + (154 - 137) / 2, 1016 - 16 + 11 - 121), l.volumePill(1000, 1000, 137, 121))
+        // ring 154, button 121, inset 16; (44 - 4 + 8) * 2.75 = 132.
+        assertEquals(132 - 16, l.above(volumeShown = true))
+        // Width 165 (60 dp), height 121: button top 1016, gap 22, pad 11.
+        assertEquals(PillLayout.Spot(1000 + (154 - 165) / 2, 1016 - 22 + 11 - 121), l.volumePill(1000, 1000, 165, 121))
     }
 
     // --- Timer pill ---
@@ -94,16 +94,16 @@ class PillLayoutTest {
         assertEquals(PillLayout.Spot(58, 398), timer(left, 400))
     }
 
-    @Test fun `the tab sits 5 px from the button, its middle 37 px from the button's`() {
-        // Button middle (364, 428): the 20 px tab is 364 - 22 - 5 - 10.
-        assertEquals(PillLayout.Spot(364 - 37, 428), stub(right, 400))
-        assertEquals(PillLayout.Spot(36 + 37, 428), stub(left, 400))
-        assertEquals(15f, layout.timerStubInset())
+    @Test fun `the tab sits 6 px from the button, its middle 38 px from the button's`() {
+        // Button middle (364, 428): the 20 px tab is 364 - 22 - 6 - 10.
+        assertEquals(PillLayout.Spot(364 - 38, 428), stub(right, 400))
+        assertEquals(PillLayout.Spot(36 + 38, 428), stub(left, 400))
+        assertEquals(16f, layout.timerStubInset())
     }
 
-    @Test fun `the tab is 20 x 54 and its touch window is at least 44 each way`() {
+    @Test fun `the tab is 20 x 52 and its touch window is at least 44 each way`() {
         assertEquals(20f, PillLayout.TIMER_STUB_W_DP, 0f)
-        assertEquals(54f, PillLayout.TIMER_TAB_H_DP, 0f)
+        assertEquals(52f, PillLayout.TIMER_TAB_H_DP, 0f)
         assertTrue(timerW >= 44 && timerH >= 44)
     }
 
@@ -122,10 +122,10 @@ class PillLayoutTest {
         }
     }
 
-    @Test fun `the tab is always 54 tall, a little taller only when its countdown does not fit, up to a cap`() {
+    @Test fun `the tab is always 52 tall, a little taller only when its countdown does not fit, up to a cap`() {
         // Idle ("Timer" after the dot) and short countdowns: the full tab.
         assertEquals(PillLayout.TIMER_TAB_H_DP, PillLayout.timerTabHeightDp(contentDp = 0f), 0f)
-        assertEquals(PillLayout.TIMER_TAB_H_DP, PillLayout.timerTabHeightDp(contentDp = 40f), 0f)
+        assertEquals(PillLayout.TIMER_TAB_H_DP, PillLayout.timerTabHeightDp(contentDp = 38f), 0f)
         assertEquals(55f, PillLayout.timerTabHeightDp(contentDp = 55f - 2 * PillLayout.TIMER_END_PAD_DP), 1e-4f)
         assertEquals(PillLayout.TIMER_STUB_MAX_H_DP, PillLayout.timerTabHeightDp(contentDp = 80f), 0f)
     }
@@ -147,8 +147,8 @@ class PillLayoutTest {
         // Its 60 px window is 2 px taller than the ring window at each end; the volume and Glyph pills reach further.
         assertEquals(2, layout.above(volumeShown = false, timerShown = true))
         assertEquals(2, layout.below(glyphShown = false, timerShown = true))
-        assertEquals(40, layout.above(volumeShown = true, timerShown = true))
-        assertEquals(40, layout.below(glyphShown = true, timerShown = true))
+        assertEquals(42, layout.above(volumeShown = true, timerShown = true))
+        assertEquals(42, layout.below(glyphShown = true, timerShown = true))
         // Messages beside the button start past the window: 44 px, less the 6 px it shares with the ring window.
         assertEquals(38, layout.beside(timerShown = true))
         assertEquals(0, layout.beside(timerShown = false))
@@ -191,8 +191,8 @@ class PillLayoutTest {
                 // Opening toward the middle of the screen, it leaves the volume pill above the button and the Glyph pill below alone.
                 val v = volume(x, y)
                 val g = glyph(x, y, h)
-                assertTrue(where, apart(spot.x, spot.y, panelW, panelH, v.x, v.y, 50, 44))
-                assertTrue(where, apart(spot.x, spot.y, panelW, panelH, g.x, g.y, 56, 44))
+                assertTrue(where, apart(spot.x, spot.y, panelW, panelH, v.x, v.y, 60, 44))
+                assertTrue(where, apart(spot.x, spot.y, panelW, panelH, g.x, g.y, 60, 44))
                 // The panel leaves the timer pill's window alone, whenever it fits over or under the button.
                 if (y - 2 - panelH >= 16 || y + 58 + panelH <= h - 16) {
                     val t = timer(x, y, w, h)
@@ -213,8 +213,8 @@ class PillLayoutTest {
         assertEquals(506, layout.edgeTab(8, 500, 30, 44, 400).y)
     }
 
-    @Test fun `the Hide pill sits centred over the volume pill, or over the button with no pill`() {
-        val gap = PillLayout.PILL_GAP_DP
+    @Test fun `the Hide pill sits centred over the volume pill, a group gap above it, or over the button with no pill`() {
+        val gap = PillLayout.GROUP_GAP_DP
         val body = PillLayout.HIDE_PILL_H_DP.toInt()
         // What is drawn over the button: the volume pill, else the button itself, a little inside its window.
         val overPill = layout.drawnAbove(volumeShown = true)
@@ -230,61 +230,99 @@ class PillLayoutTest {
         assertEquals(0, layout.hidePill(336, 10, 64, 36, overPill).y)
     }
 
-    @Test fun `the Settings pill sits centred under the Glyph pill, or under the button with no pill`() {
-        val gap = PillLayout.PILL_GAP_DP
-        val body = PillLayout.SETTINGS_PILL_H_DP.toInt()
+    // A link pill's window at 1x: 96 x 36 around the 88 x 20 drawn pill.
+    private val linkW = 96
+    private val linkH = 36
+    private val body = PillLayout.LINK_PILL_H_DP.toInt()
+
+    @Test fun `the link pills start a group gap under the Glyph pill, or under the button with no pill`() {
         val underGlyph = layout.drawnBelow(glyphShown = true)
         val underButton = layout.drawnBelow(glyphShown = false)
         assertTrue(underButton <= 0)
         assertTrue(underGlyph > underButton)
-        // A 72 x 36 window around the 20 px pill. With no Glyph pill, the drawn pill starts a gap under the button (bottom 550).
-        val alone = layout.settingsPill(336, 500, 72, 36, underButton, 400, 2000)
-        assertEquals(336 + (56 - 72) / 2, alone.x)
-        assertEquals(550 + gap, alone.y + (36 - body) / 2)
-        // Under the Glyph pill, which stays where it was: its drawn pill ends at 556 + 18, then a gap.
-        val glyphSpot = glyph(336, 500)
-        val under = layout.settingsPill(336, 500, 72, 36, underGlyph, 400, 2000)
-        assertEquals(glyph(336, 500), glyphSpot)
-        assertEquals(556 + 18 + gap, under.y + (36 - body) / 2)
-        assertEquals(under.y + 36 - 556, layout.settingsBelow(underGlyph, 36))
+        // The Glyph pill's drawn pill ends at 558 + 20 = 578; the first link pill starts 20 px later.
+        assertEquals(578, 556 + underGlyph)
+        val first = layout.linkPill(336, 500, linkW, linkH, layout.linkTop(underGlyph, 0), 400, 2000)
+        assertEquals(578 + PillLayout.GROUP_GAP_DP, first.y + (linkH - body) / 2)
+        // With no Glyph pill, the drawn pill starts a group gap under the button (bottom 550).
+        val alone = layout.linkPill(336, 500, linkW, linkH, layout.linkTop(underButton, 0), 400, 2000)
+        assertEquals(550 + PillLayout.GROUP_GAP_DP, alone.y + (linkH - body) / 2)
+        assertEquals(first.y + linkH - 556, layout.linkBelow(layout.linkTop(underGlyph, 0), linkH))
     }
 
-    @Test fun `the Screenshot pill sits a gap under the Settings pill, and the target pill a gap under that`() {
-        val gap = PillLayout.PILL_GAP_DP
-        val body = PillLayout.SETTINGS_PILL_H_DP.toInt()
+    @Test fun `each link pill sits a gap under the one before it`() {
         val underGlyph = layout.drawnBelow(glyphShown = true)
-        // No small pill above it: it starts where the Settings pill would.
-        assertEquals(underGlyph, layout.underPills(underGlyph, 0))
-        val settings = layout.settingsPill(336, 500, 72, 36, underGlyph, 400, 2000)
-        val screenshot = layout.settingsPill(336, 500, 96, 36, layout.underPills(underGlyph, 1), 400, 2000)
-        val target = layout.settingsPill(336, 500, 96, 36, layout.underPills(underGlyph, 2), 400, 2000)
-        // Each drawn pill (20 px, centred in its 36 px window) starts a gap under the one above it.
-        val settingsBottom = settings.y + (36 + body) / 2
-        val screenshotTop = screenshot.y + (36 - body) / 2
-        assertEquals(settingsBottom + gap, screenshotTop)
-        assertEquals(screenshotTop + body + gap, target.y + (36 - body) / 2)
-        // Without the Settings pill (its setting off) it moves up into its place.
-        val alone = layout.settingsPill(336, 500, 96, 36, layout.underPills(underGlyph, 0), 400, 2000)
-        assertEquals(settings.y, alone.y)
-        // Centred under the button like the others, and held on the screen beside an edge.
-        assertEquals(200 + (56 - 96) / 2, layout.settingsPill(200, 500, 96, 36, layout.underPills(underGlyph, 1), 400, 2000).x)
-        assertEquals(400 - 96, screenshot.x)
+        val tops = (0..2).map { layout.linkPill(336, 500, linkW, linkH, layout.linkTop(underGlyph, it), 400, 2000).y + (linkH - body) / 2 }
+        assertEquals(tops[0] + body + PillLayout.LINK_GAP_DP, tops[1])
+        assertEquals(tops[1] + body + PillLayout.LINK_GAP_DP, tops[2])
     }
 
-    @Test fun `the Settings pill stays on the screen`() {
-        val under = layout.drawnBelow(glyphShown = true)
-        // Off the bottom and off either side, it is held in.
-        assertEquals(600 - 36, layout.settingsPill(300, 560, 72, 36, under, 400, 600).y)
-        assertEquals(0, layout.settingsPill(0, 300, 72, 36, under, 400, 600).x)
-        assertEquals(400 - 72, layout.settingsPill(400 - 56, 300, 72, 36, under, 400, 600).x)
-        // With its room in the button's bounds, the lowest the button goes still leaves the whole pill on screen.
+    @Test fun `the link pills end where the ring window ends, on the side the button is docked to`() {
+        val top = layout.linkTop(layout.drawnBelow(glyphShown = true), 0)
+        val drawnW = PillLayout.LINK_PILL_W_DP.toInt()
+        // Docked right on a 400 px screen: the ring window ends at 392, 8 px from the edge.
+        val right = layout.linkPill(336, 500, linkW, linkH, top, 400, 2000)
+        assertEquals(336 + 56, right.x + (linkW + drawnW) / 2)
+        // Docked left: the ring window starts at 8.
+        val left = layout.linkPill(8, 500, linkW, linkH, top, 400, 2000)
+        assertEquals(8, left.x + (linkW - drawnW) / 2)
+        // Wider than the button's column, so they reach toward the middle of the screen.
+        assertTrue(drawnW > 56)
+    }
+
+    @Test fun `the link pills stay on the screen`() {
+        val top = layout.linkTop(layout.drawnBelow(glyphShown = true), 2)
+        assertEquals(600 - linkH, layout.linkPill(300, 560, linkW, linkH, top, 400, 600).y)
+        assertEquals(0, layout.linkPill(0, 300, linkW, linkH, top, 400, 600).x)
+        assertEquals(400 - linkW, layout.linkPill(400 - 40, 300, linkW, linkH, top, 400, 600).x)
+        // With their room in the button's bounds, the lowest the button goes still leaves the last pill on screen.
         for ((w, h) in screens) {
-            val below = maxOf(layout.below(true, true), layout.settingsBelow(under, 36))
+            val below = maxOf(layout.below(true, true), layout.linkBelow(top, linkH))
             val bounds = BubbleBounds(0, 0, w, h, 56, layout.above(true, true), below)
             val lowest = bounds.clampY(h)
-            val spot = layout.settingsPill(8, lowest, 72, 36, under, w, h)
-            assertEquals(lowest + 56 + layout.settingsBelow(under, 36) - 36, spot.y)
-            assertTrue(spot.y + 36 <= h)
+            val spot = layout.linkPill(8, lowest, linkW, linkH, top, w, h)
+            assertEquals(lowest + 56 + layout.linkBelow(top, linkH) - linkH, spot.y)
+            assertTrue(spot.y + linkH <= h)
+        }
+    }
+
+    // The Print pill's window at 1x: 64 x 36 around the 56 x 20 drawn pill.
+    private val printW = 64
+    private val printH = 36
+
+    @Test fun `the Print pill sits centred a gap under the Glyph pill, clear of its drawn pill`() {
+        val underGlyph = layout.drawnBelow(glyphShown = true)
+        val spot = layout.printPill(336, 500, printW, printH, underGlyph, 400, 2000)
+        val printBody = PillLayout.PRINT_PILL_H_DP.toInt()
+        // Centred on the button's column like the Glyph pill.
+        assertEquals(336 + (56 - printW) / 2, spot.x)
+        assertEquals(336 + 28, spot.x + printW / 2)
+        // The Glyph pill's drawn pill ends at 578; the Print pill starts a gap later.
+        assertEquals(578 + PillLayout.PILL_GAP_DP, spot.y + (printH - printBody) / 2)
+        // Its window starts no higher than where the Glyph pill's drawn pill ends, so a tap on the Glyph pill stays the Glyph pill's.
+        assertTrue(spot.y >= 578)
+        assertEquals(spot.y + printH - 556, layout.printBelow(underGlyph, printH))
+        // With no Glyph pill its window starts right at the ring window's bottom, never inside it,
+        // so it takes no taps meant for the button.
+        val alone = layout.printPill(336, 500, printW, printH, layout.drawnBelow(glyphShown = false), 400, 2000)
+        assertEquals(556, alone.y)
+        assertEquals(printH, layout.printBelow(layout.drawnBelow(glyphShown = false), printH))
+    }
+
+    @Test fun `the Print pill stays on the screen`() {
+        val under = layout.drawnBelow(glyphShown = true)
+        assertEquals(600 - printH, layout.printPill(300, 560, printW, printH, under, 400, 600).y)
+        assertEquals(0, layout.printPill(0, 300, printW, printH, under, 400, 600).x)
+        assertEquals(400 - printW, layout.printPill(400 - 56, 300, printW, printH, under, 400, 600).x)
+    }
+
+    @Test fun `every pill is 20 tall, and the pills over and under the button are as wide as its ring window`() {
+        assertEquals(20f, PillSkin.PILL_H_DP, 0f)
+        for (h in listOf(PillLayout.HIDE_PILL_H_DP, PillLayout.PRINT_PILL_H_DP, PillLayout.LINK_PILL_H_DP, GlyphPillView.PILL_H_DP, VolumePillView.PILL_H_DP)) {
+            assertEquals(PillSkin.PILL_H_DP, h, 0f)
+        }
+        for (w in listOf(PillLayout.HIDE_PILL_W_DP, PillLayout.PRINT_PILL_W_DP, GlyphPillView.PILL_W_DP, VolumePillView.PILL_W_DP)) {
+            assertEquals(56f, w, 0f)
         }
     }
 }
