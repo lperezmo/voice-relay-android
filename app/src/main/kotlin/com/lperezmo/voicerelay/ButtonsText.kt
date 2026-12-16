@@ -32,7 +32,7 @@ object ButtonsText {
     fun tuckNote(hide: Tuck.Hide): String = when (hide) {
         Tuck.Hide.PILL -> "A small Hide pill sits over the button. Tap it to tuck everything away."
         Tuck.Hide.EDGE -> "Tap the slim strip between the button and the edge, or push the button toward the edge."
-    } + " Pull the tab inward to open."
+    } + " Or push the gray grip beside the button toward the edge. Pull the tab inward to open."
 
     /** The segment for [hide] in [TUCK_CHOICES], and back. */
     fun tuckIndex(hide: Tuck.Hide): Int = if (hide == Tuck.Hide.EDGE) 1 else 0
@@ -75,7 +75,8 @@ object ButtonsText {
 
     fun volumePill(on: Boolean, full: Boolean = false): String = when {
         !on -> "Off. Four one-gesture presets: Silent + DND for an hour, Mute, Medium, Loud."
-        full -> "Tap the pill above the mic, then draw a V on the track: dip down, slide to a preset, rise to apply."
+        full -> "Tap the pill above the mic, then draw a V on the track: dip down, slide to a preset, rise to apply. " +
+            "With Modify system settings allowed, Silent + DND also puts the screen at its lowest."
         else -> "Tap the pill above the mic, then draw a V on its track."
     }
 

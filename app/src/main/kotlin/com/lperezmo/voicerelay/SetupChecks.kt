@@ -94,7 +94,7 @@ object SetupChecks {
 
     /** MICROPHONE, ACCESSIBILITY, OVERLAY, DND, NOTIFICATIONS, ALARMS, in that order. */
     fun home(s: SetupState): List<CheckLine> =
-        listOf(Check.MICROPHONE, Check.ACCESSIBILITY, Check.OVERLAY, Check.DND, Check.NOTIFICATIONS, Check.ALARMS)
+        listOf(Check.MICROPHONE, Check.ACCESSIBILITY, Check.OVERLAY, Check.DND, Check.NOTIFICATIONS, Check.ALARMS, Check.WRITE_SETTINGS)
             .map { line(it, s) }
 
     private fun okText(check: Check) = when (check) {

@@ -355,25 +355,28 @@ class PillLayoutTest {
 
     @Test fun `the grip's bar sits past the timer tab, or in its place without the timer`() {
         // Docked right: the button runs 342 to 386; docked left: 14 to 58.
-        assertEquals(306, layout.gripBarX(336, 400, timerShown = true))
+        assertEquals(304, layout.gripBarX(336, 400, timerShown = true))
         assertEquals(328, layout.gripBarX(336, 400, timerShown = false))
-        assertEquals(94, layout.gripBarX(8, 400, timerShown = true))
+        assertEquals(96, layout.gripBarX(8, 400, timerShown = true))
         assertEquals(72, layout.gripBarX(8, 400, timerShown = false))
     }
 
     @Test fun `the rail slides from the edge to the grip's bar`() {
-        assertEquals(94, layout.gripFromEdge(336, 400, timerShown = true))
+        assertEquals(96, layout.gripFromEdge(336, 400, timerShown = true))
         assertEquals(72, layout.gripFromEdge(336, 400, timerShown = false))
-        assertEquals(94, layout.gripFromEdge(8, 400, timerShown = true))
+        assertEquals(96, layout.gripFromEdge(8, 400, timerShown = true))
         assertEquals(72, layout.gripFromEdge(8, 400, timerShown = false))
     }
 
     @Test fun `the grip's window reaches toward the middle and stays level with the button`() {
         val w = PillLayout.GRIP_W_DP
         val h = PillLayout.GRIP_H_DP
-        assertEquals(PillLayout.Spot(290, 100), layout.grip(336, 100, w, h, 400, timerShown = true))
+        assertEquals(PillLayout.Spot(288, 100), layout.grip(336, 100, w, h, 400, timerShown = true))
         assertEquals("alone it ends where the ring window starts", PillLayout.Spot(312, 100), layout.grip(336, 100, w, h, 400, timerShown = false))
-        assertEquals(PillLayout.Spot(86, 100), layout.grip(8, 100, w, h, 400, timerShown = true))
+        assertEquals(PillLayout.Spot(88, 100), layout.grip(8, 100, w, h, 400, timerShown = true))
+        // Docked right, the timer tab is drawn from 316 to 336, and the grip's window ends at 312.
+        val tabOuter = 342 - (PillLayout.TIMER_STUB_GAP_DP + PillLayout.TIMER_STUB_W_DP).toInt()
+        assertTrue("the grip stays off the timer tab", 288 + w <= tabOuter - 4)
         assertEquals(PillLayout.Spot(64, 100), layout.grip(8, 100, w, h, 400, timerShown = false))
     }
 }

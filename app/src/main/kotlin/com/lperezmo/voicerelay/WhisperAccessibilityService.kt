@@ -390,6 +390,12 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Shows or hides the volume pill to match the setting. Safe to call at any time. */
     fun refreshVolumePill() = pills.refreshVolume()
 
+    /** The brightness pill was switched on or off: the button settles with the room the stack needs now. */
+    fun refreshBrightnessPill() {
+        pills.refreshVolume()
+        settleBubble()
+    }
+
     /** Shows the Glyph pill when the setting is on and Glyph is installed, else hides it. Safe to call at any time. */
     fun refreshGlyphPill() {
         pills.refreshGlyph()
@@ -1022,7 +1028,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (hide == shotHiding) return
         shotHiding = hide
         if (overlayView == null) return
-        fadeCluster(if (hide) 0f else if (dimmed) DIM_ALPHA else 1f, 0L)
+        val shown = if (railSliding) Tuck.slideAlpha(railShift, railTravel) else if (dimmed) DIM_ALPHA else 1f
+        fadeCluster(if (hide) 0f else shown, 0L)
         arrowPad.fade(if (hide) 0f else 1f)
         val feedback = feedbackView ?: return
         val params = feedbackLayoutParams ?: return
@@ -1338,6 +1345,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         railTravel = PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP)
             .gripFromEdge(params.x, screenW, gripPastTimer()).toFloat()
         railSliding = true
+        pills.concealDot(true)
         pills.hidePopups()
         screenshotPill.hideTrack()
         targetPill.hideTrack()
@@ -1376,7 +1384,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         wm.updateViewLayout(view, drawn(params))
         followBubble(wm, params)
         setTucked(false)
-        fadeCluster(Tuck.slideAlpha(railShift, railTravel), 0)
+        if (!shotHiding) fadeCluster(Tuck.slideAlpha(railShift, railTravel), 0)
         return true
     }
 
@@ -1399,7 +1407,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         wm.updateViewLayout(view, drawn(params))
         followBubble(wm, params)
-        fadeCluster(Tuck.slideAlpha(shift, railTravel), 0)
+        if (!shotHiding) fadeCluster(Tuck.slideAlpha(shift, railTravel), 0)
     }
 
     /**
@@ -1444,6 +1452,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         railAnim?.let { railAnim = null; it.cancel() }
         railSliding = false
         railShift = 0f
+        pills.concealDot(false)
         val view = overlayView ?: return
         val params = layoutParams ?: return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager

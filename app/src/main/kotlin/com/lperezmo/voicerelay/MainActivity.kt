@@ -133,7 +133,12 @@ class MainActivity : AppCompatActivity(), SettingsHost {
         for (page in pages.values) page.save(outState)
     }
 
-    override fun onResume() { super.onResume(); refresh() }
+    override fun onResume() {
+        super.onResume()
+        refresh()
+        // Back from Modify system settings: the brightness pill drops its dim look once allowed.
+        WhisperAccessibilityService.instance?.refreshVolumePill()
+    }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
@@ -244,9 +249,9 @@ class MainActivity : AppCompatActivity(), SettingsHost {
             Check.NOTIFICATIONS -> open(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             )
-            // Only Android 12 has anything to allow; later it is already on.
             Check.WRITE_SETTINGS ->
                 open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+            // Only Android 12 has anything to allow; later it is already on.
             Check.ALARMS, Check.RING_ON_TIME, Check.DND_ON_TIME ->
                 if (!TimerController.get(this).exactAlarms) {
                     open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))

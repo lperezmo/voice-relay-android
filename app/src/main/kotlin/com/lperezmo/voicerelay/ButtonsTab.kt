@@ -104,8 +104,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
         volumeLine = ui.summaryLine { showDetail(Details.VOLUME) }
         brightnessRow = ui.switchRow("Brightness pill") {
             settings.brightnessPillEnabled = !settings.brightnessPillEnabled
-            // The volume pill's refresh shows or hides the brightness pill too.
-            WhisperAccessibilityService.instance?.refreshVolumePill()
+            WhisperAccessibilityService.instance?.refreshBrightnessPill()
             host.refresh()
         }
         brightnessLine = ui.summaryLine { showDetail(Details.BRIGHTNESS) }

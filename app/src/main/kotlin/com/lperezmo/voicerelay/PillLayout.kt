@@ -333,7 +333,8 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         const val GRIP_BAR_H_DP = 34f
         const val GRIP_W_DP = 24
         const val GRIP_H_DP = 56
-        const val GRIP_GAP_DP = 6f
+        /** Wide enough that the grip's touch window stops short of the timer tab: a tap meant for timers never tucks. */
+        const val GRIP_GAP_DP = 8f
         const val GRIP_ALONE_GAP_DP = 4f
         /** The bar's middle, in from the touch window's side nearer the button. */
         const val GRIP_BAR_INSET_DP = 8f

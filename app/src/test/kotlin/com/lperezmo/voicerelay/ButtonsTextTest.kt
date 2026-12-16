@@ -42,7 +42,8 @@ class ButtonsTextTest {
         assertEquals("See what is running, add a minute, stop one, or start one with a V.", ButtonsText.timerPill(true))
         assertTrue(ButtonsText.timerPill(true, full = true).startsWith("The small upright tab"))
         assertEquals("Tap the pill above the mic, then draw a V on its track.", ButtonsText.volumePill(true))
-        assertTrue(ButtonsText.volumePill(true, full = true).endsWith("rise to apply."))
+        assertTrue(ButtonsText.volumePill(true, full = true).contains("rise to apply."))
+        assertTrue(ButtonsText.volumePill(true, full = true).endsWith("puts the screen at its lowest."))
         assertEquals("A draggable pad that sends arrow keys.", ButtonsText.arrowPad(true))
         assertTrue(ButtonsText.arrowPad(true, full = true).endsWith("drag the ring to move it."))
     }

@@ -240,6 +240,9 @@ class FloatingPills(
         pillAlpha = alpha
     }
 
+    /** Hides the rotate dot while the rail slides, and brings it back once it settles. */
+    fun concealDot(hidden: Boolean) { dot?.conceal(hidden) }
+
     /** While the rotate dot is held, the other pills dim a little so its arc reads. */
     private fun dimForDot(live: Boolean) {
         if (live) {
@@ -464,7 +467,7 @@ class FloatingPills(
             val note = if (preset.dnd && !volume.exactTimer) " (ends within 10 min of the hour)" else ""
             // DND also puts the screen at its lowest, and leaves it there: nothing puts it back.
             val screen = if (preset.dnd) {
-                if (brightness.apply(BrightnessStop.MIN) == null) ", screen at lowest" else ", screen not dimmed"
+                if (brightness.apply(BrightnessStop.MIN) == null) ", screen at lowest" else ", screen not dimmed: allow Modify system settings"
             } else ""
             renderBrightness()
             showFeedback("${preset.label} applied$screen$note", FEEDBACK_MS)
@@ -479,7 +482,8 @@ class FloatingPills(
     }
 
     private fun positionTrack(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
-        val spot = layout().track(bubble.x, bubble.y, params.width, params.height, screenW)
+        // Above the brightness pill when it is stacked over the volume pill, so both stay tappable.
+        val spot = layout().track(bubble.x, bubble.y, params.width, params.height, screenW, row = if (brightView != null) 1 else 0)
         params.x = spot.x
         params.y = spot.y
     }

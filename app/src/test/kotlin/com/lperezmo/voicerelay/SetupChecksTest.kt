@@ -123,13 +123,13 @@ class SetupChecksTest {
         assertEquals(Check.ALARMS.short, Check.DND_ON_TIME.short)
     }
 
-    @Test fun `home lists the six checks in order`() {
+    @Test fun `home lists the seven checks in order`() {
         assertEquals(
-            listOf(Check.MICROPHONE, Check.ACCESSIBILITY, Check.OVERLAY, Check.DND, Check.NOTIFICATIONS, Check.ALARMS),
+            listOf(Check.MICROPHONE, Check.ACCESSIBILITY, Check.OVERLAY, Check.DND, Check.NOTIFICATIONS, Check.ALARMS, Check.WRITE_SETTINGS),
             SetupChecks.home(allGranted).map { it.check },
         )
         assertEquals(
-            listOf("microphone", "accessibility", "over other apps", "Do Not Disturb", "notifications", "alarms"),
+            listOf("microphone", "accessibility", "over other apps", "Do Not Disturb", "notifications", "alarms", "system settings"),
             SetupChecks.home(allGranted).map { it.check.short },
         )
     }
@@ -139,7 +139,7 @@ class SetupChecksTest {
         assertEquals(
             listOf(
                 "Microphone permission", "Accessibility service", "Display over other apps",
-                "Do Not Disturb access", "Ring with a Stop button", "Alarms on time",
+                "Do Not Disturb access", "Ring with a Stop button", "Alarms on time", "Modify system settings",
             ),
             titles,
         )

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.WindowManager
 
 /**
@@ -39,6 +40,8 @@ class RotateDot(
     private var dialView: RotateDialView? = null
     private var gesture = RotateDotGesture(RotateDial(1f, ringDp, buttonDp), 1f, true)
     private var alpha = 1f
+    /** The rail is sliding: the dot can sit inside the slide's reach, so it hides until the rail settles. */
+    private var concealed = false
 
     val showing get() = dotView != null
 
@@ -70,6 +73,7 @@ class RotateDot(
             onEnd = { stop, moved -> end(stop, moved) }
         }
         view.alpha = alpha
+        if (concealed) view.visibility = View.INVISIBLE
         dotView = view
         dotParams = params
         place(bubble, update = false)
@@ -100,6 +104,11 @@ class RotateDot(
         raiseLater = false
         wm.removeViewImmediate(view)
         wm.addView(view, params)
+    }
+
+    fun conceal(hidden: Boolean) {
+        concealed = hidden
+        dotView?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
     }
 
     fun fade(alpha: Float, durationMs: Long) {
