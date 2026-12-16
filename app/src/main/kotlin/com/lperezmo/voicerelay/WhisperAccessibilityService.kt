@@ -728,7 +728,8 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /** Shows the Settings pill under the cluster whenever the Hide pill would show, unless the phone is locked. */
     private fun showSettingsPill() {
-        if (!::settingsPill.isInitialized) return
+        // Closing popups as the service goes down must not bring the pills back.
+        if (!::settingsPill.isInitialized || destroyed) return
         val shown = SettingsPill.shows(
             enabled = settings.settingsPillEnabled,
             clusterHidden = buttonsHidden || overlayView == null,
@@ -755,7 +756,7 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /** Shows the Screenshot pill under the Settings pill whenever the cluster is open, unless the phone is locked. */
     private fun showScreenshotPill() {
-        if (!::screenshotPill.isInitialized) return
+        if (!::screenshotPill.isInitialized || destroyed) return
         val shown = ScreenshotPill.shows(
             enabled = settings.screenshotPillEnabled,
             clusterHidden = buttonsHidden || overlayView == null,
@@ -1228,10 +1229,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             gravity = Gravity.TOP or Gravity.START
             // Where it was last dragged to, if anywhere. The pills are added later and
             // settle it again with their room.
-            if (!placeAtSavedPosition(this)) {
-                x = screenW - ringSize - margin
-                y = screenH / 2 - ringSize / 2 - (BUTTON_LIFT_DP * dp).toInt()
-            }
+            if (!placeAtSavedPosition(this)) placeAtDefaultPosition(this)
         }
 
         var startX = 0; var startY = 0
@@ -1332,7 +1330,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         handler.post {
-            layoutParams?.let { placeAtSavedPosition(it) }
+            // Never dragged: the default spot on this screen, not the old x snapped to the nearer side.
+            layoutParams?.let { if (!placeAtSavedPosition(it)) placeAtDefaultPosition(it) }
             settleBubble()
         }
     }
@@ -1345,6 +1344,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         params.x = bounds.sideX(settings.bubbleOnRight, (MARGIN_DP * dp).toInt())
         params.y = bounds.clampY(BubbleBounds.yAt(fraction, (RING_DP * dp).toInt(), screenH))
         return true
+    }
+
+    /** Puts [params] at the starting spot: the right side, a little above the middle. */
+    private fun placeAtDefaultPosition(params: WindowManager.LayoutParams) {
+        val ringSize = (RING_DP * dp).toInt()
+        params.x = screenW - ringSize - (MARGIN_DP * dp).toInt()
+        params.y = screenH / 2 - ringSize / 2 - (BUTTON_LIFT_DP * dp).toInt()
     }
 
     /**

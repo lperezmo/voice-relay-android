@@ -104,9 +104,11 @@ class MainActivity : AppCompatActivity(), SettingsHost {
 
     /** A pairing link opened from the camera or a browser: show the Dictation tab and ask before adding. */
     private fun pairFrom(intent: Intent?) {
-        val computer = Computers.parseLink(intent?.dataString) ?: return
+        // Reopened from Recents, the task's first intent comes back with the old link: not a new scan.
+        if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        val computer = Computers.parseLink(intent.dataString) ?: return
         // Handled once: a rotation must not ask again.
-        intent?.data = null
+        intent.data = null
         select(Tab.DICTATION)
         dialogs.confirmAddComputer(computer)
     }
