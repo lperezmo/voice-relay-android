@@ -31,8 +31,8 @@ class ServerTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.dir.cleanup()
 
-    def start(self, max_connections=8, handshake_seconds=0.5, idle_seconds=0.5):
-        handler = r.make_handler({"token": "test-token"}, typist=None)
+    def start(self, max_connections=8, handshake_seconds=0.5, idle_seconds=0.5, typist=None):
+        handler = r.make_handler({"token": "test-token"}, typist=typist)
         handler.timeout = idle_seconds
         server = r.Server(("127.0.0.1", 0), handler, self.context, max_connections, handshake_seconds)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
@@ -58,6 +58,9 @@ class ServerTest(unittest.TestCase):
 
     def ping(self, sock):
         sock.sendall(b"GET /ping HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-token\r\n\r\n")
+        return self.answer(sock)
+
+    def answer(self, sock):
         data = b""
         while b"}" not in data:
             chunk = sock.recv(4096)
@@ -83,14 +86,30 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(sock.recv(1), b"")  # closed by the receiver, not by this test's 5 s timeout
 
     def test_idle_keep_alive_connection_is_closed(self):
-        self.start(idle_seconds=0.3)
+        self.start(idle_seconds=0.5)
         sock = self.tls()
         self.assertIn(b'"ok": true', self.ping(sock))
+        time.sleep(0.2)
+        self.assertIn(b'"ok": true', self.ping(sock))  # still open within the idle time
         sock.settimeout(5)
+        started = time.monotonic()
         self.assertEqual(sock.recv(1), b"")
+        self.assertGreater(time.monotonic() - started, 0.3)
+
+    def test_typing_longer_than_the_idle_time_is_answered(self):
+        class SlowTypist:
+            def type(self, text, enter=False):
+                time.sleep(1.2)
+
+        self.start(idle_seconds=0.3, typist=SlowTypist())
+        sock = self.tls()
+        body = b'{"text": "hello"}'
+        sock.sendall(b"POST /type HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-token\r\n"
+                     b"Content-Type: application/json\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+        self.assertIn(b'"typed"', self.answer(sock))
 
     def test_too_many_connections_are_turned_away_and_slots_come_back(self):
-        self.start(max_connections=2, handshake_seconds=0.5)
+        server = self.start(max_connections=2, handshake_seconds=0.5)
         held = [self.raw(), self.raw()]
         time.sleep(0.2)  # both are being served
         extra = self.raw()
@@ -99,6 +118,11 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(sock.recv(1), b"")  # dropped at the handshake deadline
         time.sleep(0.2)
         self.assertIn(b'"ok": true', self.ping(self.tls()))
+        time.sleep(0.8)  # that connection is closed after its idle time
+        # Every slot came back exactly once: a second release would raise in BoundedSemaphore.
+        self.assertTrue(server.slots.acquire(blocking=False))
+        self.assertTrue(server.slots.acquire(blocking=False))
+        self.assertFalse(server.slots.acquire(blocking=False))
 
 
 

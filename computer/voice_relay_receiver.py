@@ -348,8 +348,12 @@ class Server(ThreadingHTTPServer):
             conn.close()
 
     def handle_error(self, request, client_address):
-        # One line, no traceback: a dropped connection is routine on a phone.
-        print("connection ended: " + type(sys.exc_info()[1]).__name__, flush=True)
+        error = sys.exc_info()[1]
+        if isinstance(error, OSError):
+            # One line, no traceback: a dropped or timed out connection is routine on a phone.
+            print("connection ended: " + type(error).__name__, flush=True)
+        else:
+            super().handle_error(request, client_address)
 
 
 def tls_context():

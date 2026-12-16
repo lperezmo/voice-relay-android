@@ -66,6 +66,9 @@ class ComputerClient(private val computer: Computer) {
                     .retryOnConnectionFailure(false)
                     .eventListener(object : EventListener() {
                         override fun requestBodyEnd(call: Call, byteCount: Long) = sent.set(true)
+                        // The body can be done before the last bytes reach the socket: a failed
+                        // write or flush means the computer never had the whole text.
+                        override fun requestFailed(call: Call, ioe: IOException) = sent.set(false)
                     })
                     .build()
             }

@@ -132,14 +132,15 @@ object Computers {
     /**
      * How long to wait for the receiver to answer a send of [chars] characters. It answers only
      * once it has typed them all, and a letter the computer's layout lacks takes it tens of
-     * milliseconds, so a fixed wait would call a long dictation that did get typed a failure.
+     * desktop calls (each key press also checks the lock), so a fixed wait would call a long
+     * dictation that did get typed a failure.
      */
     fun typeTimeoutMs(chars: Int): Long =
         (TYPE_WAIT_BASE_MS + chars.coerceAtLeast(0).toLong() * TYPE_WAIT_PER_CHAR_MS).coerceAtMost(TYPE_WAIT_MAX_MS)
 
     const val TYPE_WAIT_BASE_MS = 30_000L
-    const val TYPE_WAIT_PER_CHAR_MS = 100L
-    const val TYPE_WAIT_MAX_MS = 10 * 60_000L
+    const val TYPE_WAIT_PER_CHAR_MS = 200L
+    const val TYPE_WAIT_MAX_MS = 20 * 60_000L
 
     /** Whether [der], the certificate a server showed, is the paired computer's. */
     fun matches(fingerprint: String, der: ByteArray): Boolean {

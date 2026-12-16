@@ -126,7 +126,7 @@ class ComputersTest {
 
     @Test fun `a long send gets longer to be typed, up to a cap`() {
         assertEquals(30_000L, Computers.typeTimeoutMs(0))
-        assertEquals(130_000L, Computers.typeTimeoutMs(1000))
+        assertEquals(230_000L, Computers.typeTimeoutMs(1000))
         assertTrue(Computers.typeTimeoutMs(1000) > Computers.typeTimeoutMs(10))
         assertEquals(Computers.TYPE_WAIT_MAX_MS, Computers.typeTimeoutMs(256 * 1024))
         assertEquals(30_000L, Computers.typeTimeoutMs(-5))
