@@ -231,6 +231,17 @@ class TimerAssistantTest {
         assertEquals(listOf(60L to "Eggs", 120L to null, 180L to null), tools.timers)
     }
 
+    @Test fun `a JSON null label is no label`() {
+        val input = JSONObject().put("seconds", 60).put("label", JSONObject.NULL)
+        val script = Script(
+            turn("tool_use", use("toolu_1", TimerAssistant.TOOL_SET_TIMER, input)),
+            turn("end_turn", text("Set.")),
+        )
+        val tools = FakeTools()
+        assistant(script, tools).run("a minute")
+        assertEquals(listOf(60L to null), tools.timers)
+    }
+
     @Test fun `seconds missing, zero, over a day or not a number is an error and nothing is set`() {
         for (seconds in listOf(null, 0, -5, 0.4, 86_401, "ten")) {
             val script = Script(

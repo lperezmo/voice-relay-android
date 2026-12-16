@@ -48,13 +48,11 @@ internal class TimerPowerButton(private val context: Context, private val timers
     fun refresh() {
         main.removeCallbacks(recheck)
         val wall = System.currentTimeMillis()
-        val ringing = if (settings.powerButtonStopsRing) {
-            TimerText.ringing(timers.timers(), wall).filter { timers.sounding(it.id) }
-        } else emptyList()
-        if (ringing.isEmpty()) return stop()
-        start(ringing.maxOf { it.endsAt + TimerText.RING_MS - wall })
+        val quietAt = if (settings.powerButtonStopsRing) timers.ringing().map { it.second + TimerText.RING_MS } else emptyList()
+        if (quietAt.isEmpty()) return stop()
+        start(quietAt.max() - wall)
         // A ring goes quiet by itself after RING_MS: look again when the first one does.
-        main.postDelayed(recheck, ringing.minOf { it.endsAt + TimerText.RING_MS - wall }.coerceAtLeast(1_000))
+        main.postDelayed(recheck, (quietAt.min() - wall).coerceAtLeast(1_000))
     }
 
     private fun start(ringsForMs: Long) {
@@ -94,7 +92,7 @@ internal class TimerPowerButton(private val context: Context, private val timers
         if (!settings.powerButtonStopsRing) return
         // Android ignores a screen hold from an app it has set aside (cached), so only count it when it holds.
         val heldFor = hold?.takeIf { it.isHeld && kept() }?.let { now - heldSince }
-        val stop = press.screenOff(now, System.currentTimeMillis(), timers.timers(), screenTimeout(), heldFor, timers::sounding)
+        val stop = press.screenOff(now, System.currentTimeMillis(), timers.timers(), screenTimeout(), heldFor, timers::ringsSince)
         if (stop.isEmpty()) {
             Log.i(TAG, "Timer: screen off, not taken for a power press")
             return

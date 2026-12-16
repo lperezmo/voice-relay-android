@@ -44,9 +44,19 @@ class TimerController private constructor(private val context: Context) {
     /** The ringtone ran its minute: what it rang for is no longer heard. */
     private val ringtoneDone = Runnable {
         stopRingtone.run()
-        synchronized(this@TimerController) { silenced += book.list.filter { it.done(now()) }.map { it.id } }
+        synchronized(this@TimerController) {
+            silenced += ringtoneFor
+            ringtoneFor.clear()
+        }
         powerButton.refresh()
     }
+    /** With notifications off, the done timers the fallback ringtone plays for. */
+    private val ringtoneFor = mutableSetOf<Int>()
+    /**
+     * When each done timer started ringing, kept from the moment it rings (its notification may
+     * take a moment to show as active). After a restart, the notification itself says.
+     */
+    private val rangAt = mutableMapOf<Int, Long>()
     /** Done timers that no longer sound: their notification was swiped away, or the ringtone ran out. */
     private val silenced = mutableSetOf<Int>()
     /** "Power button stops the ring" ([TimerPowerButton]). */
@@ -95,7 +105,7 @@ class TimerController private constructor(private val context: Context) {
         save(book.extend(id, now()))
         val entry = book.find(id) ?: return null
         notifications.cancel(NOTIFICATION_TAG, id)
-        quietIfNothingRings()
+        quietIfNothingRings(id)
         schedule(entry)
         return entry
     }
@@ -107,7 +117,7 @@ class TimerController private constructor(private val context: Context) {
         save(book.remove(id))
         alarms.cancel(alarmIntent(id))
         notifications.cancel(NOTIFICATION_TAG, id)
-        quietIfNothingRings()
+        quietIfNothingRings(id)
         Log.i(TAG, "Timer: stopped #$id")
         return entry
     }
@@ -130,12 +140,24 @@ class TimerController private constructor(private val context: Context) {
         return entry
     }
 
-    /** False once a done timer's sound was silenced without stopping it (see [silenced]). */
-    @Synchronized fun sounding(id: Int): Boolean = id !in silenced
+    /**
+     * When timer [id]'s ring started, or null when it is not sounding: its "is done" notification
+     * is up (it goes away when stopped, swiped or timed out), or the fallback ringtone plays
+     * for it. Counted from the ring, not from the timer's end, so a late ring counts too.
+     */
+    @Synchronized fun ringsSince(id: Int): Long? {
+        if (id in silenced) return null
+        return rangAt[id] ?: shownFor(id)
+    }
+
+    /** The timers whose alarm sounds now, each with when its ring started ([TimerText.ringing]). */
+    @Synchronized fun ringing(): List<Pair<TimerEntry, Long>> =
+        TimerText.ringing(book.sorted(), now(), ::ringsSince).mapNotNull { t -> ringsSince(t.id)?.let { t to it } }
 
     /** A done timer's notification was swiped away: it stays in the list but no longer sounds. */
     @Synchronized fun silence(id: Int) {
         if (book.find(id) == null || !silenced.add(id)) return
+        quietIfNothingRings(id)
         main.post { powerButton.refresh() }
     }
 
@@ -207,10 +229,11 @@ class TimerController private constructor(private val context: Context) {
         if (!update) {
             // Rings again after a minute more: it sounds again.
             silenced -= entry.id
+            rangAt[entry.id] = shownAt
             main.post { powerButton.refresh() }
         }
         if (!canNotify) {
-            if (!update) main.post { playRingtone() }
+            if (!update) ringWithRingtone(entry.id)
             return
         }
         ensureChannel()
@@ -234,7 +257,7 @@ class TimerController private constructor(private val context: Context) {
         try {
             notifications.notify(NOTIFICATION_TAG, entry.id, notification)
         } catch (_: SecurityException) {
-            if (!update) main.post { playRingtone() }
+            if (!update) ringWithRingtone(entry.id)
         }
     }
 
@@ -259,21 +282,30 @@ class TimerController private constructor(private val context: Context) {
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
+    /** Caller holds the lock. */
+    private fun ringWithRingtone(id: Int) {
+        ringtoneFor += id
+        main.post { playRingtone() }
+    }
+
+    /** Main thread. Plays the ringtone for [ringtoneFor] for [RINGTONE_MS] from the latest timer to ring. */
     private fun playRingtone() {
+        if (synchronized(this) { ringtoneFor.isEmpty() }) return
+        main.removeCallbacks(ringtoneDone)
+        main.postDelayed(ringtoneDone, RINGTONE_MS)
         if (ringtone != null) return
         val tone = try { RingtoneManager.getRingtone(context, alarmSound()) } catch (_: Exception) { null } ?: return
         tone.audioAttributes = alarmAttributes()
         tone.isLooping = true
         tone.play()
         ringtone = tone
-        main.removeCallbacks(ringtoneDone)
-        main.postDelayed(ringtoneDone, RINGTONE_MS)
     }
 
-    /** Stops the ringtone once no done timer is left. */
-    private fun quietIfNothingRings() {
-        val now = now()
-        if (book.list.none { it.done(now) }) {
+    /** Timer [id] no longer rings: the ringtone stops once it plays for no other. Caller holds the lock. */
+    private fun quietIfNothingRings(id: Int) {
+        rangAt -= id
+        ringtoneFor -= id
+        if (ringtoneFor.isEmpty()) {
             main.removeCallbacks(ringtoneDone)
             main.post(stopRingtone)
         }

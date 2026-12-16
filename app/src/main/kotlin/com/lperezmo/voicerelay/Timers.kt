@@ -210,11 +210,13 @@ object TimerText {
         sorted.any { it.done(now) && (pillShown || now - it.endsAt < RING_MS) }
 
     /**
-     * The timers whose alarm is sounding now: done, and less than [RING_MS] since they ended
-     * (after that the alarm has gone quiet on its own and the timer only waits to be dismissed).
+     * The timers whose alarm is sounding now: done, and less than [RING_MS] since their ring
+     * started. [ringsSince] says when that was, or null when it is not sounding (not rung yet,
+     * swiped away, its ringtone ran out, or stopped). Counted from the ring and not from the
+     * end, so a timer that rang late (after a reboot, say) counts for as long as it sounds.
      */
-    fun ringing(sorted: List<TimerEntry>, now: Long): List<TimerEntry> =
-        sorted.filter { it.done(now) && now - it.endsAt < RING_MS }
+    fun ringing(sorted: List<TimerEntry>, now: Long, ringsSince: (Int) -> Long?): List<TimerEntry> =
+        sorted.filter { t -> t.done(now) && ringsSince(t.id).let { it != null && now - it < RING_MS } }
 
     /** With the pill off, how long until [ringDone] turns false on its own; null when it will not. */
     fun ringDoneEndsIn(sorted: List<TimerEntry>, now: Long, pillShown: Boolean): Long? {
