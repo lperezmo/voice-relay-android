@@ -178,32 +178,34 @@ jobs:
           SHERPA_LIB: ${{ runner.temp }}/sherpa/libsherpa-onnx-jni.so
         run: scripts/fetch_sherpa.sh
 
-      # Robolectric fetches its Android framework jar (android-all-instrumented,
-      # a few hundred MB) from Maven Central into ~/.m2 the first time a test
-      # needs it, and a failed download fails the test run. Cached so a hit
-      # skips the network. The jar is picked by the Robolectric version and the
-      # SDK the tests run on (@Config, robolectric.properties, else targetSdk),
-      # so the key is built from those and not from app/build.gradle.kts as a
-      # whole, which every release's version stamp changes. Saved only when the
-      # job succeeds, so a half-written jar is never cached (Robolectric trusts
-      # any jar it finds there). A pull request's entry stays scoped to that
-      # pull request; main reads only main's.
-      - name: Compute Robolectric cache key
+      # Robolectric fetches its Android framework jar (android-all-instrumented)
+      # from Maven Central into ~/.m2 the first time a test needs it, and a
+      # failed download fails the test run. Cached so a hit skips the network.
+      #
+      # The entry is named after the Robolectric version plus a hash of the
+      # jars it holds (saved below, after the tests). Restoring takes the newest
+      # entry for this Robolectric version, so a version bump starts clean and
+      # app/build.gradle.kts's release version stamp does not matter. If a run
+      # downloads a jar the entry lacked (a test moved to another SDK), the jar
+      # list changes and a new entry is saved, so the next run has it too.
+      # A pull request's entry stays scoped to that pull request; main reads
+      # only main's.
+      - name: Read Robolectric version
         id: robolectric
         run: |
-          VERSION=$(grep -oP '"org\.robolectric:robolectric:\K[^"]+' app/build.gradle.kts | head -n1)
-          TARGET_SDK=$(grep -oP '^\s*targetSdk\s*=\s*\K\d+' app/build.gradle.kts | head -n1)
-          if [ -z "$VERSION" ] || [ -z "$TARGET_SDK" ]; then
-            echo "::warning::could not read the Robolectric version or targetSdk from app/build.gradle.kts; the Robolectric cache key will not follow them"
+          VERSION=$(grep -oP '"org\.robolectric:robolectric:\K[^"]+' app/build.gradle.kts | head -n1 || true)
+          if [ -z "$VERSION" ]; then
+            echo "::warning::could not read the Robolectric version from app/build.gradle.kts; its cached jars will not be dropped on a version bump"
           fi
-          CONFIG=$( { grep -rh '@Config' app/src/test || true; find app/src/test -name robolectric.properties -exec cat {} +; } | sort | sha256sum | cut -c1-12)
-          echo "key=robolectric-${RUNNER_OS}-${VERSION:-unknown}-sdk${TARGET_SDK:-unknown}-${CONFIG}" >> "$GITHUB_OUTPUT"
+          echo "prefix=robolectric-${RUNNER_OS}-${VERSION:-unknown}-" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Robolectric jars
-        uses: actions/cache@v6
+      - name: Restore Robolectric jars
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository/org/robolectric
-          key: ${{ steps.robolectric.outputs.key }}
+          key: ${{ steps.robolectric.outputs.prefix }}
+          restore-keys: ${{ steps.robolectric.outputs.prefix }}
 
       - name: Test and build APK
         env:
@@ -212,6 +214,30 @@ jobs:
           KEY_PASSWORD: ${{ env.IS_RELEASE == 'true' && secrets.KEY_PASSWORD || '' }}
         # AGP 9 creates unit tests for the tested build type (debug) only.
         run: ./gradlew testDebugUnitTest assembleRelease -PversionCode=${{ steps.code.outputs.code }}
+
+      # Runs only when the tests passed, so every jar here has loaded. (Robolectric
+      # also checks each download's SHA-512 before moving it into ~/.m2, and
+      # trusts any jar it finds there afterwards.)
+      - name: List Robolectric jars
+        id: robolectric-jars
+        env:
+          PREFIX: ${{ steps.robolectric.outputs.prefix }}
+        run: |
+          DIR="$HOME/.m2/repository/org/robolectric"
+          JARS=$(find "$DIR" -name '*.jar' -printf '%P %s\n' 2>/dev/null | sort || true)
+          if [ -z "$JARS" ]; then
+            echo "No Robolectric jars to cache."
+            exit 0
+          fi
+          echo "$JARS"
+          echo "key=${PREFIX}$(echo "$JARS" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Save Robolectric jars
+        if: steps.robolectric-jars.outputs.key != '' && steps.robolectric-jars.outputs.key != steps.robolectric-restore.outputs.cache-matched-key
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-jars.outputs.key }}
 
       - name: Stage APK
         run: |
