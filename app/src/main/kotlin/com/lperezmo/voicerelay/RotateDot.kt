@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.WindowManager
 
 /**
@@ -20,6 +21,8 @@ class RotateDot(
     private val ringDp: Int,
     private val buttonDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
+    /** How far the open rail is slid sideways now, in px: the dot goes with it. */
+    private val slide: () -> Int = { 0 },
     private val shown: () -> RotateDial.Shown,
     private val onRight: (bubbleX: Int) -> Boolean,
     /** The dot was armed (true) or let go (false): the other pills dim a little meanwhile. */
@@ -37,6 +40,8 @@ class RotateDot(
     private var dialView: RotateDialView? = null
     private var gesture = RotateDotGesture(RotateDial(1f, ringDp, buttonDp), 1f, true)
     private var alpha = 1f
+    /** The rail is sliding: the dot can sit inside the slide's reach, so it hides until the rail settles. */
+    private var concealed = false
 
     val showing get() = dotView != null
 
@@ -68,6 +73,7 @@ class RotateDot(
             onEnd = { stop, moved -> end(stop, moved) }
         }
         view.alpha = alpha
+        if (concealed) view.visibility = View.INVISIBLE
         dotView = view
         dotParams = params
         place(bubble, update = false)
@@ -100,6 +106,11 @@ class RotateDot(
         wm.addView(view, params)
     }
 
+    fun conceal(hidden: Boolean) {
+        concealed = hidden
+        dotView?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+    }
+
     fun fade(alpha: Float, durationMs: Long) {
         this.alpha = alpha
         dotView?.animate()?.alpha(alpha)?.setDuration(durationMs)?.start()
@@ -120,7 +131,7 @@ class RotateDot(
         val right = onRight(bubble.x)
         val stop = RotateStop.of(rotation.held)
         val box = d.touchBox(stop, sh, right)
-        val cx = bubble.x + ringPx / 2
+        val cx = bubble.x + slide() + ringPx / 2
         val cy = bubble.y + ringPx / 2
         params.x = cx + box.left.toInt()
         params.y = cy + box.top.toInt()

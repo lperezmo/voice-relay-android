@@ -27,6 +27,14 @@ class RotateDialTest {
 
     // --- The arc's radius ---
 
+    @Test fun `the brightness pill a row over the volume pill pushes the arc out to its corner`() {
+        // Drawn 56 x 20, 8 dp over the volume pill, which is 8 dp over the button: its top corner is (28, -78).
+        val both = volumeOnly.copy(brightness = true)
+        assertEquals(hypot(28f, 78f) + 10f, dial.radius(both), eps)
+        // Alone it takes the volume pill's place.
+        assertEquals(dial.radius(volumeOnly), dial.radius(none.copy(brightness = true)), eps)
+    }
+
     @Test fun `with no pills the arc clears the button's window by 10 dp`() {
         assertEquals(28f + 10f, dial.radius(none), eps)
     }

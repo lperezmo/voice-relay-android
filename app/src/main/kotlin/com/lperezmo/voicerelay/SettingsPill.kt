@@ -98,6 +98,8 @@ class SettingsPill(
     private val buttonDp: Int,
     private val marginDp: Int,
     private val bubble: () -> WindowManager.LayoutParams?,
+    /** How far the open rail is slid sideways now, in px: the pill goes with it. */
+    private val slide: () -> Int = { 0 },
     private val linkTop: () -> Int,
     private val onTap: () -> Unit,
     private val onLockChanged: () -> Unit,
@@ -148,7 +150,7 @@ class SettingsPill(
         val p = WindowManager.LayoutParams(
             (SettingsPillView.WINDOW_W_DP * dp).toInt(), (SettingsPillView.WINDOW_H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
@@ -196,8 +198,9 @@ class SettingsPill(
     /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
         val spot = layout().linkPill(bubble.x, bubble.y, p.width, p.height, linkTop(), screenW, screenH)
-        if (spot.x == p.x && spot.y == p.y) return false
-        p.x = spot.x
+        val x = spot.x + slide()
+        if (x == p.x && spot.y == p.y) return false
+        p.x = x
         p.y = spot.y
         return true
     }

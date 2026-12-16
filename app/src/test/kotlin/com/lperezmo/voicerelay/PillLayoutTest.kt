@@ -48,6 +48,33 @@ class PillLayoutTest {
         assertEquals(8, track(300, 20).y)
     }
 
+    @Test fun `the brightness pill sits a row over the volume pill, the two windows meeting`() {
+        // Volume under brightness: its pill is drawn 478 to 498, its 28 px window 4 px past each end.
+        val vol = layout.volumePill(300, 500, 60, 28)
+        assertEquals(PillLayout.Spot(298, 474), vol)
+        // Brightness: drawn 450 to 470, 8 px over the volume pill, its 44 px window ending 4 px under that.
+        val bright = layout.brightnessPill(300, 500, 60, 44, volumeShown = true)
+        assertEquals(PillLayout.Spot(298, 430), bright)
+        assertEquals(vol.y, bright.y + 44)
+    }
+
+    @Test fun `with the volume pill off the brightness pill takes its place`() {
+        assertEquals(volume(300, 500), layout.brightnessPill(300, 500, 60, 44, volumeShown = false))
+    }
+
+    @Test fun `the brightness track opens a row higher, over the brightness pill`() {
+        // Brightness pill top 450, then a 12 px gap.
+        assertEquals(PillLayout.Spot(350 - 262, 362), layout.track(300, 500, 262, 76, 400, row = 1))
+        assertEquals(track(300, 500), layout.track(300, 500, 262, 76, 400, row = 0))
+    }
+
+    @Test fun `the brightness pill adds a row to the room above and to what the Hide pill clears`() {
+        assertEquals(42 + 28, layout.above(volumeShown = true, brightnessShown = true))
+        assertEquals(42, layout.above(volumeShown = false, brightnessShown = true))
+        assertEquals(layout.drawnAbove(volumeShown = true) + 28, layout.drawnAbove(volumeShown = true, brightnessShown = true))
+        assertEquals(layout.drawnAbove(volumeShown = true), layout.drawnAbove(volumeShown = false, brightnessShown = true))
+    }
+
     @Test fun `only a shown pill takes room above or below the button`() {
         assertEquals(42, layout.above(volumeShown = true))
         assertEquals(42, layout.below(glyphShown = true))
@@ -324,5 +351,32 @@ class PillLayoutTest {
         for (w in listOf(PillLayout.HIDE_PILL_W_DP, PillLayout.PRINT_PILL_W_DP, GlyphPillView.PILL_W_DP, VolumePillView.PILL_W_DP)) {
             assertEquals(56f, w, 0f)
         }
+    }
+
+    @Test fun `the grip's bar sits past the timer tab, or in its place without the timer`() {
+        // Docked right: the button runs 342 to 386; docked left: 14 to 58.
+        assertEquals(304, layout.gripBarX(336, 400, timerShown = true))
+        assertEquals(328, layout.gripBarX(336, 400, timerShown = false))
+        assertEquals(96, layout.gripBarX(8, 400, timerShown = true))
+        assertEquals(72, layout.gripBarX(8, 400, timerShown = false))
+    }
+
+    @Test fun `the rail slides from the edge to the grip's bar`() {
+        assertEquals(96, layout.gripFromEdge(336, 400, timerShown = true))
+        assertEquals(72, layout.gripFromEdge(336, 400, timerShown = false))
+        assertEquals(96, layout.gripFromEdge(8, 400, timerShown = true))
+        assertEquals(72, layout.gripFromEdge(8, 400, timerShown = false))
+    }
+
+    @Test fun `the grip's window reaches toward the middle and stays level with the button`() {
+        val w = PillLayout.GRIP_W_DP
+        val h = PillLayout.GRIP_H_DP
+        assertEquals(PillLayout.Spot(288, 100), layout.grip(336, 100, w, h, 400, timerShown = true))
+        assertEquals("alone it ends where the ring window starts", PillLayout.Spot(312, 100), layout.grip(336, 100, w, h, 400, timerShown = false))
+        assertEquals(PillLayout.Spot(88, 100), layout.grip(8, 100, w, h, 400, timerShown = true))
+        // Docked right, the timer tab is drawn from 316 to 336, and the grip's window ends at 312.
+        val tabOuter = 342 - (PillLayout.TIMER_STUB_GAP_DP + PillLayout.TIMER_STUB_W_DP).toInt()
+        assertTrue("the grip stays off the timer tab", 288 + w <= tabOuter - 4)
+        assertEquals(PillLayout.Spot(64, 100), layout.grip(8, 100, w, h, 400, timerShown = false))
     }
 }

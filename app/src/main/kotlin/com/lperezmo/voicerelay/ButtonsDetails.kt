@@ -125,12 +125,14 @@ class VolumeDetail(private val host: SettingsHost) : DetailPage(Details.VOLUME, 
     private lateinit var note: TextView
     private lateinit var dndRow: SettingsUi.StatusRow
     private lateinit var exactRow: SettingsUi.StatusRow
+    private lateinit var screenRow: SettingsUi.StatusRow
 
     override fun build(column: LinearLayout) {
         note = host.pageNote(column)
         dndRow = host.checkRow(Check.DND)
         exactRow = host.checkRow(Check.DND_ON_TIME)
-        host.ui.card(column, kind = CardKind.ROWS).add(dndRow.view).add(exactRow.view)
+        screenRow = host.checkRow(Check.WRITE_SETTINGS)
+        host.ui.card(column, kind = CardKind.ROWS).add(dndRow.view).add(exactRow.view).add(screenRow.view)
     }
 
     override fun refresh() {
@@ -138,6 +140,24 @@ class VolumeDetail(private val host: SettingsHost) : DetailPage(Details.VOLUME, 
         note.text = ButtonsText.volumePill(host.settings.volumePillEnabled, full = true)
         dndRow.show(SetupChecks.line(Check.DND, setup))
         exactRow.show(SetupChecks.line(Check.DND_ON_TIME, setup))
+        screenRow.show(SetupChecks.line(Check.WRITE_SETTINGS, setup))
+    }
+}
+
+/** What the brightness pill needs: Modify system settings. */
+class BrightnessDetail(private val host: SettingsHost) : DetailPage(Details.BRIGHTNESS, "Brightness pill") {
+    private lateinit var note: TextView
+    private lateinit var screenRow: SettingsUi.StatusRow
+
+    override fun build(column: LinearLayout) {
+        note = host.pageNote(column)
+        screenRow = host.checkRow(Check.WRITE_SETTINGS)
+        host.ui.card(column, kind = CardKind.ROWS).add(screenRow.view)
+    }
+
+    override fun refresh() {
+        note.text = ButtonsText.brightnessPill(host.settings.brightnessPillEnabled, full = true)
+        screenRow.show(SetupChecks.line(Check.WRITE_SETTINGS, host.setup()))
     }
 }
 

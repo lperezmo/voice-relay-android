@@ -281,6 +281,7 @@ class HomeTab(host: SettingsHost) : TabPage(host, Tab.HOME, null) {
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         val HOME_CHECKS = listOf(
             Check.MICROPHONE, Check.ACCESSIBILITY, Check.OVERLAY, Check.DND, Check.NOTIFICATIONS, Check.ALARMS,
+            Check.WRITE_SETTINGS,
         )
     }
 }

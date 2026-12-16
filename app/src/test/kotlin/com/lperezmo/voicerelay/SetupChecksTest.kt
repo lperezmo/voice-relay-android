@@ -62,6 +62,16 @@ class SetupChecksTest {
         )
     }
 
+    @Test fun `modify system settings is needed by the brightness pill and by the volume pill's DND`() {
+        assertEquals(CheckStatus.IDLE, status(Check.WRITE_SETTINGS, noneGranted.copy(writeSettings = false)))
+        for (s in listOf(noneGranted.copy(brightnessPillOn = true), noneGranted.copy(volumePillOn = true))) {
+            val line = SetupChecks.line(Check.WRITE_SETTINGS, s.copy(writeSettings = false))
+            assertEquals(CheckStatus.FIX, line.status)
+            assertEquals("Allow", line.action)
+            assertEquals(CheckStatus.OK, status(Check.WRITE_SETTINGS, s.copy(writeSettings = true)))
+        }
+    }
+
     @Test fun `do not disturb is needed by the volume pill`() {
         val s = noneGranted.copy(volumePillOn = true)
         assertEquals(CheckStatus.FIX, status(Check.DND, s))
@@ -113,13 +123,13 @@ class SetupChecksTest {
         assertEquals(Check.ALARMS.short, Check.DND_ON_TIME.short)
     }
 
-    @Test fun `home lists the six checks in order`() {
+    @Test fun `home lists the seven checks in order`() {
         assertEquals(
-            listOf(Check.MICROPHONE, Check.ACCESSIBILITY, Check.OVERLAY, Check.DND, Check.NOTIFICATIONS, Check.ALARMS),
+            listOf(Check.MICROPHONE, Check.ACCESSIBILITY, Check.OVERLAY, Check.DND, Check.NOTIFICATIONS, Check.ALARMS, Check.WRITE_SETTINGS),
             SetupChecks.home(allGranted).map { it.check },
         )
         assertEquals(
-            listOf("microphone", "accessibility", "over other apps", "Do Not Disturb", "notifications", "alarms"),
+            listOf("microphone", "accessibility", "over other apps", "Do Not Disturb", "notifications", "alarms", "system settings"),
             SetupChecks.home(allGranted).map { it.check.short },
         )
     }
@@ -129,7 +139,7 @@ class SetupChecksTest {
         assertEquals(
             listOf(
                 "Microphone permission", "Accessibility service", "Display over other apps",
-                "Do Not Disturb access", "Ring with a Stop button", "Alarms on time",
+                "Do Not Disturb access", "Ring with a Stop button", "Alarms on time", "Modify system settings",
             ),
             titles,
         )

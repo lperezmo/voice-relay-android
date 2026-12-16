@@ -1,6 +1,9 @@
 package com.lperezmo.voicerelay
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,6 +25,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.os.SystemClock
@@ -132,6 +136,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var pills: FloatingPills
     /** The tab on the screen edge for tuck away, and the handle beside the open button ([Tuck]). */
     private lateinit var edge: EdgeTab
+    /** The grip beside the open rail that shoves it back into its edge ([Grip]). */
+    private lateinit var grip: Grip
     private lateinit var settingsPill: SettingsPill
     /** The Screenshot pill under the Settings pill ([ScreenshotPill]), and what saves its pictures. */
     private lateinit var screenshotPill: ScreenshotPill
@@ -201,11 +207,25 @@ class WhisperAccessibilityService : AccessibilityService() {
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
             drawnAbove = { pills.drawnAbove() },
+            slide = { railDx() },
             onOpen = { setTucked(false) },
+            onDrawerStart = { drawerStart() },
+            onDrawer = { rawX -> drawerTo(rawX) },
+            onDrawerEnd = { velocity -> slideEnd(velocity) },
             onHide = { tuckNow() },
             onTapHint = { showFeedback("Pull the tab inward to open", 2000) },
             onSlide = { dy -> slideTab(dy) },
             onSlideEnd = { tabSlideFrom = null; saveBubblePosition() },
+        )
+        grip = Grip(
+            this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
+            bubble = { layoutParams },
+            slide = { railDx() },
+            timerShown = { gripPastTimer() },
+            onShoveStart = { shoveStart() },
+            onShove = { dx -> shoveTo(dx) },
+            onShoveEnd = { velocity -> slideEnd(velocity) },
+            onTap = { tuckNow() },
         )
         pills = FloatingPills(
             this, settings, VolumeController(this).apply { resumeDndTimer() },
@@ -227,11 +247,13 @@ class WhisperAccessibilityService : AccessibilityService() {
             rotation = rotation,
             onSayTimer = { sayTimer() },
             onFinger = { down -> fingerOnPill(down) },
+            slide = { railDx() },
         )
         rotation.addListener { refreshLock() }
         settingsPill = SettingsPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
+            slide = { railDx() },
             linkTop = { linkTop(0) },
             onTap = { openSettings() },
             onLockChanged = { refreshDim() },
@@ -239,6 +261,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         screenshotPill = ScreenshotPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
+            slide = { railDx() },
             linkTop = { linkTop(if (settings.settingsPillEnabled) 1 else 0) },
             stops = {
                 ScreenshotStops.available(
@@ -255,6 +278,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         targetPill = TargetPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
+            slide = { railDx() },
             linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)) },
             options = { Computers.options(computers, reachable, settings.typeOn).map { TargetOption(it) } },
             current = { settings.typeOn },
@@ -270,6 +294,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         printPill = PrintPill(
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
+            slide = { railDx() },
             drawnBelow = { pills.drawnBelow() },
             onTap = { printTapped() },
         )
@@ -324,7 +349,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (hide) {
             // The tab or the handle goes too; shown again, a tucked cluster comes back tucked.
             handler.removeCallbacks(checkTuck)
+            stopSlide()
             edge.hide()
+            grip.hide()
             settingsPill.hide()
             screenshotPill.hide()
             targetPill.hide()
@@ -362,6 +389,12 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /** Shows or hides the volume pill to match the setting. Safe to call at any time. */
     fun refreshVolumePill() = pills.refreshVolume()
+
+    /** The brightness pill was switched on or off: the button settles with the room the stack needs now. */
+    fun refreshBrightnessPill() {
+        pills.refreshVolume()
+        settleBubble()
+    }
 
     /** Shows the Glyph pill when the setting is on and Glyph is installed, else hides it. Safe to call at any time. */
     fun refreshGlyphPill() {
@@ -430,7 +463,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         sayFlow = null
         handler.removeCallbacks(checkTuck)
         handler.removeCallbacks(recheckLock)
+        // Settled first: a finger still on the grip or the tab would otherwise start a new slide as its view goes.
+        stopSlide()
         edge.hide()
+        grip.hide()
         if (::settingsPill.isInitialized) settingsPill.stop()
         handler.removeCallbacks(shoot)
         handler.removeCallbacks(giveUpShot)
@@ -734,7 +770,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (dim != dimmed) {
             dimmed = dim
             // Invisible for a screenshot, they take this up when they come back ([hideForShot]).
-            if (!shotHiding) fadeCluster(if (dim) DIM_ALPHA else 1f, if (dim) DIM_FADE_MS else WAKE_FADE_MS)
+            // A sliding rail fades by how far it is in; it takes this up when it settles ([endSlide]).
+            if (!shotHiding && !railSliding) fadeCluster(if (dim) DIM_ALPHA else 1f, if (dim) DIM_FADE_MS else WAKE_FADE_MS)
         }
         // Only something that ends on its own needs a later look; every other change calls this itself.
         val due = ring.dimDueIn(now)
@@ -749,6 +786,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         overlayView?.animate()?.alpha(alpha)?.setDuration(ms)?.start()
         pills.fade(alpha, ms)
         edge.fade(alpha, ms)
+        grip.fade(alpha, ms)
         settingsPill.fade(alpha, ms)
         screenshotPill.fade(alpha, ms)
         targetPill.fade(alpha, ms)
@@ -990,7 +1028,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (hide == shotHiding) return
         shotHiding = hide
         if (overlayView == null) return
-        fadeCluster(if (hide) 0f else if (dimmed) DIM_ALPHA else 1f, 0L)
+        val shown = if (railSliding) Tuck.slideAlpha(railShift, railTravel) else if (dimmed) DIM_ALPHA else 1f
+        fadeCluster(if (hide) 0f else shown, 0L)
         arrowPad.fade(if (hide) 0f else 1f)
         val feedback = feedbackView ?: return
         val params = feedbackLayoutParams ?: return
@@ -1158,14 +1197,14 @@ class WhisperAccessibilityService : AccessibilityService() {
         // Only the refresh right after the unlock acts on it, so a later one never tucks early.
         val justUnlocked = tuckOnUnlock
         tuckOnUnlock = false
-        if (buttonsHidden || overlayView == null) return edge.hide()
+        if (buttonsHidden || overlayView == null) return hideEdge()
         if (!settings.tuckAway) {
-            if (tucked) setTucked(false) else edge.hide()
+            if (tucked) setTucked(false) else hideEdge()
             return
         }
         if (lockHeld) {
             if (tucked) return setTucked(false)
-            return edge.hide()
+            return hideEdge()
         }
         val now = SystemClock.uptimeMillis()
         if (tucked && ring.needsYou()) return setTucked(false)
@@ -1174,11 +1213,15 @@ class WhisperAccessibilityService : AccessibilityService() {
         // The volume track and the rotate dial open where the Hide pill sits: it steps aside for any popup.
         if (!tucked && open == EdgeTabView.Mode.PILL && pills.popupsOpen()) edge.hide()
         else edge.show(if (tucked) EdgeTabView.Mode.TAB else open, Tuck.edgeColor(look), look.gold)
+        // The grip steps aside for a popup too, except under a shoving finger, which it would lose.
+        if (!tucked && (!pills.popupsOpen() || grip.held)) grip.show() else grip.hide()
         if (tucked) {
             // A wake word or "hey timer" step ends on its own: repaint the tab when it does.
             if (look.mode != ButtonRing.Mode.IDLE) ring.dimDueIn(now)?.let { handler.postDelayed(checkTuck, it.coerceAtLeast(1)) }
             return
         }
+        // A rail on the move settles first; its end decides.
+        if (railSliding) return
         val due = ring.tuckDueIn(now, pills.popupsOpen()) ?: return
         // Just unlocked: tuck away now, unless a finger is on it or just was, a panel is open or
         // something is going on (tuckDueIn null or canTuckOnUnlock false); then the 30 seconds run as usual.
@@ -1225,13 +1268,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (y == params.y) return
         params.y = y
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        wm.updateViewLayout(view, params)
+        wm.updateViewLayout(view, drawn(params))
         followBubble(wm, params)
     }
 
     /** Hide or the handle was tapped, or the button was pushed into its edge: tuck away now if nothing is going on. */
     private fun tuckNow() {
-        if (!settings.tuckAway || buttonsHidden || tucked) return
+        if (!settings.tuckAway || buttonsHidden || tucked || railSliding) return
         // The Hide pill or the strip may still show from before the phone locked: look now. This
         // tap decides by itself, so an unlock it is the first to see does not tuck later as well.
         syncLockHold(SystemClock.uptimeMillis())
@@ -1253,6 +1296,169 @@ class WhisperAccessibilityService : AccessibilityService() {
         refreshDim()
         // The Hide pill needs room over the button that the strip does not.
         if (!buttonsHidden && !tucked) settleBubble()
+    }
+
+    /** The Hide pill or handle and the grip go: nothing is there to tuck the cluster away with. */
+    private fun hideEdge() {
+        edge.hide()
+        grip.hide()
+    }
+
+    // --- The rail sliding into its edge and out ---
+
+    /** How far the open rail is slid toward its edge now, in px: 0 at rest, [railTravel] out of sight. */
+    private var railShift = 0f
+    /** Whether the rail slides toward the right edge, read as the slide begins. */
+    private var railRight = true
+    /** How far the rail slides to tuck away: from the edge to the grip's bar, so the bar stays under the finger. */
+    private var railTravel = 0f
+    /** True from a shove or a pull until the rail has settled out of sight or back at rest. */
+    private var railSliding = false
+    private var railAnim: ValueAnimator? = null
+    /** The button's window as drawn while the rail is slid ([drawn]); [layoutParams] keeps where it rests. */
+    private val railWindow = WindowManager.LayoutParams()
+
+    /** The rail's slide as a move across the screen, in px: toward the right edge or the left. */
+    private fun railDx(): Int {
+        val shift = railShift.toInt()
+        return if (railRight) shift else -shift
+    }
+
+    /** [params], where the button rests, as its window is drawn now: slid with the rail, or as it is. */
+    private fun drawn(params: WindowManager.LayoutParams): WindowManager.LayoutParams {
+        val dx = railDx()
+        if (dx == 0) return params
+        railWindow.copyFrom(params)
+        railWindow.x = params.x + dx
+        return railWindow
+    }
+
+    /** True when the timer pill sits beside the button, which the grip sits past. */
+    private fun gripPastTimer() = settings.timerPillEnabled
+
+    /** Starts a slide from where the rail is now: the popups close and the travel is measured. */
+    private fun beginSlide() {
+        val params = layoutParams ?: return
+        railAnim?.cancel()
+        railAnim = null
+        railRight = bubbleBounds().isRight(params.x)
+        railTravel = PillLayout(dp, RING_DP, BTN_DP, MARGIN_DP)
+            .gripFromEdge(params.x, screenW, gripPastTimer()).toFloat()
+        railSliding = true
+        pills.concealDot(true)
+        pills.hidePopups()
+        screenshotPill.hideTrack()
+        targetPill.hideTrack()
+        handler.removeCallbacks(hideFeedback)
+        feedbackView?.visibility = View.GONE
+    }
+
+    /** The grip began to move sideways: true when the rail may be shoved, else the grip takes it as a tap. */
+    private fun shoveStart(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (!settings.tuckAway || buttonsHidden || tucked || railSliding || overlayView == null) return false
+        syncLockHold(now)
+        if (lockHeld || !ring.canTuck(now)) return false
+        beginSlide()
+        touched()
+        return true
+    }
+
+    /** The grip was dragged [dx] px across the screen since it began to move. */
+    private fun shoveTo(dx: Float) {
+        if (!railSliding) return
+        slideTo(Tuck.shoveShift(dx, railRight, railTravel))
+    }
+
+    /**
+     * The tab was pulled inward: the cluster opens slid all the way into the edge, and the
+     * finger draws it out. False when it cannot, and the tab just opens it.
+     */
+    private fun drawerStart(): Boolean {
+        val view = overlayView ?: return false
+        val params = layoutParams ?: return false
+        if (!tucked || buttonsHidden || railSliding || !settings.tuckAway) return false
+        beginSlide()
+        railShift = railTravel
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        wm.updateViewLayout(view, drawn(params))
+        followBubble(wm, params)
+        setTucked(false)
+        if (!shotHiding) fadeCluster(Tuck.slideAlpha(railShift, railTravel), 0)
+        return true
+    }
+
+    /** The pulling finger is at [rawX]: the grip's bar follows it. */
+    private fun drawerTo(rawX: Float) {
+        if (!railSliding) return
+        val fromEdge = if (railRight) screenW - rawX else rawX
+        slideTo(Tuck.drawerShift(railTravel, fromEdge, railTravel))
+    }
+
+    /** Puts the rail [shift] px into its edge, everything riding along, with a tick as it passes halfway. */
+    private fun slideTo(shift: Float) {
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        if (shift == railShift) return
+        if (Tuck.crossedSettle(railShift, shift, railTravel)) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        railShift = shift
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        wm.updateViewLayout(view, drawn(params))
+        followBubble(wm, params)
+        if (!shotHiding) fadeCluster(Tuck.slideAlpha(shift, railTravel), 0)
+    }
+
+    /**
+     * The finger let go, moving [velocity] px a second toward the edge: the rail finishes
+     * tucking away or comes back out, whichever way it was flung or nearer to.
+     */
+    private fun slideEnd(velocity: Float) {
+        if (destroyed || !railSliding || railAnim != null) return
+        val now = SystemClock.uptimeMillis()
+        val tuck = Tuck.tucksOnRelease(railShift, railTravel, velocity, Tuck.FLING_DP_S * dp) && ring.canTuck(now)
+        val to = if (tuck) railTravel else 0f
+        val anim = ValueAnimator.ofFloat(railShift, to).apply {
+            duration = Tuck.settleMs(abs(to - railShift), railTravel)
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { slideTo(it.animatedValue as Float) }
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            private var cancelled = false
+            override fun onAnimationCancel(animation: Animator) { cancelled = true }
+            override fun onAnimationEnd(animation: Animator) {
+                if (railAnim !== anim) return
+                railAnim = null
+                if (!cancelled) endSlide(tuck)
+            }
+        })
+        railAnim = anim
+        anim.start()
+    }
+
+    /** The rail has settled: tucked away ([tuck]) or back at rest, and drawn where it rests again. */
+    private fun endSlide(tuck: Boolean) {
+        // Folded away first, so nothing is drawn back at rest before it goes.
+        val now = SystemClock.uptimeMillis()
+        if (tuck && settings.tuckAway && !lockHeld && !tucked && !buttonsHidden && ring.canTuck(now)) setTucked(true)
+        stopSlide()
+        touched()
+    }
+
+    /** Puts the rail back at rest at once, if it is slid, with the cluster dimmed or not as it should be. */
+    private fun stopSlide() {
+        if (!railSliding) return
+        railAnim?.let { railAnim = null; it.cancel() }
+        railSliding = false
+        railShift = 0f
+        pills.concealDot(false)
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        wm.updateViewLayout(view, params)
+        followBubble(wm, params)
+        if (!shotHiding) fadeCluster(if (dimmed) DIM_ALPHA else 1f, 0)
     }
 
     // --- Say a timer ---
@@ -1315,7 +1521,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         val params = WindowManager.LayoutParams(
             ringSize, ringSize,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            // No limits so a shove or a drawer pull can carry it past the edge; at rest it is clamped in code.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -1347,7 +1554,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     val bounds = bubbleBounds()
                     params.x = bounds.clampX(startX + (ev.rawX - touchX).toInt())
                     params.y = bounds.clampY(startY + (ev.rawY - touchY).toInt())
-                    wm.updateViewLayout(v, params)
+                    wm.updateViewLayout(v, drawn(params))
                     followBubble(wm, params)
                     true
                 }
@@ -1423,6 +1630,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         handler.post {
+            stopSlide()
             // Never dragged: the default spot on this screen, not the old x snapped to the nearer side.
             layoutParams?.let { if (!placeAtSavedPosition(it)) placeAtDefaultPosition(it) }
             settleBubble()
@@ -1488,7 +1696,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val bounds = bubbleBounds()
         params.x = bounds.snapX(params.x, (MARGIN_DP * dp).toInt())
         params.y = bounds.clampY(params.y)
-        wm.updateViewLayout(view, params)
+        wm.updateViewLayout(view, drawn(params))
         followBubble(wm, params)
         refreshLock()
     }
@@ -1512,8 +1720,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         val params = layoutParams ?: return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         wm.removeViewImmediate(view)
-        wm.addView(view, params)
+        wm.addView(view, drawn(params))
         edge.raise()
+        grip.raise()
         if (::settingsPill.isInitialized) settingsPill.raise()
         if (::screenshotPill.isInitialized) screenshotPill.raise()
         if (::targetPill.isInitialized) targetPill.raise()
@@ -1528,6 +1737,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         pills.follow(wm, bubble)
         edge.place(bubble)
+        grip.place(bubble)
         if (::settingsPill.isInitialized) settingsPill.place(bubble)
         if (::screenshotPill.isInitialized) screenshotPill.place(bubble)
         if (::targetPill.isInitialized) targetPill.place(bubble)
@@ -1579,7 +1789,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val h = view.measuredHeight
         val onRight = bubbleParams.x + ring / 2 > screenW / 2
         // Past the timer pill when it sits beside the button, so the message never covers it.
-        val side = pills.beside()
+        val side = maxOf(pills.beside(), grip.beside())
         val x = if (onRight) bubbleParams.x - side - w - margin else bubbleParams.x + ring + side + margin
         feedbackParams.x = x.coerceIn(margin, maxOf(margin, screenW - w - margin))
         feedbackParams.y = (bubbleParams.y + (ring - h) / 2)

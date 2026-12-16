@@ -72,7 +72,7 @@ class HomeLogicTest {
         val s = allGranted.copy(accessibility = false, dndAccess = false, volumePillOn = true, overlay = false)
         val order = HomeLogic.split(SetupChecks.home(s)).map { it.check }
         assertEquals(
-            listOf(Check.ACCESSIBILITY, Check.DND, Check.MICROPHONE, Check.OVERLAY, Check.NOTIFICATIONS, Check.ALARMS),
+            listOf(Check.ACCESSIBILITY, Check.DND, Check.MICROPHONE, Check.OVERLAY, Check.NOTIFICATIONS, Check.ALARMS, Check.WRITE_SETTINGS),
             order,
         )
     }
@@ -92,7 +92,7 @@ class HomeLogicTest {
     @Test fun `others subtitle names the checks with a capital first`() {
         val s = allGranted.copy(dndAccess = false, volumePillOn = true)
         val fine = HomeLogic.split(SetupChecks.home(s)).filter { it.status != CheckStatus.FIX }
-        assertEquals("Microphone · accessibility · over other apps · notifications · alarms", HomeLogic.othersSubtitle(fine))
+        assertEquals("Microphone · accessibility · over other apps · notifications · alarms · system settings", HomeLogic.othersSubtitle(fine))
     }
 
     // --- Keys (made-up keys only) ---

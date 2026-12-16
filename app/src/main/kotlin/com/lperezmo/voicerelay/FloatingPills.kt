@@ -5,7 +5,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.graphics.PixelFormat
+import android.provider.Settings
 import android.os.Handler
 import android.util.Log
 import android.view.Gravity
@@ -58,6 +60,8 @@ class FloatingPills(
     private val onSayTimer: () -> Unit = {},
     /** A finger went down on a pill ([down] true) or came up, before the pill acts on it. */
     private val onFinger: (down: Boolean) -> Unit = {},
+    /** How far the open rail is slid sideways now, in px, while it is shoved into its edge or drawn out of it. */
+    private val slide: () -> Int = { 0 },
 ) {
     /** Reports a finger on [view] going down and coming up through [onFinger]; the view still handles the touch. */
     private fun watchFinger(view: View) = view.setOnTouchListener { _, e ->
@@ -105,7 +109,35 @@ class FloatingPills(
 
     /** A tap on the pill closes an open track through its outside touch first; this keeps it from reopening. */
     private var trackClosedOutsideAt = 0L
-    private val refreshPill = Runnable { pillView?.update(volume.current()) }
+
+    private val brightness = BrightnessController(service)
+    private var brightView: BrightnessPillView? = null
+    private var brightParams: WindowManager.LayoutParams? = null
+    private var brightTrack: BrightnessTrackView? = null
+    private var brightTrackParams: WindowManager.LayoutParams? = null
+    private val closeBrightTrack = Runnable { hideBrightTrack() }
+    private var brightClosedOutsideAt = 0L
+    private val refreshBright = Runnable { renderBrightness() }
+    /** The brightness or its mode changed, from the track, from DND, or by hand. */
+    private val brightnessObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) {
+            handler.removeCallbacks(refreshBright)
+            handler.postDelayed(refreshBright, PILL_REFRESH_MS)
+        }
+    }
+    private val refreshPill = Runnable {
+        pillView?.update(volume.current())
+        // The brightness pill shows its lowest stop in the DND colour while DND is on.
+        renderBrightness()
+    }
+    /** DND going on or off recolours the brightness pill's lowest stop, with or without the volume pill. */
+    private val dndReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            handler.removeCallbacks(refreshBright)
+            handler.postDelayed(refreshBright, PILL_REFRESH_MS)
+        }
+    }
+
     /** Any volume, ringer or DND change, from the presets or not, redraws the pill. */
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -119,7 +151,13 @@ class FloatingPills(
         RotateDot(
             service, r, ringDp = ringDp, buttonDp = buttonDp,
             bubble = bubble,
-            shown = { RotateDial.Shown(volume = pillView != null, glyph = glyphView != null, timer = timerView != null) },
+            slide = slide,
+            shown = {
+                RotateDial.Shown(
+                    volume = pillView != null, glyph = glyphView != null, timer = timerView != null,
+                    brightness = brightView != null,
+                )
+            },
             onRight = { x -> layout().onRight(x, screenW) },
             onLive = { live -> dimForDot(live) },
             onActivity = onActivity,
@@ -161,10 +199,15 @@ class FloatingPills(
         rotation?.removeListener(rotationChanged)
         handler.removeCallbacks(tickTimers)
         try { service.unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) {}
+        // Nothing left to redraw: the views go with hide().
+        service.contentResolver.unregisterContentObserver(brightnessObserver)
+        try { service.unregisterReceiver(dndReceiver) } catch (_: IllegalArgumentException) {}
+        handler.removeCallbacks(refreshBright)
     }
 
     /** Takes down every pill and whatever they have open. */
     fun hide() {
+        hideBrightnessPill()
         hideVolumePill()
         hideGlyphPill()
         hideTimerPill()
@@ -174,6 +217,7 @@ class FloatingPills(
     /** Closes what the pills have open (the preset track, the timer panel and the minutes card). Safe to call at any time. */
     fun hidePopups() {
         hideTrack()
+        hideBrightTrack()
         hideTimerCards()
         dot?.let { if (it.busy) it.cancel() }
     }
@@ -187,23 +231,27 @@ class FloatingPills(
     }
 
     /** True while the preset track, the timer panel or the minutes card is open. */
-    fun popupsOpen(): Boolean = trackView != null || panel != null || ownCard != null || renameCard != null || dot?.live == true
+    fun popupsOpen(): Boolean = trackView != null || brightTrack != null || panel != null || ownCard != null || renameCard != null || dot?.live == true
 
     /** Fades the three pills to [alpha] over [durationMs], for dimming when idle; popups are never faded. */
     fun fade(alpha: Float, durationMs: Long) {
-        for (view in listOf(pillView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(durationMs)?.start()
+        for (view in listOf(pillView, brightView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(durationMs)?.start()
         dot?.fade(alpha, durationMs)
         pillAlpha = alpha
     }
+
+    /** Hides the rotate dot while the rail slides, and brings it back once it settles. */
+    fun concealDot(hidden: Boolean) { dot?.conceal(hidden) }
 
     /** While the rotate dot is held, the other pills dim a little so its arc reads. */
     private fun dimForDot(live: Boolean) {
         if (live) {
             hideTrack()
+            hideBrightTrack()
             hideTimerCards()
         }
         val alpha = if (live) pillAlpha * DOT_DIM else pillAlpha
-        for (view in listOf(pillView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(if (live) 150L else 300L)?.start()
+        for (view in listOf(pillView, brightView, glyphView, timerView)) view?.animate()?.alpha(alpha)?.setDuration(if (live) 150L else 300L)?.start()
         // The dial just closed: the idle clock starts again from here.
         if (!live) onActivity()
     }
@@ -212,9 +260,9 @@ class FloatingPills(
     private var pillAlpha = 1f
 
     /** How far the shown pills reach over and under the button's ring window, for [BubbleBounds]. */
-    fun above(): Int = maxOf(layout().above(pillView != null, timerView != null), dot?.above() ?: 0)
+    fun above(): Int = maxOf(layout().above(pillView != null, timerView != null, brightView != null), dot?.above() ?: 0)
     /** How far what is drawn over the button reaches past the top of the ring window: the Hide pill sits over that. */
-    fun drawnAbove(): Int = maxOf(layout().drawnAbove(pillView != null), dot?.above() ?: Int.MIN_VALUE)
+    fun drawnAbove(): Int = maxOf(layout().drawnAbove(pillView != null, brightView != null), dot?.above() ?: Int.MIN_VALUE)
     fun below(): Int = maxOf(layout().below(glyphView != null, timerView != null), dot?.below() ?: 0)
     /** How far what is drawn under the button reaches past the bottom of the ring window: the Settings pill sits under that. */
     fun drawnBelow(): Int = maxOf(layout().drawnBelow(glyphView != null), dot?.below() ?: Int.MIN_VALUE)
@@ -231,6 +279,14 @@ class FloatingPills(
         trackParams?.let {
             positionTrack(it, bubble)
             wm.updateViewLayout(trackView, it)
+        }
+        brightParams?.let {
+            positionBrightness(it, bubble)
+            wm.updateViewLayout(brightView, it)
+        }
+        brightTrackParams?.let {
+            positionBrightTrack(it, bubble)
+            wm.updateViewLayout(brightTrack, it)
         }
         glyphParams?.let {
             positionGlyphPill(it, bubble)
@@ -272,22 +328,26 @@ class FloatingPills(
 
     // --- Volume presets ---
 
-    /** Shows or hides the volume pill to match the setting. Safe to call at any time. */
+    /** Shows or hides the volume and brightness pills to match their settings. Safe to call at any time. */
     fun refreshVolume() {
         if (settings.volumePillEnabled && !buttonsHidden()) showVolumePill() else hideVolumePill()
+        if (settings.brightnessPillEnabled && !buttonsHidden()) showBrightnessPill() else hideBrightnessPill()
     }
 
     private fun showVolumePill() {
         if (pillView != null) return
         val bubble = bubble() ?: return
+        val stacked = brightView != null
         val params = WindowManager.LayoutParams(
-            (VolumePillView.W_DP * dp).toInt(), (VolumePillView.H_DP * dp).toInt(),
+            (VolumePillView.W_DP * dp).toInt(),
+            ((if (stacked) VolumePillView.STACKED_H_DP else VolumePillView.H_DP) * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionPill(params, bubble)
         val view = VolumePillView(service).apply {
+            heightDp = if (brightView != null) VolumePillView.STACKED_H_DP else VolumePillView.H_DP
             update(volume.current())
             setOnClickListener {
                 onActivity()
@@ -302,6 +362,8 @@ class FloatingPills(
         wm.addView(view, params)
         pillView = view
         pillParams = params
+        // The brightness pill moves up a row, over the volume pill.
+        restack()
         pillAdded()
         ContextCompat.registerReceiver(
             service, volumeReceiver,
@@ -322,6 +384,8 @@ class FloatingPills(
         wm.removeView(view)
         pillView = null
         pillParams = null
+        // The brightness pill drops into the volume pill's place.
+        restack()
         placeDot()
     }
 
@@ -332,6 +396,7 @@ class FloatingPills(
             return
         }
         hideTimerCards()
+        hideBrightTrack()
         val bubble = bubble() ?: return
         val params = WindowManager.LayoutParams(
             (VTrackView.W_DP * dp).toInt(), (VTrackView.H_DP * dp).toInt(),
@@ -400,19 +465,201 @@ class FloatingPills(
             showFeedback(error, 3000)
         } else {
             val note = if (preset.dnd && !volume.exactTimer) " (ends within 10 min of the hour)" else ""
-            showFeedback("${preset.label} applied$note", FEEDBACK_MS)
+            // DND also puts the screen at its lowest, and leaves it there: nothing puts it back.
+            val screen = if (preset.dnd) {
+                if (brightness.apply(BrightnessStop.MIN) == null) ", screen at lowest" else ", screen not dimmed: allow Modify system settings"
+            } else ""
+            renderBrightness()
+            showFeedback("${preset.label} applied$screen$note", FEEDBACK_MS)
         }
         scheduleTrackClose(TRACK_CLOSE_AFTER_APPLY_MS)
     }
 
     private fun positionPill(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
         val spot = layout().volumePill(bubble.x, bubble.y, params.width, params.height)
-        params.x = spot.x
+        params.x = spot.x + slide()
         params.y = spot.y
     }
 
     private fun positionTrack(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
-        val spot = layout().track(bubble.x, bubble.y, params.width, params.height, screenW)
+        // Above the brightness pill when it is stacked over the volume pill, so both stay tappable.
+        val spot = layout().track(bubble.x, bubble.y, params.width, params.height, screenW, row = if (brightView != null) 1 else 0)
+        params.x = spot.x
+        params.y = spot.y
+    }
+
+    // --- Brightness ---
+
+    private fun brightnessNow(): BrightnessLevel = brightness.current(dndOn = volume.current() == PillState.DND)
+
+    /** Redraws the brightness pill, and the track's filled stop, from the phone's settings. */
+    private fun renderBrightness() {
+        handler.removeCallbacks(refreshBright)
+        val view = brightView ?: return
+        val level = brightnessNow()
+        view.update(level, brightness.canWrite)
+        brightTrack?.current = level.stop?.ordinal ?: -1
+    }
+
+    private fun showBrightnessPill() {
+        if (brightView != null) {
+            // The permission may have been granted or taken away since: redraw to match.
+            renderBrightness()
+            return
+        }
+        val bubble = bubble() ?: return
+        val params = WindowManager.LayoutParams(
+            (BrightnessPillView.W_DP * dp).toInt(), (BrightnessPillView.H_DP * dp).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        positionBrightness(params, bubble)
+        val view = BrightnessPillView(service).apply {
+            setOnClickListener {
+                onActivity()
+                when {
+                    brightTrack != null -> hideBrightTrack()
+                    android.os.SystemClock.uptimeMillis() - brightClosedOutsideAt > REOPEN_GUARD_MS -> showBrightTrack()
+                }
+            }
+        }
+        view.alpha = pillAlpha
+        watchFinger(view)
+        wm.addView(view, params)
+        brightView = view
+        brightParams = params
+        renderBrightness()
+        ContextCompat.registerReceiver(
+            service, dndReceiver,
+            IntentFilter(android.app.NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        // The volume pill's window shrinks to make room.
+        restack()
+        pillAdded()
+        val resolver = service.contentResolver
+        resolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, brightnessObserver)
+        resolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS_MODE), false, brightnessObserver)
+    }
+
+    private fun hideBrightnessPill() {
+        hideBrightTrack()
+        val view = brightView ?: return
+        service.contentResolver.unregisterContentObserver(brightnessObserver)
+        try { service.unregisterReceiver(dndReceiver) } catch (_: IllegalArgumentException) {}
+        handler.removeCallbacks(refreshBright)
+        wm.removeView(view)
+        brightView = null
+        brightParams = null
+        // The volume pill's window grows back.
+        restack()
+        placeDot()
+    }
+
+    /**
+     * The volume and brightness pills stack: under the brightness pill the volume pill's window
+     * is shorter, so the two meet without overlapping, and the brightness pill sits a row up.
+     */
+    private fun restack() {
+        val bubble = bubble() ?: return
+        pillParams?.let { p ->
+            val h = if (brightView != null) VolumePillView.STACKED_H_DP else VolumePillView.H_DP
+            pillView?.heightDp = h
+            p.height = (h * dp).toInt()
+            positionPill(p, bubble)
+            wm.updateViewLayout(pillView, p)
+        }
+        brightParams?.let { p ->
+            positionBrightness(p, bubble)
+            wm.updateViewLayout(brightView, p)
+        }
+    }
+
+    private fun showBrightTrack() {
+        if (brightTrack != null) return
+        // The permission may have been granted since the pill was drawn: the dim goes with it.
+        renderBrightness()
+        if (!brightness.canWrite) {
+            showFeedback(BrightnessController.GRANT, 3000)
+            return
+        }
+        hideTrack()
+        hideTimerCards()
+        val bubble = bubble() ?: return
+        val params = WindowManager.LayoutParams(
+            (VTrackView.W_DP * dp).toInt(), (VTrackView.H_DP * dp).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            // Outside touches are reported (to close the track) and still reach the app.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        positionBrightTrack(params, bubble)
+        // As with the volume track, every callback ignores a track that was already replaced.
+        val view = BrightnessTrackView(service)
+        view.current = brightnessNow().stop?.ordinal ?: -1
+        view.onTouch = { if (brightTrack === view) handler.removeCallbacks(closeBrightTrack) }
+        view.onLost = {
+            if (brightTrack === view && !handler.hasCallbacks(closeBrightTrack)) scheduleBrightClose(TRACK_IDLE_MS)
+        }
+        view.onCommit = { stop -> if (brightTrack === view) applyBrightness(stop) }
+        view.onTap = {
+            if (brightTrack === view) {
+                showFeedback("Taps do nothing. Draw a V: dip, slide, rise.", FEEDBACK_MS)
+                scheduleBrightClose(TRACK_IDLE_MS)
+            }
+        }
+        view.onCancel = {
+            if (brightTrack === view) {
+                showFeedback("Cancelled, nothing changed", FEEDBACK_MS)
+                scheduleBrightClose(TRACK_IDLE_MS)
+            }
+        }
+        view.onOutside = {
+            if (brightTrack === view) {
+                brightClosedOutsideAt = android.os.SystemClock.uptimeMillis()
+                hideBrightTrack()
+            }
+        }
+        wm.addView(view, params)
+        brightTrack = view
+        brightTrackParams = params
+        brightView?.open = true
+        scheduleBrightClose(TRACK_IDLE_MS)
+        onActivity()
+    }
+
+    /** Closes the brightness track if it is open. Safe to call at any time. */
+    private fun hideBrightTrack() {
+        handler.removeCallbacks(closeBrightTrack)
+        val view = brightTrack ?: return
+        wm.removeView(view)
+        brightTrack = null
+        brightTrackParams = null
+        brightView?.open = false
+        onActivity()
+    }
+
+    private fun scheduleBrightClose(delayMs: Long) {
+        handler.removeCallbacks(closeBrightTrack)
+        handler.postDelayed(closeBrightTrack, delayMs)
+    }
+
+    private fun applyBrightness(stop: BrightnessStop) {
+        val error = brightness.apply(stop)
+        renderBrightness()
+        showFeedback(error ?: "Brightness ${stop.label}", if (error != null) 3000 else FEEDBACK_MS)
+        scheduleBrightClose(TRACK_CLOSE_AFTER_APPLY_MS)
+    }
+
+    private fun positionBrightness(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
+        val spot = layout().brightnessPill(bubble.x, bubble.y, params.width, params.height, volumeShown = pillView != null)
+        params.x = spot.x + slide()
+        params.y = spot.y
+    }
+
+    private fun positionBrightTrack(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
+        val spot = layout().track(bubble.x, bubble.y, params.width, params.height, screenW, row = if (pillView != null) 1 else 0)
         params.x = spot.x
         params.y = spot.y
     }
@@ -434,7 +681,7 @@ class FloatingPills(
         val params = WindowManager.LayoutParams(
             (GlyphPillView.W_DP * dp).toInt(), (GlyphPillView.H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         positionGlyphPill(params, bubble)
@@ -482,7 +729,7 @@ class FloatingPills(
 
     private fun positionGlyphPill(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
         val spot = layout().glyphPill(bubble.x, bubble.y, params.width, params.height, screenH)
-        params.x = spot.x
+        params.x = spot.x + slide()
         params.y = spot.y
     }
 
@@ -499,7 +746,7 @@ class FloatingPills(
         val params = WindowManager.LayoutParams(
             (PillLayout.TIMER_W_DP * dp).toInt(), (PillLayout.TIMER_H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         val view = TimerPillView(service).apply {
@@ -539,7 +786,7 @@ class FloatingPills(
     private fun positionTimerPill(params: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams) {
         val layout = layout()
         val spot = layout.timerPill(bubble.x, bubble.y, params.width, params.height, screenW, screenH)
-        params.x = spot.x
+        params.x = spot.x + slide()
         params.y = spot.y
         timerView?.onRight = layout.onRight(bubble.x, screenW)
     }

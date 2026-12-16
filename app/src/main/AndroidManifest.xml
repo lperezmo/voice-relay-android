@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -11,6 +12,10 @@
         android:maxSdkVersion="32" />
     <!-- The same on Android 13 and up, where an app with timers gets it without asking. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- The brightness pill, and Silent + DND putting the screen at its lowest. Granted by hand in "Modify system settings". -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Keeps the screen on while a timer rings, so the power button can stop it. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Wake word: an always-on microphone foreground service with a notification. -->
