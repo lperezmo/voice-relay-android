@@ -301,8 +301,44 @@ class DictationMachineTest {
         assertTrue(fx.sentToComputer.isEmpty())
         assertTrue(fx.injected.isEmpty())
         assertEquals(listOf("hello"), fx.clipboard)
-        assertEquals("Phone locked, copied to clipboard. Unlock to type on Box", lastFeedback())
+        assertEquals("Phone locked, so copied to clipboard, not typed on Box", lastFeedback())
         assertEquals(State.IDLE, machine.state)
+    }
+
+    @Test fun `locking the phone after the stop tap still types on the computer`() {
+        fx.computerOn = true
+        fx.transcribe = {
+            fx.locked = true
+            OpenAiClient.Result("hello", null)
+        }
+        dictate()
+        assertEquals(listOf("hello"), fx.sentToComputer)
+        assertTrue(fx.clipboard.isEmpty())
+    }
+
+    @Test fun `unlocking after a locked stop tap does not type on the computer`() {
+        fx.computerOn = true
+        fx.locked = true
+        fx.transcribe = {
+            fx.locked = false
+            OpenAiClient.Result("hello", null)
+        }
+        dictate()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
+    }
+
+    @Test fun `a retry tapped on the locked phone does not type on the computer`() {
+        fx.computerOn = true
+        fx.transcribe = { failed() }
+        dictate()
+        assertEquals(State.RETRY, machine.state)
+        fx.locked = true
+        fx.transcribe = { OpenAiClient.Result("hello", null) }
+        tap()
+        settle()
+        assertTrue(fx.sentToComputer.isEmpty())
+        assertEquals(listOf("hello"), fx.clipboard)
     }
 
     @Test fun `live words for a computer are not typed on the phone while talking`() {

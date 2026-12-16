@@ -430,12 +430,14 @@ class DictationMachine(
             fx.showFeedback("Stopped at the ${rec.maxSeconds / 60} min limit, transcribing", 2500)
         }
         setState(State.WORKING)
+        // Whoever stopped it decides where it goes, not whether the phone locked since.
+        val locked = fx.isLocked()
         val seconds = Recorder.durationSeconds(pcm)
         fx.logInfo("Recorded %.1f s (%s)".format(seconds, if (session != null) "live" else "standard"))
         if (session != null) {
-            process(OpenAiClient.Audio(ByteArray(0), "live-stream", "audio/pcm", seconds), session, pcm, typed)
+            process(OpenAiClient.Audio(ByteArray(0), "live-stream", "audio/pcm", seconds), session, pcm, typed, locked)
         } else {
-            launchWork(pcm = pcm) { process(withContext(cpu) { fx.encode(pcm, seconds) }) }
+            launchWork(pcm = pcm) { process(withContext(cpu) { fx.encode(pcm, seconds) }, locked = locked) }
         }
     }
 
@@ -489,17 +491,18 @@ class DictationMachine(
      */
     private fun retry(audio: OpenAiClient.Audio) {
         val draft = pendingDraft
-        if (audio.mime != WAV_MIME) return process(audio, draft = draft)
+        val locked = fx.isLocked()
+        if (audio.mime != WAV_MIME) return process(audio, draft = draft, locked = locked)
         setState(State.WORKING)
         launchWork(audio = audio, draft = draft) {
             val encoded = withContext(cpu) {
                 fx.encode(audio.bytes.copyOfRange(WAV_HEADER_BYTES, audio.bytes.size), audio.seconds)
             }
             // The encoder failed and fell back to WAV: send the one already kept.
-            if (encoded.mime == WAV_MIME) return@launchWork process(audio, draft = draft)
+            if (encoded.mime == WAV_MIME) return@launchWork process(audio, draft = draft, locked = locked)
             withContext(io) { savePending(encoded, unless = { pendingAudio !== audio }) }
             if (pendingAudio === audio) pendingAudio = encoded
-            process(encoded, draft = draft)
+            process(encoded, draft = draft, locked = locked)
         }
     }
 
@@ -519,13 +522,15 @@ class DictationMachine(
      * Transcribe and clean up [audio]. With a [session] (live mode) the transcript
      * comes from the live stream, and [pcm] is the fallback: if the live session
      * fails, the same recording goes through the standard upload instead, and it is
-     * what a retry resends.
+     * what a retry resends. [locked] is whether the phone was locked at the tap that
+     * sent it: then the text does not go to a computer.
      */
     private fun process(
         audio: OpenAiClient.Audio,
         session: LiveSession? = null,
         pcm: ByteArray? = null,
         draft: Draft? = null,
+        locked: Boolean,
     ) {
         val apiKey = fx.apiKey()
         if (apiKey.isBlank()) {
@@ -583,7 +588,7 @@ class DictationMachine(
                     pendingAudio = null
                     pendingDraft = null
                     setState(State.IDLE)
-                    deliver(outcome.text, outcome.note, draft)
+                    deliver(outcome.text, outcome.note, draft, locked)
                 }
                 DictationPipeline.Outcome.NoSpeech -> {
                     pendingAudio = null
@@ -684,7 +689,7 @@ class DictationMachine(
         }
     }
 
-    private suspend fun deliver(text: String, note: String?, draft: Draft? = null) {
+    private suspend fun deliver(text: String, note: String?, draft: Draft?, locked: Boolean) {
         if (draft != null) {
             // Live typing: swap the partial words for the final text in place.
             if (draft.finish(text)) return offerUndo(note ?: "Inserted")
@@ -695,7 +700,7 @@ class DictationMachine(
             }
         }
         val computer = if (draft == null || draft.typed == 0) fx.computer() else null
-        if (computer != null && fx.isLocked()) {
+        if (computer != null && locked) {
             // Someone holding the locked phone must not type on the computer: the clipboard, as on the phone.
             fx.copyToClipboard(text)
             return fx.showFeedback(Computers.lockedCopied(computer.name), 3500)

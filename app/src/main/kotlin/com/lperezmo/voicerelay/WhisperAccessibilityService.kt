@@ -708,6 +708,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         // Only something that ends on its own needs a later look; every other change calls this itself.
         val due = ring.dimDueIn(now)
         if (enabled && !dim && due != null) handler.postDelayed(checkDim, due.coerceAtLeast(DIM_RECHECK_MS))
+        drawRingTarget()
         refreshTuck()
         showSettingsPill()
     }
@@ -937,11 +938,21 @@ class WhisperAccessibilityService : AccessibilityService() {
         ComputerTileService.requestUpdate(this)
     }
 
+    /**
+     * The ring's computer color, which is off on the lock screen: what is dictated there goes
+     * to the clipboard, not to the computer.
+     */
+    private fun drawRingTarget() {
+        val toComputer = Computers.target(computers, settings.typeOn) != null && !phoneLocked()
+        if (toComputer == ring.toComputer) return
+        ring.toComputer = toComputer
+        button?.refresh()
+    }
+
     /** The pill, its track and the ring, from what is known now. */
     private fun drawTarget() {
         val target = Computers.target(computers, settings.typeOn)
-        ring.toComputer = target != null
-        button?.refresh()
+        drawRingTarget()
         targetPill.set(Computers.pillLabel(target), target != null)
         targetPill.optionsChanged()
         showTargetPill()
@@ -980,7 +991,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun pickTarget(option: TargetOption) {
         touched()
         // A track left open as the phone locked: the target is not changed from the lock screen.
-        if (phoneLocked()) return targetPill.hideTrack()
+        if (phoneLocked()) {
+            targetPill.hideTrack()
+            return showFeedback(Computers.UNLOCK_TO_SWITCH, 1800)
+        }
         settings.typeOn = option.fingerprint
         drawTarget()
         ComputerTileService.requestUpdate(this)
