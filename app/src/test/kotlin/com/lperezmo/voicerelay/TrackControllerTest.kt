@@ -422,13 +422,17 @@ class TrackControllerTest {
         advance(100)
         // A reachability answer arrives after the pick, as a probe started by the touch can.
         target.options = target.three
+        val before = "at +${SystemClock.uptimeMillis() - pickedAt} close +${closeAt(target.controller) - pickedAt}"
         target.controller.optionsChanged()
+        val after = "close +${closeAt(target.controller) - pickedAt}"
         main.idle()
         advanceTo(pickedAt + 699)
         assertTrue(target.controller.trackOpen)
         advance(1)
-        assertFalse(target.controller.trackOpen)
+        assertFalse("$before; rebuilt: $after; now +${SystemClock.uptimeMillis() - pickedAt}", target.controller.trackOpen)
     }
+
+    private fun closeAt(controller: TargetPill): Long = ReflectionHelpers.getField(controller, "closeAt")
 
     private class TargetHarness(val controller: TargetPill, val laptop: TargetOption, val three: List<TargetOption>) {
         var options: List<TargetOption> = emptyList()
