@@ -21,6 +21,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("live_transcription", false)
         set(v) = prefs.edit().putBoolean("live_transcription", v).apply()
 
+    /** Keep the last few dictations ([RecentDictations]) so one can be copied again. Off by default. */
+    var keepRecent: Boolean
+        get() = prefs.getBoolean("keep_recent", DEFAULT_KEEP_RECENT)
+        set(v) = prefs.edit().putBoolean("keep_recent", v).apply()
+
     var liveModel: String
         get() = prefs.getString("live_model", null) ?: DEFAULT_LIVE_MODEL
         set(v) = prefs.edit().putString("live_model", v).apply()
@@ -421,7 +426,8 @@ class AppSettings(context: Context) {
         const val DEFAULT_SCREENSHOT_PILL = true
         const val DEFAULT_PRINT_PILL = true
         const val DEFAULT_TIMER_SAY_STOP = true
-        const val DEFAULT_TIMER_MODEL = "claude-opus-5-5"
+        const val DEFAULT_TIMER_MODEL = "claude-sonnet-5-5"
+        const val DEFAULT_KEEP_RECENT = false
         const val DEFAULT_LANGUAGES = ""
         const val DEFAULT_GLYPH_BUILT_IN = true
         const val DEFAULT_ASK_PAGE = false

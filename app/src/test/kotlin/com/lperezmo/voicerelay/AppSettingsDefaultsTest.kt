@@ -16,6 +16,16 @@ class AppSettingsDefaultsTest {
         assertFalse(AppSettings.DEFAULT_ASK_PAGE)
     }
 
+    @Test fun `recent dictations are not kept by default`() {
+        // the app stores no dictated text unless asked to
+        assertFalse(AppSettings.DEFAULT_KEEP_RECENT)
+    }
+
+    @Test fun `timers by voice use Sonnet by default`() {
+        // Luis picked Sonnet over Opus: the answer is spoken, so it should come quickly
+        org.junit.Assert.assertEquals("claude-sonnet-5-5", AppSettings.DEFAULT_TIMER_MODEL)
+    }
+
     @Test fun `dim when idle stays off by default`() {
         // the look is always on; only the fading is a choice
         assertFalse(AppSettings.DEFAULT_DIM_WHEN_IDLE)

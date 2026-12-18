@@ -190,6 +190,14 @@ class DictationMachineTest {
             return injectOutcome
         }
         override fun copyToClipboard(text: String) { clipboard += text }
+        val remembered = mutableListOf<String>()
+        val rememberedLocked = mutableListOf<Boolean>()
+        var passwordField = false
+        override fun targetIsPassword() = passwordField
+        override fun remember(text: String, locked: Boolean) {
+            remembered += text
+            rememberedLocked += locked
+        }
         var computerError: String? = null
         var computerOn = false
         val sentToComputer = mutableListOf<String>()
@@ -275,6 +283,55 @@ class DictationMachineTest {
     }
 
     private fun failed(msg: String = "offline") = OpenAiClient.Result(null, msg, 500)
+
+    // --- Recent dictations ---
+
+    @Test fun `a dictation is offered to the recent list once, wherever it lands`() {
+        dictate()
+        assertEquals(listOf("hello"), fx.remembered)
+        fx.computerOn = true
+        fx.computerError = "Could not reach Box"
+        dictate()
+        assertEquals(listOf("hello", "hello"), fx.remembered)
+    }
+
+    @Test fun `a failed transcription is not offered to the recent list, and its retry is offered once`() {
+        fx.transcribe = { failed() }
+        dictate()
+        assertTrue(fx.remembered.isEmpty())
+        fx.transcribe = { OpenAiClient.Result("hello", null) }
+        tap()
+        settle()
+        assertEquals(listOf("hello"), fx.remembered)
+    }
+
+    @Test fun `what is said into a password field is not offered to the recent list`() {
+        fx.passwordField = true
+        dictate()
+        assertEquals(listOf("hello"), fx.injected)
+        assertTrue(fx.remembered.isEmpty())
+    }
+
+    @Test fun `a dictation sent from the lock screen is marked as such`() {
+        dictate()
+        fx.locked = true
+        dictate()
+        assertEquals(listOf(false, true), fx.rememberedLocked)
+    }
+
+    @Test fun `live words typed into the field are offered to the recent list once`() {
+        fx.liveOn = true
+        fx.draft = FakeDraft()
+        dictate()
+        assertEquals(listOf("live words"), fx.remembered)
+    }
+
+    @Test fun `a grammar fix is not offered to the recent list`() {
+        fx.fixTarget = FakeTarget("teh text")
+        machine.onLongPress()
+        settle()
+        assertTrue(fx.remembered.isEmpty())
+    }
 
     // --- Type on a computer ---
 

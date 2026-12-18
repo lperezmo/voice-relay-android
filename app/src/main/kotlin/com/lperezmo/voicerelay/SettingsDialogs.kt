@@ -199,6 +199,92 @@ class SettingsDialogs(
             .show()
     }
 
+    // --- Recent dictations ---
+
+    private val recent get() = RecentStore(secrets, settings)
+
+    /** Shows a dialog that holds dictated text: kept out of screenshots, screen sharing and the recent-apps picture. */
+    private fun showSecure(builder: AlertDialog.Builder) {
+        val dialog = builder.create()
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+    }
+
+    /** Turning it off deletes the list, so that asks first when there is something to lose. */
+    fun toggleKeepRecent() {
+        if (!settings.keepRecent) {
+            settings.keepRecent = true
+            return refresh()
+        }
+        val count = recent.list().size
+        fun off() {
+            recent.turnOff()
+            refresh()
+        }
+        if (count == 0) return off()
+        AlertDialog.Builder(activity)
+            .setTitle("Stop keeping dictations?")
+            .setMessage(if (count == 1) "The 1 kept dictation is deleted." else "The $count kept dictations are deleted.")
+            .setPositiveButton("Turn off and delete") { _, _ -> off() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    fun showRecent() {
+        val list = recent.list()
+        if (list.isEmpty()) return toast("No dictations kept yet")
+        val now = System.currentTimeMillis()
+        val lines = list.map {
+            val ago = android.text.format.DateUtils.getRelativeTimeSpanString(
+                it.at, now, android.text.format.DateUtils.MINUTE_IN_MILLIS,
+            )
+            "$ago\n${RecentDictations.preview(it.text)}"
+        }
+        showSecure(
+            AlertDialog.Builder(activity)
+                .setTitle("Recent dictations")
+                .setItems(lines.toTypedArray()) { _, which -> showDictation(list[which]) }
+                .setNeutralButton("Delete all") { _, _ ->
+                    recent.clear()
+                    refresh()
+                }
+                .setNegativeButton("Close", null)
+        )
+    }
+
+    private fun showDictation(entry: Dictation) {
+        val paired = computers()
+        val builder = AlertDialog.Builder(activity)
+            .setMessage(if (entry.locked) "${RecentDictations.LOCKED_NOTE}\n\n${entry.text}" else entry.text)
+            .setPositiveButton("Copy") { _, _ ->
+                TextInjector.copySensitive(activity, entry.text)
+                toast("Copied")
+            }
+            .setNegativeButton("Back") { _, _ -> showRecent() }
+        // Like a dictation stopped on the lock screen, one made there never goes to a computer.
+        if (paired.isNotEmpty() && !entry.locked) {
+            builder.setNeutralButton("Type on a computer") { _, _ -> typeAgain(entry.text, paired) }
+        }
+        showSecure(builder)
+    }
+
+    /** Sends a kept dictation to a paired computer: the only one, or the one picked. */
+    private fun typeAgain(text: String, paired: List<Computer>) {
+        fun send(computer: Computer) = thread {
+            val error = ComputerClient(computer).type(text)
+            activity.runOnUiThread { toast(error ?: Computers.typed(computer.name)) }
+        }
+        if (paired.size == 1) {
+            send(paired[0])
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Type on")
+            .setItems(paired.map { it.name }.toTypedArray()) { _, which -> send(paired[which]) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     fun pickCleanupService() {
         val services = listOf(AppSettings.SERVICE_OPENAI, AppSettings.SERVICE_CLAUDE)
         AlertDialog.Builder(activity)
