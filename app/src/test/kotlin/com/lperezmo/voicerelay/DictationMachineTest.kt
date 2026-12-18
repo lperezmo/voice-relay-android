@@ -191,7 +191,13 @@ class DictationMachineTest {
         }
         override fun copyToClipboard(text: String) { clipboard += text }
         val remembered = mutableListOf<String>()
-        override fun remember(text: String) { remembered += text }
+        val rememberedLocked = mutableListOf<Boolean>()
+        var passwordField = false
+        override fun targetIsPassword() = passwordField
+        override fun remember(text: String, locked: Boolean) {
+            remembered += text
+            rememberedLocked += locked
+        }
         var computerError: String? = null
         var computerOn = false
         val sentToComputer = mutableListOf<String>()
@@ -289,10 +295,35 @@ class DictationMachineTest {
         assertEquals(listOf("hello", "hello"), fx.remembered)
     }
 
-    @Test fun `a failed transcription is not offered to the recent list`() {
+    @Test fun `a failed transcription is not offered to the recent list, and its retry is offered once`() {
         fx.transcribe = { failed() }
         dictate()
         assertTrue(fx.remembered.isEmpty())
+        fx.transcribe = { OpenAiClient.Result("hello", null) }
+        tap()
+        settle()
+        assertEquals(listOf("hello"), fx.remembered)
+    }
+
+    @Test fun `what is said into a password field is not offered to the recent list`() {
+        fx.passwordField = true
+        dictate()
+        assertEquals(listOf("hello"), fx.injected)
+        assertTrue(fx.remembered.isEmpty())
+    }
+
+    @Test fun `a dictation sent from the lock screen is marked as such`() {
+        dictate()
+        fx.locked = true
+        dictate()
+        assertEquals(listOf(false, true), fx.rememberedLocked)
+    }
+
+    @Test fun `live words typed into the field are offered to the recent list once`() {
+        fx.liveOn = true
+        fx.draft = FakeDraft()
+        dictate()
+        assertEquals(listOf("live words"), fx.remembered)
     }
 
     @Test fun `a grammar fix is not offered to the recent list`() {

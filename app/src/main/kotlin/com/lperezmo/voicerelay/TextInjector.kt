@@ -72,6 +72,16 @@ class TextInjector(private val service: AccessibilityService) {
         Log.i(TAG, "Focus at start: source=${found?.source} ${describe(found?.node)}")
     }
 
+    /**
+     * Whether the field a dictation would land in right now (the focused one, else the one
+     * remembered) is a password field. Ask before [inject], which forgets the remembered field.
+     */
+    fun targetIsPassword(): Boolean {
+        val node = (findLiveFocus() ?: rememberedFallback())?.node ?: return false
+        node.refresh()
+        return node.isPassword
+    }
+
     fun forgetSnapshot() {
         startSnapshot = null
     }

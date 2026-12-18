@@ -201,7 +201,14 @@ class SettingsDialogs(
 
     // --- Recent dictations ---
 
-    private val recent get() = RecentStore(secrets)
+    private val recent get() = RecentStore(secrets, settings)
+
+    /** Shows a dialog that holds dictated text: kept out of screenshots, screen sharing and the recent-apps picture. */
+    private fun showSecure(builder: AlertDialog.Builder) {
+        val dialog = builder.create()
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+    }
 
     /** Turning it off deletes the list, so that asks first when there is something to lose. */
     fun toggleKeepRecent() {
@@ -211,8 +218,7 @@ class SettingsDialogs(
         }
         val count = recent.list().size
         fun off() {
-            settings.keepRecent = false
-            recent.clear()
+            recent.turnOff()
             refresh()
         }
         if (count == 0) return off()
@@ -234,28 +240,32 @@ class SettingsDialogs(
             )
             "$ago\n${RecentDictations.preview(it.text)}"
         }
-        AlertDialog.Builder(activity)
-            .setTitle("Recent dictations")
-            .setItems(lines.toTypedArray()) { _, which -> showDictation(list[which]) }
-            .setNeutralButton("Delete all") { _, _ ->
-                recent.clear()
-                refresh()
-            }
-            .setNegativeButton("Close", null)
-            .show()
+        showSecure(
+            AlertDialog.Builder(activity)
+                .setTitle("Recent dictations")
+                .setItems(lines.toTypedArray()) { _, which -> showDictation(list[which]) }
+                .setNeutralButton("Delete all") { _, _ ->
+                    recent.clear()
+                    refresh()
+                }
+                .setNegativeButton("Close", null)
+        )
     }
 
     private fun showDictation(entry: Dictation) {
         val paired = computers()
         val builder = AlertDialog.Builder(activity)
-            .setMessage(entry.text)
+            .setMessage(if (entry.locked) "${RecentDictations.LOCKED_NOTE}\n\n${entry.text}" else entry.text)
             .setPositiveButton("Copy") { _, _ ->
                 TextInjector.copySensitive(activity, entry.text)
                 toast("Copied")
             }
             .setNegativeButton("Back") { _, _ -> showRecent() }
-        if (paired.isNotEmpty()) builder.setNeutralButton("Type on a computer") { _, _ -> typeAgain(entry.text, paired) }
-        builder.show()
+        // Like a dictation stopped on the lock screen, one made there never goes to a computer.
+        if (paired.isNotEmpty() && !entry.locked) {
+            builder.setNeutralButton("Type on a computer") { _, _ -> typeAgain(entry.text, paired) }
+        }
+        showSecure(builder)
     }
 
     /** Sends a kept dictation to a paired computer: the only one, or the one picked. */

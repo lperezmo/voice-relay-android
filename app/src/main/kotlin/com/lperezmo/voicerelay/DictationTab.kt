@@ -167,7 +167,7 @@ class DictationTab(host: SettingsHost) : TabPage(host, Tab.DICTATION, "Dictation
         recentRow.switch.isChecked = keep
         recentRow.sub(RecentDictations.switchNote(keep))
         recentListRow.view.visibility = if (keep) View.VISIBLE else View.GONE
-        if (keep) recentListRow.sub(RecentDictations.listNote(RecentStore(host.secrets).list().size))
+        if (keep) recentListRow.sub(RecentDictations.listNote(RecentStore(host.secrets, settings).list().size))
     }
 
     override fun onSave(out: Bundle) {

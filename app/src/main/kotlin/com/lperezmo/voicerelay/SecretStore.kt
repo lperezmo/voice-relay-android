@@ -1,6 +1,7 @@
 package com.lperezmo.voicerelay
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -11,7 +12,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Stores the OpenAI API key, and the optional Anthropic API key, encrypted with
+ * Stores the OpenAI API key, the optional Anthropic API key, the paired computers
+ * and (when kept) the recent dictations, encrypted with
  * an AES-GCM key that lives in the Android Keystore and never leaves it. The
  * ciphertext sits in the app's SharedPreferences; without the Keystore key it is
  * useless, so a copied prefs file (backup, run-as on a debuggable build) does
@@ -19,6 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class SecretStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val recentPrefs by lazy { context.getSharedPreferences(RECENT_PREFS, Context.MODE_PRIVATE) }
 
     fun getApiKey(): String {
         migratePlaintextKey()
@@ -37,18 +40,34 @@ class SecretStore(context: Context) {
 
     fun setComputers(json: String) = encrypt(COMPUTERS_CIPHERTEXT, json)
 
-    /** The recent dictations ([RecentDictations.toJson]), when the user keeps them; blank removes them. */
-    fun getRecent(): String = decrypt(RECENT_CIPHERTEXT)
+    /**
+     * The recent dictations ([RecentDictations.toJson]), when the user keeps them: blank when
+     * there are none, null when they are there but could not be decrypted. They sit in a file
+     * of their own, so a long list is not rewritten with every setting.
+     */
+    fun getRecent(): String? {
+        val stored = recentPrefs.getString(RECENT_CIPHERTEXT, null) ?: return ""
+        return try {
+            open(stored)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
-    fun setRecent(json: String) = encrypt(RECENT_CIPHERTEXT, json)
+    /** A blank [json] removes them. */
+    fun setRecent(json: String) = encrypt(RECENT_CIPHERTEXT, json, into = recentPrefs)
+
+    private fun open(stored: String): String {
+        val bytes = Base64.decode(stored, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes, 0, IV_LEN))
+        return String(cipher.doFinal(bytes, IV_LEN, bytes.size - IV_LEN), Charsets.UTF_8)
+    }
 
     private fun decrypt(name: String): String {
         val stored = prefs.getString(name, null) ?: return ""
         return try {
-            val bytes = Base64.decode(stored, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes, 0, IV_LEN))
-            String(cipher.doFinal(bytes, IV_LEN, bytes.size - IV_LEN), Charsets.UTF_8)
+            open(stored)
         } catch (_: Exception) {
             // Keystore key lost (e.g. restored onto a new device): the key must be re-entered.
             ""
@@ -56,8 +75,8 @@ class SecretStore(context: Context) {
     }
 
     /** A blank [value] removes the stored key. [alsoRemove] is cleared either way. */
-    private fun encrypt(name: String, value: String, alsoRemove: String? = null) {
-        val edit = prefs.edit()
+    private fun encrypt(name: String, value: String, alsoRemove: String? = null, into: SharedPreferences = prefs) {
+        val edit = into.edit()
         if (alsoRemove != null) edit.remove(alsoRemove)
         if (value.isBlank()) {
             edit.remove(name).apply()
@@ -91,6 +110,7 @@ class SecretStore(context: Context) {
 
     private companion object {
         const val PREFS = "voicerelay"
+        const val RECENT_PREFS = "voicerelay_recent"
         const val KEY_CIPHERTEXT = "api_key_enc"
         const val ANTHROPIC_CIPHERTEXT = "anthropic_key_enc"
         const val COMPUTERS_CIPHERTEXT = "computers_enc"

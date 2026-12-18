@@ -457,7 +457,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         destroyed = true
-        recentWriter.shutdown() // what is queued is still written
+        recentWriter.shutdown() // what is queued still runs
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
@@ -589,14 +589,15 @@ class WhisperAccessibilityService : AccessibilityService() {
 
         override suspend fun inject(text: String) = injector.inject(text)
         override fun copyToClipboard(text: String) = injector.copyToClipboard(text)
-        override fun remember(text: String) {
+        override fun targetIsPassword() = injector.targetIsPassword()
+        override fun remember(text: String, locked: Boolean) {
             if (!settings.keepRecent) return
-            val at = System.currentTimeMillis()
+            val entry = Dictation(text, System.currentTimeMillis(), locked)
             // Off the main thread (a Keystore write), one at a time so two dictations keep their order.
+            // The store reads the switch again under its lock, in case it was turned off meanwhile.
             recentWriter.execute {
                 try {
-                    // Asked again: the switch may have been turned off, and the list cleared, meanwhile.
-                    if (settings.keepRecent) RecentStore(secrets).add(text, at)
+                    RecentStore(secrets, settings).add(entry)
                 } catch (e: Exception) {
                     Log.w(TAG, "Recent dictation not kept: ${e.javaClass.simpleName}")
                 }

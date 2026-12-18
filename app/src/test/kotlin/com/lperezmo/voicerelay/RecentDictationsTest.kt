@@ -20,13 +20,28 @@ class RecentDictationsTest {
         assertEquals("d6", list.last().text)
     }
 
+    @Test fun `older dictations go when the list holds too many characters`() {
+        val long = "x".repeat(RecentDictations.MAX_TOTAL_CHARS / 2)
+        var list = listOf(Dictation("oldest", 1))
+        list = RecentDictations.add(list, Dictation(long, 2))
+        assertEquals(2, list.size)
+        list = RecentDictations.add(list, Dictation(long, 3))
+        assertEquals(listOf(3L, 2L), list.map { it.at })
+    }
+
+    @Test fun `the newest dictation is kept whole however long it is`() {
+        val huge = "x".repeat(RecentDictations.MAX_TOTAL_CHARS + 1)
+        val list = RecentDictations.add(listOf(Dictation("old", 1)), Dictation(huge, 2))
+        assertEquals(listOf(huge), list.map { it.text })
+    }
+
     @Test fun `a blank text is not kept`() {
         val list = listOf(Dictation("kept", 1))
         assertEquals(list, RecentDictations.add(list, Dictation("  \n", 2)))
     }
 
     @Test fun `the list survives being stored`() {
-        val list = listOf(Dictation("line one\nline \"two\" ñ 🙂", 1700000000000), Dictation("b", 5))
+        val list = listOf(Dictation("line one\nline \"two\" ñ 🙂", 1700000000000), Dictation("b", 5, locked = true))
         assertEquals(list, RecentDictations.fromJson(RecentDictations.toJson(list)))
     }
 
