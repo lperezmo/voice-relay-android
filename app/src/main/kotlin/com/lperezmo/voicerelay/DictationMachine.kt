@@ -129,6 +129,8 @@ class DictationMachine(
         fun readFixTarget(): FixTarget?
         suspend fun inject(text: String): TextInjector.Outcome
         fun copyToClipboard(text: String)
+        /** A dictation's final [text], wherever it is about to go, for the recent-dictations list. */
+        fun remember(text: String) {}
         /** The computer dictation is typed on, or null for this phone. */
         fun computer(): ComputerTarget? = null
         val canUndo: Boolean
@@ -702,6 +704,8 @@ class DictationMachine(
     }
 
     private suspend fun deliver(text: String, note: String?, draft: Draft?, locked: Boolean) {
+        // Before it goes anywhere: the list matters most when the text lands in the wrong place.
+        fx.remember(text)
         if (draft != null) {
             // Live typing: swap the partial words for the final text in place.
             if (draft.finish(text)) return offerUndo(note ?: "Inserted")

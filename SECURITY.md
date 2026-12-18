@@ -25,7 +25,8 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   (`api.anthropic.com`) when you choose Claude for cleanup or turn on Ask the Page, directly from the phone, with your own
   API keys. There is no server of ours in between and no analytics.
 - **The API keys are encrypted on the phone.** `SecretStore.kt` encrypts them with AES-GCM under a
-  key that lives in the Android Keystore and never leaves it. App backup is off.
+  key that lives in the Android Keystore and never leaves it. App backup is off. The recent
+  dictations list (off by default) is stored the same way.
 - **The wake word stays on the phone.** Its audio is processed in memory by an on-device model and
   never stored, logged or sent anywhere. When it hears "hey claude" (or the wake phrase you chose)
   it opens the Claude app's voice assistant, and from then on the Claude app handles your speech.

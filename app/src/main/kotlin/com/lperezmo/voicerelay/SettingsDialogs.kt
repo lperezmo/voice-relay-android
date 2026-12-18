@@ -199,6 +199,82 @@ class SettingsDialogs(
             .show()
     }
 
+    // --- Recent dictations ---
+
+    private val recent get() = RecentStore(secrets)
+
+    /** Turning it off deletes the list, so that asks first when there is something to lose. */
+    fun toggleKeepRecent() {
+        if (!settings.keepRecent) {
+            settings.keepRecent = true
+            return refresh()
+        }
+        val count = recent.list().size
+        fun off() {
+            settings.keepRecent = false
+            recent.clear()
+            refresh()
+        }
+        if (count == 0) return off()
+        AlertDialog.Builder(activity)
+            .setTitle("Stop keeping dictations?")
+            .setMessage(if (count == 1) "The 1 kept dictation is deleted." else "The $count kept dictations are deleted.")
+            .setPositiveButton("Turn off and delete") { _, _ -> off() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    fun showRecent() {
+        val list = recent.list()
+        if (list.isEmpty()) return toast("No dictations kept yet")
+        val now = System.currentTimeMillis()
+        val lines = list.map {
+            val ago = android.text.format.DateUtils.getRelativeTimeSpanString(
+                it.at, now, android.text.format.DateUtils.MINUTE_IN_MILLIS,
+            )
+            "$ago\n${RecentDictations.preview(it.text)}"
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Recent dictations")
+            .setItems(lines.toTypedArray()) { _, which -> showDictation(list[which]) }
+            .setNeutralButton("Delete all") { _, _ ->
+                recent.clear()
+                refresh()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showDictation(entry: Dictation) {
+        val paired = computers()
+        val builder = AlertDialog.Builder(activity)
+            .setMessage(entry.text)
+            .setPositiveButton("Copy") { _, _ ->
+                TextInjector.copySensitive(activity, entry.text)
+                toast("Copied")
+            }
+            .setNegativeButton("Back") { _, _ -> showRecent() }
+        if (paired.isNotEmpty()) builder.setNeutralButton("Type on a computer") { _, _ -> typeAgain(entry.text, paired) }
+        builder.show()
+    }
+
+    /** Sends a kept dictation to a paired computer: the only one, or the one picked. */
+    private fun typeAgain(text: String, paired: List<Computer>) {
+        fun send(computer: Computer) = thread {
+            val error = ComputerClient(computer).type(text)
+            activity.runOnUiThread { toast(error ?: Computers.typed(computer.name)) }
+        }
+        if (paired.size == 1) {
+            send(paired[0])
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Type on")
+            .setItems(paired.map { it.name }.toTypedArray()) { _, which -> send(paired[which]) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     fun pickCleanupService() {
         val services = listOf(AppSettings.SERVICE_OPENAI, AppSettings.SERVICE_CLAUDE)
         AlertDialog.Builder(activity)

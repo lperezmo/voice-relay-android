@@ -37,6 +37,11 @@ class SecretStore(context: Context) {
 
     fun setComputers(json: String) = encrypt(COMPUTERS_CIPHERTEXT, json)
 
+    /** The recent dictations ([RecentDictations.toJson]), when the user keeps them; blank removes them. */
+    fun getRecent(): String = decrypt(RECENT_CIPHERTEXT)
+
+    fun setRecent(json: String) = encrypt(RECENT_CIPHERTEXT, json)
+
     private fun decrypt(name: String): String {
         val stored = prefs.getString(name, null) ?: return ""
         return try {
@@ -89,6 +94,7 @@ class SecretStore(context: Context) {
         const val KEY_CIPHERTEXT = "api_key_enc"
         const val ANTHROPIC_CIPHERTEXT = "anthropic_key_enc"
         const val COMPUTERS_CIPHERTEXT = "computers_enc"
+        const val RECENT_CIPHERTEXT = "recent_dictations_enc"
         const val LEGACY_PLAINTEXT = "api_key"
         const val ALIAS = "voicerelay_api_key"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"

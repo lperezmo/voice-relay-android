@@ -94,6 +94,7 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     private lateinit var settings: AppSettings
     private lateinit var secrets: SecretStore
+    private val recentWriter = java.util.concurrent.Executors.newSingleThreadExecutor()
     private lateinit var injector: TextInjector
     private lateinit var usage: UsageStore
 
@@ -456,6 +457,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         destroyed = true
+        recentWriter.shutdown() // what is queued is still written
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
@@ -587,6 +589,19 @@ class WhisperAccessibilityService : AccessibilityService() {
 
         override suspend fun inject(text: String) = injector.inject(text)
         override fun copyToClipboard(text: String) = injector.copyToClipboard(text)
+        override fun remember(text: String) {
+            if (!settings.keepRecent) return
+            val at = System.currentTimeMillis()
+            // Off the main thread (a Keystore write), one at a time so two dictations keep their order.
+            recentWriter.execute {
+                try {
+                    // Asked again: the switch may have been turned off, and the list cleared, meanwhile.
+                    if (settings.keepRecent) RecentStore(secrets).add(text, at)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Recent dictation not kept: ${e.javaClass.simpleName}")
+                }
+            }
+        }
         override fun computer(): DictationMachine.ComputerTarget? {
             val computer = Computers.target(computers, settings.typeOn) ?: return null
             return object : DictationMachine.ComputerTarget {

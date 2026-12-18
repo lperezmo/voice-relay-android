@@ -39,6 +39,10 @@ class DictationTab(host: SettingsHost) : TabPage(host, Tab.DICTATION, "Dictation
     private val typeOnRow: SettingsUi.Row
     private val removeComputerRow: SettingsUi.Row
 
+    // D5 Recent dictations
+    private val recentRow: SettingsUi.SwitchRow
+    private val recentListRow: SettingsUi.Row
+
     /** Whether the Service and model fold is open; null until the first refresh (or a restore) decides. */
     private var serviceOpen: Boolean? = null
 
@@ -104,6 +108,12 @@ class DictationTab(host: SettingsHost) : TabPage(host, Tab.DICTATION, "Dictation
         removeComputerRow = ui.row("Remove a computer") { dialogs.pickRemoveComputer() }
         twoLines(removeComputerRow)
         computer.add(ui.group(removeComputerRow.view, ui.note(Computers.CARD_NOTE)))
+
+        val recent = ui.card(column, "Recent dictations")
+        recentRow = ui.switchRow("Keep recent dictations") { dialogs.toggleKeepRecent() }
+        recent.add(recentRow.view)
+        recentListRow = ui.row("Show recent dictations") { dialogs.showRecent() }
+        recent.add(ui.group(recentListRow.view, ui.note(RecentDictations.CARD_NOTE)))
     }
 
     override fun refresh() {
@@ -152,6 +162,12 @@ class DictationTab(host: SettingsHost) : TabPage(host, Tab.DICTATION, "Dictation
         typeOnRow.sub(Computers.typeOnRow(computers, settings.typeOn))
         removeComputerRow.view.visibility = if (computers.isEmpty()) View.GONE else View.VISIBLE
         removeComputerRow.sub(Computers.removeRow(computers))
+
+        val keep = settings.keepRecent
+        recentRow.switch.isChecked = keep
+        recentRow.sub(RecentDictations.switchNote(keep))
+        recentListRow.view.visibility = if (keep) View.VISIBLE else View.GONE
+        if (keep) recentListRow.sub(RecentDictations.listNote(RecentStore(host.secrets).list().size))
     }
 
     override fun onSave(out: Bundle) {

@@ -25,6 +25,15 @@ text-selection menu), the selected text, or the focused field's text when nothin
 is sent directly from the device to OpenAI, or to Anthropic when Claude is the cleanup service,
 and the corrected text is returned.
 
+## Recent dictations (optional, off by default)
+
+Unless you turn on **Keep recent dictations**, the text of a dictation is not kept anywhere once it
+has been inserted or copied. With it on, the final text of each of your last 20 dictations and the
+time it was made are stored on the phone, encrypted like the API keys, so you can copy one again or
+type it on a paired computer. The list never leaves the phone by itself, and it is not in the logs.
+Grammar fixes, timer requests and Ask the Page questions are never kept. **Delete all** in the list
+deletes it, and so does turning the switch off.
+
 ## Type on a computer (optional, off by default)
 
 Nothing is sent to a computer until you pair one and choose it under **Dictation types on**. While a

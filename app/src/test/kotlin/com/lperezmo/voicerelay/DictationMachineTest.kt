@@ -190,6 +190,8 @@ class DictationMachineTest {
             return injectOutcome
         }
         override fun copyToClipboard(text: String) { clipboard += text }
+        val remembered = mutableListOf<String>()
+        override fun remember(text: String) { remembered += text }
         var computerError: String? = null
         var computerOn = false
         val sentToComputer = mutableListOf<String>()
@@ -275,6 +277,30 @@ class DictationMachineTest {
     }
 
     private fun failed(msg: String = "offline") = OpenAiClient.Result(null, msg, 500)
+
+    // --- Recent dictations ---
+
+    @Test fun `a dictation is offered to the recent list once, wherever it lands`() {
+        dictate()
+        assertEquals(listOf("hello"), fx.remembered)
+        fx.computerOn = true
+        fx.computerError = "Could not reach Box"
+        dictate()
+        assertEquals(listOf("hello", "hello"), fx.remembered)
+    }
+
+    @Test fun `a failed transcription is not offered to the recent list`() {
+        fx.transcribe = { failed() }
+        dictate()
+        assertTrue(fx.remembered.isEmpty())
+    }
+
+    @Test fun `a grammar fix is not offered to the recent list`() {
+        fx.fixTarget = FakeTarget("teh text")
+        machine.onLongPress()
+        settle()
+        assertTrue(fx.remembered.isEmpty())
+    }
 
     // --- Type on a computer ---
 

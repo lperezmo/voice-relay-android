@@ -387,16 +387,7 @@ class TextInjector(private val service: AccessibilityService) {
         it.label?.toString()?.contains("paste", ignoreCase = true) == true
     }
 
-    fun copyToClipboard(text: String) {
-        val clip = ClipData.newPlainText("Voice Relay", text)
-        // Keeps the dictation out of clipboard previews and keyboard clipboard history.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            clip.description.extras = PersistableBundle().apply {
-                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-            }
-        }
-        (service.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-    }
+    fun copyToClipboard(text: String) = copySensitive(service, text)
 
     // --- Logging: structure only, never the field's text, hint, description or window titles ---
 
@@ -424,6 +415,17 @@ class TextInjector(private val service: AccessibilityService) {
     data class Insertion(val text: String, val cursor: Int)
 
     companion object {
+        /** Copies [text], marked sensitive so it stays out of clipboard previews and keyboard clipboard history. */
+        fun copySensitive(context: Context, text: String) {
+            val clip = ClipData.newPlainText("Voice Relay", text)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+        }
+
         private const val TAG = "VoiceRelay"
         private const val LOOKUP_ATTEMPTS = 3
         private const val LOOKUP_RETRY_MS = 120L
