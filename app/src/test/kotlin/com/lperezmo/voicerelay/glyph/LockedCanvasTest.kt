@@ -118,6 +118,25 @@ class LockedCanvasTest {
         assertEquals(0, canvas.used)
     }
 
+    @Test fun `a give-back from before an unlock leaves the new count alone`() {
+        val canvas = LockedCanvas()
+        canvas.onMatch(true, true, Action.PrintDateLabel)
+        val counted = canvas.epoch
+        canvas.onUnlock()
+        assertEquals(Decision.Run(4), canvas.onMatch(true, true, Action.PrintDateLabel))
+        canvas.refund(counted)
+        assertEquals(1, canvas.used)
+        canvas.refund(canvas.epoch)
+        assertEquals(0, canvas.used)
+    }
+
+    @Test fun `seen unlocked, the count starts over in a new epoch`() {
+        val canvas = LockedCanvas()
+        val before = canvas.epoch
+        assertEquals(Decision.Unlocked, canvas.onMatch(true, false, Action.PrintDateLabel))
+        assertTrue(canvas.epoch != before)
+    }
+
     @Test fun `the cap can be set`() {
         val canvas = LockedCanvas(maxPrints = 1)
         assertEquals(Decision.Run(0), canvas.onMatch(true, true, Action.PrintDateLabel))

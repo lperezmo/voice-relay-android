@@ -100,6 +100,19 @@ class AnthropicClient(
         return first
     }
 
+    /**
+     * Snap on the Print pill: names the food in [jpeg] ([DishNamer]). The result's text is
+     * Claude's JSON answer, for [DishNamer.parse]. A 400 about the effort setting gets one
+     * retry without it. Blocking; run off the main thread.
+     */
+    fun nameDish(jpeg: ByteArray): OpenAiClient.Result {
+        val first = post(DishNamer.body(jpeg, DishNamer.EFFORT), false)
+        if (first.httpCode == 400 && "effort" in first.error.orEmpty().lowercase()) {
+            return post(DishNamer.body(jpeg, null), false)
+        }
+        return first
+    }
+
     private fun postTurn(json: JSONObject, fallback: Boolean): Turn {
         val body = json.toString().toRequestBody("application/json".toMediaType())
         return try {

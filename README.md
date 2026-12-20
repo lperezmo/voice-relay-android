@@ -86,10 +86,26 @@ are off until you turn them on:
   (about one a second), and apps that block screenshots come out black. It hides while the phone
   is locked.
 - **Print pill on the lock screen** (on by default, shown only when Fridge Labels is installed):
-  with the phone locked, a small gold Print pill sits under the Glyph pill. One tap prints a date
-  label at once. The pill then shows a check and a gold line that drains for 2 seconds, and takes
-  no second tap until it ends. It shares the lock screen's count with Glyph: 5 labels at most
-  until you unlock, then it dims and says to unlock. It never shows while the phone is unlocked.
+  with the phone locked, a small gold Print pill sits under the Glyph pill. A tap prints nothing
+  by itself: it opens a gold track, and a V drawn on it (dip, slide to a stop, rise) picks what
+  prints. **Date** prints a date label for now. **Snap** opens a viewfinder over the lock screen:
+  point the phone at the food and tap the big circle (or press a volume key). The photo goes to
+  Claude Haiku with your Anthropic key, which names the dish ("Chicken Tortilla Soup"), and the
+  label prints with that name and the date and time the photo was taken. Nothing is printed when
+  Claude sees no food or does not answer, and the photo is never saved. The viewfinder closes by
+  itself after a minute untouched, and at most 10 photos go to Claude before an unlock. Snap shows only once
+  there is an Anthropic key and the camera is allowed; the Print pill's line in the Buttons tab
+  asks for the camera (the lock screen cannot). Without Snap the track still opens, with Date
+  alone, so a stray tap never prints. The line by the button says how each print went: printed,
+  or "Printer off" when the printer is off, and then Fridge Labels keeps the label and prints it
+  once the printer is turned on. A label kept for another reason (lid open, roll out, stopped part
+  way) says why and waits for you to tap Retry in Fridge Labels; either way it counts as printed. After a label goes out the pill shows a check and a gold line
+  that drains for 2 seconds. It shares the lock screen's count with Glyph: 5 labels at most until
+  you unlock, a print that fails or is cancelled is given back, and with none left it dims and
+  says to unlock. It never shows while the phone is unlocked. Labels go through Fridge Labels'
+  print permission, which it gives only to apps signed with a key it trusts: if Voice Relay was
+  installed before a Fridge Labels that trusts it, update Voice Relay or install it over itself
+  (don't uninstall it first: that deletes its API keys). The Buttons tab says so.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
