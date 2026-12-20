@@ -48,8 +48,8 @@ class PrintPillTest {
 
     // --- the track's stops ---
 
-    @Test fun `Date is always offered, Snap only with a key, the camera allowed and a camera`() {
-        assertEquals(listOf(PrintStop.DATE, PrintStop.SNAP), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true))
+    @Test fun `Date is always offered, Snap and Many only with a key, the camera allowed and a camera`() {
+        assertEquals(listOf(PrintStop.DATE, PrintStop.SNAP, PrintStop.MANY), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = false, cameraAllowed = true, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = true, cameraAllowed = false, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = false))
@@ -70,8 +70,31 @@ class PrintPillTest {
         assertTrue(gate.snapsLeft())
     }
 
-    @Test fun `the stops read Date and Snap, and a one-stop track sits in the middle`() {
-        assertEquals(listOf("Date", "Snap"), PrintStop.entries.map { it.label })
+    @Test fun `with the lock screen's labels used up only Many is left, which prints after an unlock`() {
+        assertEquals(listOf(PrintStop.MANY), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true, spent = true))
+        assertEquals(emptyList<PrintStop>(), PrintStops.available(anthropicKey = false, cameraAllowed = true, hasCamera = true, spent = true))
+        assertEquals(emptyList<PrintStop>(), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true, snapsLeft = false, spent = true))
+    }
+
+    @Test fun `three stops fit the track, spread evenly, and a screen reader hears them all`() {
+        val three = TrackStops.target(3)
+        assertEquals(3, three.count)
+        assertEquals(31f, three.xDp(0), 0f)
+        assertEquals(131f, three.xDp(1), 0f)
+        assertEquals(231f, three.xDp(2), 0f)
+        assertEquals(0, three.at(0f))
+        assertEquals(1, three.at(131f))
+        assertEquals(2, three.at(262f))
+        assertEquals(
+            "Print a label. Hold, dip down, slide to Date, Snap or Many, then rise.",
+            PrintStops.trackDescription(PrintStop.entries),
+        )
+        assertEquals("Print a label. Hold, dip down, slide to Date or Snap, then rise.", PrintStops.trackDescription(listOf(PrintStop.DATE, PrintStop.SNAP)))
+        assertEquals("Print a date label. Hold, dip down, then rise.", PrintStops.trackDescription(listOf(PrintStop.DATE)))
+    }
+
+    @Test fun `the stops read Date, Snap and Many, and a one-stop track sits in the middle`() {
+        assertEquals(listOf("Date", "Snap", "Many"), PrintStop.entries.map { it.label })
         val one = TrackStops.target(1)
         assertEquals(1, one.count)
         assertEquals(0, one.at(0f))
@@ -161,6 +184,160 @@ class PrintPillTest {
         gate.finish(g.ticket, went = false)
         assertEquals(1, allowance.used)
         assertFalse(gate.busy(1_001L))
+    }
+
+// --- Snap keeps shooting: each shot counts ---
+
+    private fun openSnap(gate: PrintGate, now: Long): Int {
+        val start = gate.openSnap(now)
+        assertTrue(start.toString(), start is PrintGate.Start.Go)
+        return (start as PrintGate.Start.Go).ticket
+    }
+
+    private fun shot(gate: PrintGate, ticket: Int, now: Long): PrintGate.Shot.Go {
+        val s = gate.shoot(ticket, now)
+        assertTrue(s.toString(), s is PrintGate.Shot.Go)
+        return s as PrintGate.Shot.Go
+    }
+
+    @Test fun `opening the viewfinder counts nothing, and each shot counts one label and one photo`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        assertEquals(0, allowance.used)
+        assertEquals(LockedCanvas.MAX_PRINTS, gate.shotsLeft())
+        val first = shot(gate, t, 1_100L)
+        assertEquals(4, first.remaining)
+        val second = shot(gate, t, 1_200L)
+        assertEquals(3, second.remaining)
+        assertEquals(2, allowance.used)
+        assertEquals(3, gate.shotsLeft())
+    }
+
+    @Test fun `once the labels are used up the shutter is refused with Unlock to print more`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        repeat(LockedCanvas.MAX_PRINTS) { shot(gate, t, 1_000L + it) }
+        assertEquals(0, gate.shotsLeft())
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.UNLOCK_FOR_MORE), gate.shoot(t, 2_000L))
+        assertTrue(gate.spent)
+    }
+
+    @Test fun `a shot that printed nothing gives its label back, but its photo stays counted`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        // Ten photos of nothing: every label comes back, and then the photos run out.
+        repeat(PrintGate.MAX_SNAPS) {
+            val s = shot(gate, t, 1_000L + it)
+            gate.shotEnded(s, went = false, photoSent = true, now = 1_000L + it)
+        }
+        assertEquals(0, allowance.used)
+        assertFalse(gate.snapsLeft())
+        assertEquals(0, gate.shotsLeft())
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.UNLOCK_FOR_MORE), gate.shoot(t, 3_000L))
+    }
+
+    @Test fun `a photo that did not come out gives back its label and its photo`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        val s = shot(gate, t, 1_100L)
+        gate.shotEnded(s, went = false, photoSent = false, now = 1_200L)
+        assertEquals(0, allowance.used)
+        assertEquals(LockedCanvas.MAX_PRINTS, gate.shotsLeft())
+        repeat(PrintGate.MAX_SNAPS) { gate.countSnap() }
+        assertFalse(gate.snapsLeft())
+    }
+
+    @Test fun `a label kept or printed stays counted`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        gate.shotEnded(shot(gate, t, 1_100L), went = LabelOutcome.Printed.went, photoSent = true, now = 1_200L)
+        gate.shotEnded(shot(gate, t, 1_300L), went = LabelOutcome.Held(true, "Printer not found").went, photoSent = true, now = 1_400L)
+        assertEquals(2, allowance.used)
+    }
+
+    @Test fun `the gate is busy while the viewfinder is open and while its labels are on their way`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        assertTrue(gate.busy(1_500L))
+        assertEquals(PrintGate.Start.Busy, gate.start(1_500L))
+        assertEquals(PrintGate.Start.Busy, gate.openSnap(1_500L))
+        val s = shot(gate, t, 2_000L)
+        gate.closeSnap(t, 2_100L)
+        assertTrue(gate.busy(2_200L))
+        gate.shotEnded(s, went = true, photoSent = true, now = 2_300L)
+        assertFalse(gate.busy(2_400L))
+        assertTrue(gate.start(2_500L) is PrintGate.Start.Go)
+    }
+
+    @Test fun `a closed or unknown viewfinder takes no shot, and a Date finish does not close Snap`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.SNAP_CLOSED), gate.shoot(t + 1, 1_100L))
+        gate.finish(t, went = false)
+        assertTrue(gate.shoot(t, 1_200L) is PrintGate.Shot.Go)
+        gate.closeSnap(t, 1_300L)
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.SNAP_CLOSED), gate.shoot(t, 1_400L))
+        assertEquals(1, allowance.used)
+    }
+
+    @Test fun `a viewfinder left without a word stops holding up the next print after a while`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        shot(gate, t, 2_000L)
+        assertTrue(gate.busy(2_000L + PrintGate.STALE_MS - 1))
+        assertFalse(gate.busy(2_000L + PrintGate.STALE_MS))
+    }
+
+    @Test fun `Snap does not open with no labels or no photos left`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        repeat(PrintGate.MAX_SNAPS) { gate.countSnap() }
+        assertEquals(PrintGate.Start.Refuse(PrintStops.UNLOCK_FOR_MORE), gate.openSnap(1_000L))
+        allowance.onUnlock()
+        repeat(LockedCanvas.MAX_PRINTS) { allowance.onMatch(true, true, com.lperezmo.voicerelay.glyph.Action.PrintDateLabel) }
+        assertEquals(PrintGate.Start.Refuse(LockedCanvas.capMessage()), gate.openSnap(2_000L))
+    }
+
+    @Test fun `a shot whose label fails after an unlock gives nothing back from the new count`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        val s = shot(gate, t, 1_100L)
+        allowance.onUnlock()
+        allowance.onMatch(true, true, com.lperezmo.voicerelay.glyph.Action.PrintDateLabel)
+        gate.shotEnded(s, went = false, photoSent = true, now = 1_200L)
+        assertEquals(1, allowance.used)
+    }
+
+    @Test fun `a shot given up on as stale changes nothing when it ends late, and ends only once`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        val old = shot(gate, t, 1_100L)
+        gate.closeSnap(t, 1_200L)
+        val later = 1_200L + PrintGate.STALE_MS
+        val t2 = openSnap(gate, later)
+        val fresh = shot(gate, t2, later + 1)
+        gate.closeSnap(t2, later + 2)
+        gate.shotEnded(old, went = false, photoSent = true, now = later + 3)
+        assertEquals(2, allowance.used)
+        assertTrue(gate.busy(later + 4))
+        gate.shotEnded(fresh, went = false, photoSent = true, now = later + 5)
+        gate.shotEnded(fresh, went = false, photoSent = true, now = later + 6)
+        assertEquals(1, allowance.used)
+        assertFalse(gate.busy(later + 7))
+    }
+
+    @Test fun `the viewfinder's counter`() {
+        assertEquals("3 sent", PrintStops.sent(3))
     }
 
     // --- what the line beside the button says ---

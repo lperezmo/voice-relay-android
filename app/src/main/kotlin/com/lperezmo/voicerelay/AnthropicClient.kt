@@ -113,6 +113,19 @@ class AnthropicClient(
         return first
     }
 
+    /**
+     * Snap many: lists the items in [jpeg] ([width] x [height] px, sized by [ClaudeImage.fit])
+     * ([ManyNamer]). The result's text is Claude's JSON answer, for [ManyNamer.parse]. A 400
+     * about the effort setting gets one retry without it. Blocking; run off the main thread.
+     */
+    fun findItems(jpeg: ByteArray, width: Int, height: Int): OpenAiClient.Result {
+        val first = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT), false)
+        if (first.httpCode == 400 && "effort" in first.error.orEmpty().lowercase()) {
+            return post(ManyNamer.body(jpeg, width, height, null), false)
+        }
+        return first
+    }
+
     private fun postTurn(json: JSONObject, fallback: Boolean): Turn {
         val body = json.toString().toRequestBody("application/json".toMediaType())
         return try {

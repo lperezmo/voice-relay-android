@@ -66,7 +66,8 @@ class ButtonsTextTest {
     @Test fun `the Print pill line says where it shows, the V, the cap, and when Fridge Labels is missing`() {
         val on = ButtonsText.printPill(true, installed = true)
         assertTrue(on, on.startsWith("Only on the lock screen"))
-        assertTrue(on, on.contains("draw a V to Date or Snap"))
+        assertTrue(on, on.contains("draw a V to Date, Snap or Many"))
+        assertTrue(on, on.contains("Many prints after you unlock"))
         assertTrue(on, on.contains("5 at most until you unlock"))
         assertTrue(ButtonsText.printPill(true, installed = false).contains("Fridge Labels is not installed"))
     }
@@ -89,7 +90,8 @@ class ButtonsTextTest {
         assertEquals(ButtonsText.PrintFix.NONE, printSummary(hasCamera = false)!!.second)
         val ready = printSummary()!!
         assertEquals(ButtonsText.PrintFix.NONE, ready.second)
-        assertTrue(ready.first.text, ready.first.text.contains("is not kept"))
+        assertTrue(ready.first.text, ready.first.text.contains("Photos are not kept"))
+        assertTrue(ready.first.text, ready.first.text.contains("Claude Sonnet"))
     }
 
     @Test fun `the Screenshot pill line says a tap opens the track and a V takes the picture`() {

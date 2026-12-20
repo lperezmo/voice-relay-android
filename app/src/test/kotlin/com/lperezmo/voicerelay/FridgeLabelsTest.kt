@@ -71,4 +71,28 @@ class FridgeLabelsTest {
         assertEquals(1, spec.getInt("copies"))
         assertFalse(spec.has("lines"))
     }
+
+    @Test fun `an opened label is the product's name and one Opened line in Fridge Labels' date wording, with no time`() {
+        val at = LocalDateTime.of(2026, 12, 20, 19, 41)
+        val spec = FridgeLabels.openedLabel("Sriracha", at)
+        assertEquals("Sriracha", spec.getString("title"))
+        assertEquals(1, spec.getJSONArray("lines").length())
+        assertEquals("Opened Sun - Dec 20", spec.getJSONArray("lines").getString(0))
+        assertFalse(spec.has("date"))
+        assertFalse(spec.has("show_time"))
+        assertEquals(1, spec.getInt("copies"))
+        assertEquals("Opened Fri - Jan 1", FridgeLabels.openedLine(LocalDateTime.of(2027, 1, 1, 0, 5)))
+    }
+
+    @Test fun `a named label is a dish with its date and time, or a product with the day it was opened`() {
+        val at = LocalDateTime.of(2026, 12, 20, 19, 41, 30)
+        val dish = FridgeLabels.namedLabel(DishNamer.Named("Pad Thai", opened = false), at)
+        assertEquals("Pad Thai", dish.getString("title"))
+        assertEquals("2026-12-20T19:41", dish.getString("date"))
+        assertTrue(dish.getBoolean("show_time"))
+        assertFalse(dish.has("lines"))
+        val jar = FridgeLabels.namedLabel(DishNamer.Named("Dijon Mustard", opened = true), at)
+        assertEquals("Opened Sun - Dec 20", jar.getJSONArray("lines").getString(0))
+        assertFalse(jar.has("date"))
+    }
 }

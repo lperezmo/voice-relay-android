@@ -164,8 +164,7 @@ class PrintTrackView(context: Context, private val options: List<PrintStop>) :
     private val box = RectF()
 
     init {
-        contentDescription = if (options.size > 1) "Print a label. Hold, dip down, slide to Date or Snap, then rise."
-        else "Print a date label. Hold, dip down, then rise."
+        contentDescription = PrintStops.trackDescription(options)
         // A screen reader cannot draw the V: each stop is also an action of the track.
         for (stop in options) {
             ViewCompat.addAccessibilityAction(this, stop.spoken) { _, _ ->
@@ -181,6 +180,18 @@ class PrintTrackView(context: Context, private val options: List<PrintStop>) :
     override fun drawInStop(canvas: Canvas, i: Int, cx: Float, cy: Float) = when (options[i]) {
         PrintStop.DATE -> drawCalendar(canvas, cx, cy)
         PrintStop.SNAP -> drawCamera(canvas, cx, cy)
+        PrintStop.MANY -> drawMany(canvas, cx, cy)
+    }
+
+    /** Four small boxes: several things at once. */
+    private fun drawMany(canvas: Canvas, cx: Float, cy: Float) {
+        val u = dp
+        for ((x, y) in listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)) {
+            val mx = cx + x * 3f * u
+            val my = cy + y * 3f * u
+            box.set(mx - 2.2f * u, my - 2.2f * u, mx + 2.2f * u, my + 2.2f * u)
+            canvas.drawRoundRect(box, 0.8f * u, 0.8f * u, line)
+        }
     }
 
     /** A small calendar page: the page, the line under its top and the two rings. */

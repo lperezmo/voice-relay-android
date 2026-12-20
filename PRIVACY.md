@@ -146,26 +146,39 @@ compress it, which is deleted straight away, and is discarded after the request.
 goes to Anthropic. Typing a name with the pencil sends nothing anywhere. The new name is kept on
 the phone with the timer. Nothing is recorded unless you tap the microphone.
 
-## Print pill: Snap (needs the camera and your Anthropic key)
+## Print pill: Snap and Many (need the camera and your Anthropic key)
 
 The Print pill on the lock screen prints fridge labels through the Fridge Labels app on the phone.
-Its **Date** stop sends Fridge Labels only a request for a date label. Its **Snap** stop, offered
-only after you allow the camera in the app and set an Anthropic key, opens a viewfinder over the
-lock screen. Voice Relay uses the camera only while that viewfinder is open, and takes a photo
-only when you press its shutter (or a volume key):
+Its **Date** stop sends Fridge Labels only a request for a date label. Its **Snap** and **Many**
+stops, offered only after you allow the camera in the app and set an Anthropic key, open a
+viewfinder over the lock screen. Voice Relay uses the camera only while a viewfinder is open, and
+takes a photo only when you press its shutter (or a volume key):
 
-- The photo is kept in the app's memory only: it is never written to storage or the gallery, and
-  never logged. It is shrunk to at most 1024 pixels on its long edge and sent to Anthropic, with
-  your own Anthropic key, to Claude Haiku, which answers with a short name for the food in it.
-- That name and the time the photo was taken are handed to Fridge Labels on the phone, which
-  prints them (or keeps the label until the printer is turned on). Nothing else leaves the phone.
-- The photo is dropped once the request ends, whether it worked or not. The logs record only
-  whether a dish was named and how the print went, never the name or the photo.
+- Photos are kept in the app's memory only: never written to storage or the gallery, and never
+  logged.
+- **Snap** shrinks each photo to at most 1024 pixels on its long edge and sends it to Anthropic,
+  with your own Anthropic key, to Claude Haiku, which answers with a short name for the food in
+  it, and whether it is cooked food or a packaged product just opened (whose label says "Opened"
+  and the day).
+- **Many** takes one photo, and you drag a box around what to label. Only the part inside the box
+  is sent (sized to at most about 2,600 pixels on its long edge), with your Anthropic key, to
+  Claude Sonnet, which answers with a list of the things in it: a name, a count, the kind of label
+  and roughly where each one is. Nothing outside the box leaves the phone. While you check the
+  list, Fridge Labels draws a preview of each label on the phone; nothing prints until you tap
+  Print and unlock the phone.
+- The names (as you left them, for Many), the copies and the time the photo was taken are handed
+  to Fridge Labels on the phone, which prints them (or keeps the labels until the printer is turned
+  on). Nothing else leaves the phone.
+- Snap's photo is dropped once its request ends, whether it worked or not; Many's cropped photo
+  once you close its review. The logs record only how many items were found and how the prints
+  went, never a name or a photo.
 
-Anyone holding the locked phone can use the Print pill, Snap included, a few times (5 labels,
-and 10 photos sent to Claude, until the next unlock), and nothing else: the viewfinder shows the
-camera's picture, closes by itself after a minute, and has no way into the phone, the gallery or
-the app's settings.
+Anyone holding the locked phone can use the Print pill, Snap and Many included, a few times (5
+labels, and 10 photos sent to Claude, Many's included, until the next unlock), and nothing else:
+Snap's viewfinder keeps shooting only until those run out (every shot counts) and closes by
+itself after a minute without a shot; Many can be looked at and edited but prints nothing without
+the unlock, and closes after a few minutes left alone while locked. Neither has a way into the
+phone, the gallery or the app's settings.
 
 ## API keys
 

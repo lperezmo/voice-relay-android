@@ -7,11 +7,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -78,6 +80,8 @@ object FridgeLabels {
     /** How much of Fridge Labels' own reason is shown beside the button. */
     private const val REASON_CHARS = 90
     private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+    /** Fridge Labels' date line, as its LabelLayout.dateLines writes it. */
+    private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE - MMM d", Locale.US)
 
     /** One print at a time, in the order asked; tests swap in a direct one. */
     @Volatile var worker: Executor = Executors.newSingleThreadExecutor()
@@ -112,6 +116,23 @@ object FridgeLabels {
         .put("show_time", true)
         .put("copies", 1)
 
+    /**
+     * A label titled [name] for a packaged product opened on [openedAt]'s day: its one line,
+     * "Opened Sun - Dec 20" (Fridge Labels' own date wording), takes the place of the date and
+     * time lines.
+     */
+    fun openedLabel(name: String, openedAt: LocalDateTime): JSONObject = JSONObject()
+        .put("title", name)
+        .put("lines", JSONArray().put(openedLine(openedAt)))
+        .put("copies", 1)
+
+    /** "Opened Sun - Dec 20": Fridge Labels' date line ("EEE - MMM d", in English) after "Opened". */
+    fun openedLine(at: LocalDateTime): String = "Opened ${at.format(DAY)}"
+
+    /** The label for what Claude [named] in a photo taken at [takenAt]: a dish with its date and time, or a product with the day it was opened. */
+    fun namedLabel(named: DishNamer.Named, takenAt: LocalDateTime): JSONObject =
+        if (named.opened) openedLabel(named.name, takenAt) else dishLabel(named.name, takenAt)
+
     /** Asks Fridge Labels to print [spec] and waits for its answer. Blocking: never on the main thread. */
     fun print(context: Context, spec: JSONObject): LabelOutcome {
         notReady(context)?.let { return LabelOutcome.Failed(it) }
@@ -127,6 +148,49 @@ object FridgeLabels {
             return LabelOutcome.Failed(NO_ANSWER)
         }
         return outcome(out?.getString("json"), out?.getString("error"))
+    }
+
+    /** What Fridge Labels' `status` says that matters to a run of labels: a paired printer, and how many labels it keeps already. */
+    data class Status(val paired: Boolean, val held: Int)
+
+    /** Fridge Labels' `status` answer [json] read; null when it is not one. */
+    fun parseStatus(json: String?): Status? {
+        if (json == null) return null
+        val o = try {
+            JSONObject(json)
+        } catch (_: JSONException) {
+            return null
+        }
+        if (!o.has("paired")) return null
+        return Status(o.optBoolean("paired"), o.optInt("held_count", 0).coerceAtLeast(0))
+    }
+
+    /** Asks Fridge Labels how it stands: its [Status], or why not ([Result.failure]'s message). Blocking. */
+    fun status(context: Context): Result<Status> {
+        notReady(context)?.let { return Result.failure(IllegalStateException(it)) }
+        val out = call(context, "status", JSONObject()) ?: return Result.failure(IllegalStateException(NO_ANSWER))
+        out.getString("error")?.let { return Result.failure(IllegalStateException(reason(it))) }
+        return parseStatus(out.getString("json"))?.let { Result.success(it) } ?: Result.failure(IllegalStateException(NO_ANSWER))
+    }
+
+    /**
+     * Has Fridge Labels draw [spec] as it would print, without printing anything: the PNG, or
+     * why not ([Result.failure]'s message). Blocking: never on the main thread.
+     */
+    fun preview(context: Context, spec: JSONObject): Result<ByteArray> {
+        notReady(context)?.let { return Result.failure(IllegalStateException(it)) }
+        val out = call(context, "preview", spec) ?: return Result.failure(IllegalStateException(NO_ANSWER))
+        out.getString("error")?.let { return Result.failure(IllegalStateException(reason(it))) }
+        val png = out.getByteArray("png") ?: return Result.failure(IllegalStateException(NO_ANSWER))
+        return Result.success(png)
+    }
+
+    /** One call to Fridge Labels' provider; null when it could not be made. */
+    private fun call(context: Context, method: String, json: JSONObject): Bundle? = try {
+        context.contentResolver.call(API_URI, method, null, Bundle().apply { putString("json", json.toString()) })
+    } catch (e: Exception) {
+        Log.w(TAG, "$method failed: ${e.javaClass.simpleName}")
+        null
     }
 
     /** [print] on [on] ([worker] unless told otherwise); [done] gets the outcome on the main thread. */
