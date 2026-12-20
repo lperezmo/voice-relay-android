@@ -162,9 +162,10 @@ only when you press its shutter (or a volume key):
 - The photo is dropped once the request ends, whether it worked or not. The logs record only
   whether a dish was named and how the print went, never the name or the photo.
 
-Anyone holding the locked phone can use the Print pill, Snap included, a few times (5 labels
-until the next unlock), and nothing else: the viewfinder shows the camera's picture and has no
-way into the phone, the gallery or the app's settings.
+Anyone holding the locked phone can use the Print pill, Snap included, a few times (5 labels,
+and 10 photos sent to Claude, until the next unlock), and nothing else: the viewfinder shows the
+camera's picture, closes by itself after a minute, and has no way into the phone, the gallery or
+the app's settings.
 
 ## API keys
 

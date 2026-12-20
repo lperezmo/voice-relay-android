@@ -117,11 +117,11 @@ object FridgeLabels {
         return outcome(out?.getString("json"), out?.getString("error"))
     }
 
-    /** [print] on [worker]; [done] gets the outcome on the main thread. */
-    fun printAsync(context: Context, spec: JSONObject, done: (LabelOutcome) -> Unit) {
+    /** [print] on [on] ([worker] unless told otherwise); [done] gets the outcome on the main thread. */
+    fun printAsync(context: Context, spec: JSONObject, on: Executor = worker, done: (LabelOutcome) -> Unit) {
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
-        worker.execute {
+        on.execute {
             val outcome = print(app, spec)
             main.post { done(outcome) }
         }

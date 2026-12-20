@@ -69,6 +69,8 @@ class SnapActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var shutter: ShutterView
     private lateinit var preview: PreviewView
+    /** Left open and untouched, the viewfinder gives up, so the camera and the screen do not stay on. */
+    private val giveUp = Runnable { if (!shooting) cancel() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +88,25 @@ class SnapActivity : AppCompatActivity() {
             override fun handleOnBackPressed() = cancel()
         })
         startCamera()
+        status.postDelayed(giveUp, IDLE_MS)
+    }
+
+    /**
+     * Snap picked again while this viewfinder is still open (singleTask brings this one back):
+     * the service now waits on the new [EXTRA_TICKET], so this viewfinder reports to it.
+     * With a photo already on its way the new one is given back at once.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val next = intent.getIntExtra(EXTRA_TICKET, 0)
+        if (next == 0 || next == ticket) return
+        if (shooting || reported) {
+            WhisperAccessibilityService.instance?.snapCancelled(next, PrintStops.BUSY)
+            return
+        }
+        ticket = next
+        status.removeCallbacks(giveUp)
+        status.postDelayed(giveUp, IDLE_MS)
     }
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
@@ -190,6 +211,9 @@ class SnapActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     Log.w(TAG, "photo not readable: ${e.javaClass.simpleName}")
                     null
+                } catch (e: OutOfMemoryError) {
+                    Log.w(TAG, "photo too big to shrink")
+                    null
                 } finally {
                     image.close()
                 }
@@ -206,6 +230,7 @@ class SnapActivity : AppCompatActivity() {
     }
 
     private fun taken(jpeg: ByteArray?, takenAt: LocalDateTime) {
+        status.removeCallbacks(giveUp)
         if (jpeg == null) return fail(PrintStops.NO_CAMERA)
         report(Shot(jpeg, takenAt), null)
         status.text = "Got it. Naming the dish…"
@@ -257,6 +282,7 @@ class SnapActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::status.isInitialized) status.removeCallbacks(giveUp)
         // A shot under way still needs the executor for its answer, and shuts it down itself.
         if (!shooting) {
             cameraExecutor.shutdown()
@@ -315,6 +341,8 @@ class SnapActivity : AppCompatActivity() {
         const val EXTRA_TICKET = "com.lperezmo.voicerelay.SNAP_TICKET"
         const val HINT = "Point at the food, then tap the circle"
         private const val CLOSE_AFTER_SHOT_MS = 700L
+        /** How long the viewfinder waits for the shutter before it closes, printing nothing. */
+        const val IDLE_MS = 60_000L
 
         fun intent(context: Context, ticket: Int): Intent = Intent(context, SnapActivity::class.java)
             .putExtra(EXTRA_TICKET, ticket)

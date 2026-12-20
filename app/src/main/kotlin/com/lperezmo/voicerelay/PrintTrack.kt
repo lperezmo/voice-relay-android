@@ -18,15 +18,16 @@ object PrintStops {
     /**
      * The track's stops, left to right: Date always, then Snap when it can work right now: an
      * Anthropic key to name the dish, the camera allowed (it can only be allowed in the app, never
-     * from the lock screen) and a camera on the phone.
+     * from the lock screen), a camera on the phone, and photos left to name before an unlock
+     * ([PrintGate.snapsLeft]).
      *
      * With Snap missing the track still opens, with Date alone, and a V prints. A tap on the pill
      * never prints by itself, so a stray touch on the lock screen cannot use up a label, and the
      * pill works the same way whether or not Snap is there.
      */
-    fun available(anthropicKey: Boolean, cameraAllowed: Boolean, hasCamera: Boolean): List<PrintStop> = buildList {
+    fun available(anthropicKey: Boolean, cameraAllowed: Boolean, hasCamera: Boolean, snapsLeft: Boolean = true): List<PrintStop> = buildList {
         add(PrintStop.DATE)
-        if (anthropicKey && cameraAllowed && hasCamera) add(PrintStop.SNAP)
+        if (anthropicKey && cameraAllowed && hasCamera && snapsLeft) add(PrintStop.SNAP)
     }
 
     const val CANCELLED = "Cancelled, nothing printed"
@@ -84,9 +85,13 @@ class PrintGate(private val allowance: LockedCanvas) {
     }
 
     private var ticket = 0
-    /** The print going on now, 0 for none, and when it started ([start]'s now). */
+    /** The print going on now, 0 for none, when it started ([start]'s now), and the allowance's epoch then. */
     private var open = 0
     private var since = 0L
+    private var openEpoch = 0
+    /** Photos sent to Claude since the allowance's count last started over ([snapEpoch]). */
+    private var snaps = 0
+    private var snapEpoch = -1
 
     /** True once the prints allowed before an unlock are used up: the pill dims. */
     val spent: Boolean get() = allowance.used >= allowance.maxPrints
@@ -106,6 +111,7 @@ class PrintGate(private val allowance: LockedCanvas) {
                 ticket = if (ticket == Int.MAX_VALUE) 1 else ticket + 1
                 open = ticket
                 since = now
+                openEpoch = allowance.epoch
                 Start.Go(ticket, decision.remaining)
             }
             is LockedCanvas.Decision.Refuse -> Start.Refuse(decision.message)
@@ -122,11 +128,30 @@ class PrintGate(private val allowance: LockedCanvas) {
         if (ticket == 0 || ticket != open) return
         open = 0
         since = 0L
-        if (!went) allowance.refund()
+        // After an unlock the count started over: nothing of the new one is given back.
+        if (!went) allowance.refund(openEpoch)
+    }
+
+    /**
+     * Whether another photo may go to Claude before an unlock. A photo with no dish in it gives
+     * its print back, so without this someone holding the locked phone could keep the camera
+     * and the owner's key busy for as long as they liked.
+     */
+    fun snapsLeft(): Boolean = snapEpoch != allowance.epoch || snaps < MAX_SNAPS
+
+    /** A photo is going to Claude. */
+    fun countSnap() {
+        if (snapEpoch != allowance.epoch) {
+            snapEpoch = allowance.epoch
+            snaps = 0
+        }
+        snaps++
     }
 
     companion object {
-        /** Longer than any print or naming takes, viewfinder included. */
+        /** Longer than any print or naming takes, the viewfinder's own time limit included. */
         const val STALE_MS = 3 * 60_000L
+        /** Photos named by Claude before an unlock, whether or not they printed. */
+        const val MAX_SNAPS = 10
     }
 }

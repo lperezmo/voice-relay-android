@@ -53,6 +53,21 @@ class PrintPillTest {
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = false, cameraAllowed = true, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = true, cameraAllowed = false, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = false))
+        assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true, snapsLeft = false))
+    }
+
+    @Test fun `photos sent to Claude are capped until an unlock, printed or not`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        repeat(PrintGate.MAX_SNAPS) {
+            assertTrue(gate.snapsLeft())
+            gate.countSnap()
+        }
+        assertFalse(gate.snapsLeft())
+        allowance.onUnlock()
+        assertTrue(gate.snapsLeft())
+        gate.countSnap()
+        assertTrue(gate.snapsLeft())
     }
 
     @Test fun `the stops read Date and Snap, and a one-stop track sits in the middle`() {
@@ -133,13 +148,17 @@ class PrintPillTest {
         assertEquals(1, allowance.used)
     }
 
-    @Test fun `an unlock starts the count over under a print that is still going`() {
+    @Test fun `a print that fails after an unlock gives nothing back from the next locked count`() {
         val allowance = LockedCanvas()
         val gate = PrintGate(allowance)
         val g = go(gate, 1_000L)
         allowance.onUnlock()
+        // Locked again, and the canvas prints one meanwhile.
+        allowance.onMatch(enabled = true, locked = true, action = com.lperezmo.voicerelay.glyph.Action.PrintDateLabel)
+        assertEquals(1, allowance.used)
         gate.finish(g.ticket, went = false)
-        assertEquals(0, allowance.used)
+        assertEquals(1, allowance.used)
+        assertFalse(gate.busy(1_001L))
     }
 
     // --- what the line beside the button says ---

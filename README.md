@@ -92,7 +92,8 @@ are off until you turn them on:
   point the phone at the food and tap the big circle (or press a volume key). The photo goes to
   Claude Haiku with your Anthropic key, which names the dish ("Chicken Tortilla Soup"), and the
   label prints with that name and the date and time the photo was taken. Nothing is printed when
-  Claude sees no food or does not answer, and the photo is never saved. Snap shows only once
+  Claude sees no food or does not answer, and the photo is never saved. The viewfinder closes by
+  itself after a minute untouched, and at most 10 photos go to Claude before an unlock. Snap shows only once
   there is an Anthropic key and the camera is allowed; the Print pill's line in the Buttons tab
   asks for the camera (the lock screen cannot). Without Snap the track still opens, with Date
   alone, so a stray tap never prints. The line by the button says how each print went: printed,

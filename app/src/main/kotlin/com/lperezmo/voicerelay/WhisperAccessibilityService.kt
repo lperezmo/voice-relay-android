@@ -156,8 +156,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val printGate = PrintGate(LockedCanvas.shared)
     /** The Snap print whose viewfinder is open ([SnapActivity]), until it says how it ended. */
     private var snapGo: PrintGate.Start.Go? = null
-    /** Names the dish of a Snap photo, then prints it; one at a time. */
-    private val snapWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    /** The Print pill's own prints, apart from Glyph's (FridgeLabels.worker), so they never wait behind those; and Snap's naming. */
+    private val printWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     /**
      * Set by an unlock and cleared once the keyguard reads unlocked or the screen goes off.
      * The keyguard can still read locked for a moment after an unlock, and the Print pill
@@ -475,7 +475,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         instance = null
         destroyed = true
         recentWriter.shutdown() // what is queued still runs
-        snapWorker.shutdown()
+        printWorker.shutdown()
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
@@ -868,6 +868,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         anthropicKey = secrets.getAnthropicKey().isNotBlank(),
         cameraAllowed = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
         hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+        snapsLeft = printGate.snapsLeft(),
     )
 
     /**
@@ -904,7 +905,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             is PrintGate.Start.Go -> when (stop) {
                 PrintStop.DATE -> {
                     showFeedback(PrintStops.PRINTING_DATE, PrintPill.WORKING_MS)
-                    FridgeLabels.printAsync(this, FridgeLabels.dateLabel()) { outcome -> printEnded(start, outcome, null) }
+                    FridgeLabels.printAsync(this, FridgeLabels.dateLabel(), printWorker) { outcome -> printEnded(start, outcome, null) }
                 }
                 PrintStop.SNAP -> openSnap(start)
             }
@@ -959,10 +960,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         snapGo = null
         val key = secrets.getAnthropicKey()
         if (destroyed || key.isBlank()) return snapFailed(go, PrintStops.NO_KEY)
+        printGate.countSnap()
         showFeedback(PrintStops.NAMING, PrintPill.WORKING_MS)
         val app = applicationContext
-        snapWorker.execute {
+        printWorker.execute {
             val answer = AnthropicClient(key, http = DISH_HTTP).nameDish(jpeg)
+            // Tokens are paid for whether or not a dish came of them.
+            if (answer.inputTokens > 0) handler.post { usage.recordText(DishNamer.MODEL, answer.inputTokens, answer.outputTokens) }
             val dish = DishNamer.parse(answer.text)
             if (dish == null) {
                 val why = if (answer.error != null) PrintStops.namingFailed(answer.error) else PrintStops.NO_FOOD
@@ -970,11 +974,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                 handler.post { snapFailed(go, why) }
                 return@execute
             }
-            handler.post {
-                if (destroyed) return@post
-                usage.recordText(DishNamer.MODEL, answer.inputTokens, answer.outputTokens)
-                showFeedback(PrintStops.printingDish(dish), PrintPill.WORKING_MS)
-            }
+            handler.post { if (!destroyed) showFeedback(PrintStops.printingDish(dish), PrintPill.WORKING_MS) }
             val outcome = FridgeLabels.print(app, FridgeLabels.dishLabel(dish, takenAt))
             handler.post { printEnded(go, outcome, dish) }
         }

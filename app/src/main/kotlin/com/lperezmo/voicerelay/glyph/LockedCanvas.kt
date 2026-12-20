@@ -29,13 +29,20 @@ class LockedCanvas(val maxPrints: Int = MAX_PRINTS) {
         private set
 
     /**
+     * Goes up whenever the count starts over (an unlock). A print started before then and
+     * given back after ([refund] with the older value) leaves the new count alone.
+     */
+    var epoch = 0
+        private set
+
+    /**
      * Call at the moment a recognised shape's [action] would run, with the lock state as it
      * is right then. Counts the action when it is allowed to run locked.
      */
     fun onMatch(enabled: Boolean, locked: Boolean, action: Action): Decision {
         if (!locked) {
             // seen unlocked: the count starts over, even if the unlock broadcast was missed
-            used = 0
+            onUnlock()
             return Decision.Unlocked
         }
         if (!enabled || !allowed(action)) return Decision.Refuse(UNLOCK_FIRST)
@@ -44,14 +51,19 @@ class LockedCanvas(val maxPrints: Int = MAX_PRINTS) {
         return Decision.Run(maxPrints - used)
     }
 
-    /** Gives back an action that [onMatch] counted but that could not start. */
-    fun refund() {
+    /**
+     * Gives back an action that [onMatch] counted but that could not start or did not print.
+     * [since] is the [epoch] it was counted in: after an unlock it gives nothing back.
+     */
+    fun refund(since: Int = epoch) {
+        if (since != epoch) return
         if (used > 0) used--
     }
 
     /** The phone was unlocked: the count starts over. */
     fun onUnlock() {
         used = 0
+        epoch++
     }
 
     companion object {
