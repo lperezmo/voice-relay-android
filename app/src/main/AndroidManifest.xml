@@ -26,7 +26,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Print pill: labels print through Fridge Labels' provider, which trusts Voice Relay's
          release key (signature|knownSigner); granted only at install, so Voice Relay installed
-         before such a Fridge Labels gets it on its next install or update. -->
+         before such a Fridge Labels gets it when updated or installed over (not uninstalled). -->
     <uses-permission android:name="com.lperezmo.fridgelabels.permission.API" />
     <!-- Print pill's Snap: the in-app viewfinder over the lock screen. Asked for in the app;
          photos stay in memory. Phones without a camera simply get no Snap. -->

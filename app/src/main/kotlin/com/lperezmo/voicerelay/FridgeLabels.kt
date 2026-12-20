@@ -44,7 +44,7 @@ sealed class LabelOutcome {
  * [PERMISSION], which Fridge Labels defines as signature|knownSigner and grants to apps signed
  * with a key it trusts, Voice Relay's release key among them. Android grants it at install
  * time only, so Voice Relay installed before a Fridge Labels that trusts it has to be
- * reinstalled (or updated) to get it.
+ * updated or installed over (not uninstalled, which deletes its keys) to get it.
  *
  * [print] waits for the printer's answer (up to about a minute), so it never runs on the main
  * thread; [printAsync] runs it on [worker] and answers on the main thread.
@@ -58,7 +58,7 @@ object FridgeLabels {
     private val API_URI: Uri by lazy { Uri.parse("content://$AUTHORITY") }
 
     const val NOT_INSTALLED = "Fridge Labels is not installed"
-    const val NOT_ALLOWED = "Fridge Labels does not let Voice Relay print yet. Update Fridge Labels, then reinstall Voice Relay"
+    const val NOT_ALLOWED = "Fridge Labels does not let Voice Relay print yet. Update Fridge Labels, then update Voice Relay or install it over itself (don't uninstall: that deletes its API keys)"
     const val NO_ANSWER = "Fridge Labels did not answer"
 
     /** Words of Fridge Labels' answer when it kept a label it could not print yet (its PrintService.finish). */

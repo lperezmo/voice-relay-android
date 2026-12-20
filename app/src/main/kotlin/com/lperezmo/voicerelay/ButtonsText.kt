@@ -77,7 +77,7 @@ object ButtonsText {
     /** What a tap on the Print pill's line does: what Snap is missing, or nothing. */
     enum class PrintFix { NONE, API_KEYS, CAMERA }
 
-    const val PRINT_NOT_ALLOWED = "Fridge Labels does not let Voice Relay print yet. Update Fridge Labels, then reinstall Voice Relay."
+    const val PRINT_NOT_ALLOWED = "Fridge Labels does not let Voice Relay print yet. Update Fridge Labels, then update Voice Relay or install it over itself (don't uninstall: that deletes its API keys)."
 
     /**
      * The line under the Print pill's row, and what tapping it does: whether Fridge Labels lets

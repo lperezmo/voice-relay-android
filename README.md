@@ -103,7 +103,8 @@ are off until you turn them on:
   you unlock, a print that fails or is cancelled is given back, and with none left it dims and
   says to unlock. It never shows while the phone is unlocked. Labels go through Fridge Labels'
   print permission, which it gives only to apps signed with a key it trusts: if Voice Relay was
-  installed before a Fridge Labels that trusts it, reinstall Voice Relay (the Buttons tab says so).
+  installed before a Fridge Labels that trusts it, update Voice Relay or install it over itself
+  (don't uninstall it first: that deletes its API keys). The Buttons tab says so.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
