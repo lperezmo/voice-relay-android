@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 
 /**
  * What became of one label sent to Fridge Labels ([FridgeLabels.print]). [went] is true when
- * the label is on paper or on its way there: printed, kept until the printer is turned on, or
+ * the label was printed or is still with Fridge Labels: kept for retry or
  * still printing when Fridge Labels stopped waiting. Only a [Failed] label gives its print back
  * to the lock screen's count.
  */
@@ -26,8 +26,12 @@ sealed class LabelOutcome {
 
     data object Printed : LabelOutcome()
 
-    /** The printer was off or not ready: Fridge Labels kept the label, and prints it once the printer is on. */
-    data object Held : LabelOutcome()
+    /** Fridge Labels kept the label. It can retry automatically or need a manual Retry. */
+    data object Held : LabelOutcome() {
+        fun message(dish: String? = null): String =
+            if (dish == null) "Kept in Fridge Labels. Check if it needs Retry"
+            else "Kept “$dish” in Fridge Labels. Check if it needs Retry"
+    }
 
     /** Fridge Labels was still printing when it stopped waiting; its notification tells how it ended. */
     data object Pending : LabelOutcome()
@@ -130,7 +134,7 @@ object FridgeLabels {
     /**
      * Fridge Labels' answer to `print` as an outcome: its "json" ({"ok": true}, {"ok": false,
      * "message": ...}, or {"ok": null} while still printing) or its "error". A label it kept
-     * for when the printer is on comes back as not ok, with a message saying it is kept.
+     * for retry comes back as not ok, with a message saying it is kept.
      */
     fun outcome(json: String?, error: String?): LabelOutcome {
         if (error != null) return LabelOutcome.Failed(reason(error))

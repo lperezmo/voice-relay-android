@@ -115,7 +115,7 @@ object Actions {
      * Sends one date label to Fridge Labels ([FridgeLabels.printAsync]). False, after a toast,
      * when it cannot even be asked: Fridge Labels missing, or not letting Voice Relay print. The
      * answer comes later: a label that did not print says why and calls [onFailed] (the locked
-     * canvas gives its print back); one kept until the printer is on says so.
+     * canvas gives its print back); a held label stays counted and tells the user where to check.
      */
     private fun printDateLabel(context: Context, onFailed: (() -> Unit)?): Boolean {
         FridgeLabels.notReady(context)?.let { return false.also { _ -> toast(context, "$it.") } }
@@ -125,7 +125,7 @@ object Actions {
                     toast(context, "Not printed: ${outcome.reason}.")
                     onFailed?.invoke()
                 }
-                LabelOutcome.Held -> toast(context, "Printer off: the label prints once it is on.")
+                LabelOutcome.Held -> toast(context, "${LabelOutcome.Held.message()}.")
                 LabelOutcome.Printed, LabelOutcome.Pending -> Unit
             }
         }

@@ -54,11 +54,10 @@ object PrintStops {
      */
     fun result(outcome: LabelOutcome, dish: String?, remaining: Int): String {
         val what = if (dish == null) "a date label" else "“$dish”"
-        val kept = if (dish == null) "the label" else what
         val tail = if (remaining > 0) ". $remaining more before you must unlock" else ". Unlock to print more"
         return when (outcome) {
             LabelOutcome.Printed -> "Printed $what$tail"
-            LabelOutcome.Held -> "Printer off: $kept prints once it is on$tail"
+            LabelOutcome.Held -> "${LabelOutcome.Held.message(dish)}$tail"
             LabelOutcome.Pending -> "Sent $what, still printing$tail"
             is LabelOutcome.Failed -> "Not printed: ${outcome.reason}"
         }

@@ -167,11 +167,11 @@ class PrintPillTest {
         assertEquals("Printed a date label. 4 more before you must unlock", PrintStops.result(LabelOutcome.Printed, null, 4))
         assertEquals("Printed “Pad Thai”. Unlock to print more", PrintStops.result(LabelOutcome.Printed, "Pad Thai", 0))
         assertEquals(
-            "Printer off: the label prints once it is on. 2 more before you must unlock",
+            "Kept in Fridge Labels. Check if it needs Retry. 2 more before you must unlock",
             PrintStops.result(LabelOutcome.Held, null, 2),
         )
         assertEquals(
-            "Printer off: “Pad Thai” prints once it is on. 2 more before you must unlock",
+            "Kept “Pad Thai” in Fridge Labels. Check if it needs Retry. 2 more before you must unlock",
             PrintStops.result(LabelOutcome.Held, "Pad Thai", 2),
         )
         assertEquals("Sent a date label, still printing. 1 more before you must unlock", PrintStops.result(LabelOutcome.Pending, null, 1))

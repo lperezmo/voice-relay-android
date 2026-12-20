@@ -110,12 +110,22 @@ class DateLabelActionTest {
         assertEquals("Not printed: The printer's lid is open.", ShadowToast.getTextOfLatestToast())
     }
 
-    @Test fun `a label kept for when the printer is on is not a failure`() = withActivity(installed = true, allowed = true) { activity ->
+    @Test fun `an automatically kept label stays counted without promising a print`() = withActivity(installed = true, allowed = true) { activity ->
         FakeLabels.answer = """{"ok":false,"message":"Printer not found. The label is kept and prints by itself when the printer is turned on (or tap Retry on the phone)."}"""
         var failed = 0
         assertTrue(Actions.run(activity, Action.PrintDateLabel) { failed++ })
         idle()
         assertEquals(0, failed)
-        assertEquals("Printer off: the label prints once it is on.", ShadowToast.getTextOfLatestToast())
+        assertEquals("Kept in Fridge Labels. Check if it needs Retry.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `a manually kept label points to Retry without refunding the print`() = withActivity(installed = true, allowed = true) { activity ->
+        FakeLabels.answer = """{"ok":false,"message":"The roll ran out. The label is kept: tap Retry on the phone (notification or Fridge Labels) once the printer is ready."}"""
+        var failed = 0
+        assertTrue(Actions.run(activity, Action.PrintDateLabel) { failed++ })
+        idle()
+        assertEquals(1, FakeLabels.calls.size)
+        assertEquals(0, failed)
+        assertEquals("Kept in Fridge Labels. Check if it needs Retry.", ShadowToast.getTextOfLatestToast())
     }
 }

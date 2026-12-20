@@ -13,13 +13,20 @@ class FridgeLabelsTest {
         assertTrue(LabelOutcome.Printed.went)
     }
 
-    @Test fun `a label kept until the printer is on counts as gone out, with a note`() {
+    @Test fun `both automatic and manual holds stay counted without promising automatic printing`() {
         val kept = """{"ok":false,"message":"Printer not found. The label is kept and prints by itself when the printer is turned on (or tap Retry on the phone)."}"""
         assertEquals(LabelOutcome.Held, FridgeLabels.outcome(kept, null))
         val retry = """{"ok":false,"message":"Printer off? The label is kept: tap Retry on the phone (notification or Fridge Labels) once the printer is ready."}"""
         assertEquals(LabelOutcome.Held, FridgeLabels.outcome(retry, null))
         assertEquals(LabelOutcome.Held, FridgeLabels.outcome("""{"ok":false,"held":true,"message":"Waiting"}""", null))
-        assertTrue(LabelOutcome.Held.went)
+        for (answer in listOf(kept, retry)) {
+            val outcome = FridgeLabels.outcome(answer, null)
+            assertTrue(outcome.went)
+            assertEquals(
+                "Kept in Fridge Labels. Check if it needs Retry. 2 more before you must unlock",
+                PrintStops.result(outcome, null, 2),
+            )
+        }
     }
 
     @Test fun `still printing when Fridge Labels stopped waiting counts as gone out`() {

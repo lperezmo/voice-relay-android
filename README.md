@@ -96,9 +96,9 @@ are off until you turn them on:
   itself after a minute untouched, and at most 10 photos go to Claude before an unlock. Snap shows only once
   there is an Anthropic key and the camera is allowed; the Print pill's line in the Buttons tab
   asks for the camera (the lock screen cannot). Without Snap the track still opens, with Date
-  alone, so a stray tap never prints. The line by the button says how each print went: printed,
-  or "Printer off" when the printer is off, and then Fridge Labels keeps the label and prints it
-  once the printer is turned on. After a label goes out the pill shows a check and a gold line
+  alone, so a stray tap never prints. The line by the button says whether the label was printed,
+  is still printing, was kept in Fridge Labels, or failed. For a kept label, check Fridge Labels
+  to see whether it needs Retry. After a label goes out the pill shows a check and a gold line
   that drains for 2 seconds. It shares the lock screen's count with Glyph: 5 labels at most until
   you unlock, a print that fails or is cancelled is given back, and with none left it dims and
   says to unlock. It never shows while the phone is unlocked. Labels go through Fridge Labels'
