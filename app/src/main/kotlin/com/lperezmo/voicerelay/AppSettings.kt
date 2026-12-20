@@ -152,6 +152,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("timer_pill", true)
         set(v) = prefs.edit().putBoolean("timer_pill", v).apply()
 
+    /** Keep the timers set in the last week ([TimerHistory]) so one can be looked up later. Off by default. */
+    var keepTimerHistory: Boolean
+        get() = prefs.getBoolean("keep_timer_history", DEFAULT_KEEP_TIMER_HISTORY)
+        set(v) = prefs.edit().putBoolean("keep_timer_history", v).apply()
+
     /**
      * A pencil (type a name) and a microphone (say a name) beside each timer in the timer
      * panel. The microphone also needs an OpenAI key. Off by default ([DEFAULT_TIMER_RENAME]).
@@ -432,6 +437,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_GLYPH_BUILT_IN = true
         const val DEFAULT_ASK_PAGE = false
         const val DEFAULT_TIMER_RENAME = false
+        const val DEFAULT_KEEP_TIMER_HISTORY = false
         const val DEFAULT_POWER_BUTTON_STOPS_RING = true
         const val DEFAULT_ROTATE_DOT = false
         const val DEFAULT_THEME_MODE = "system"

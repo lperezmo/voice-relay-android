@@ -112,6 +112,9 @@ different, and it is the only time the wake word listener sends audio anywhere:
 
 Nothing is recorded or sent for the timer phrase unless it was heard. The timers themselves (label and
 end time) are kept on the phone; they are only sent, as above, with a request after the phrase.
+With **Keep timer history** on (off by default), each timer's name and when it was set, ended and
+was stopped are also kept on the phone for 7 days. The history is never sent anywhere, and turning it
+off deletes it.
 The logs record timings, sizes and how many timers were set or cancelled, never what you said or
 what was answered. With either key missing, the phrase records and
 sends nothing; it shows one notification saying which keys it needs.
