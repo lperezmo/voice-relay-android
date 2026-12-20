@@ -113,11 +113,13 @@ class PrintPillTest {
         val allowance = LockedCanvas()
         val gate = PrintGate(allowance)
         val g = go(gate, 1_000L)
-        gate.finish(g.ticket, went = LabelOutcome.Held.went)
-        assertEquals(1, allowance.used)
+        gate.finish(g.ticket, went = LabelOutcome.Held(auto = true, reason = "Printer not found").went)
+        val k = go(gate, 1_500L)
+        gate.finish(k.ticket, went = LabelOutcome.Held(auto = false, reason = "The printer's lid is open").went)
+        assertEquals(2, allowance.used)
         val h = go(gate, 2_000L)
         gate.finish(h.ticket, went = LabelOutcome.Pending.went)
-        assertEquals(2, allowance.used)
+        assertEquals(3, allowance.used)
     }
 
     @Test fun `one print at a time, and a second finish changes nothing`() {
@@ -168,11 +170,19 @@ class PrintPillTest {
         assertEquals("Printed “Pad Thai”. Unlock to print more", PrintStops.result(LabelOutcome.Printed, "Pad Thai", 0))
         assertEquals(
             "Printer off: the label prints once it is on. 2 more before you must unlock",
-            PrintStops.result(LabelOutcome.Held, null, 2),
+            PrintStops.result(LabelOutcome.Held(auto = true, reason = "Printer not found"), null, 2),
         )
         assertEquals(
             "Printer off: “Pad Thai” prints once it is on. 2 more before you must unlock",
-            PrintStops.result(LabelOutcome.Held, "Pad Thai", 2),
+            PrintStops.result(LabelOutcome.Held(auto = true, reason = "Printer not found"), "Pad Thai", 2),
+        )
+        assertEquals(
+            "Roll ran out: “Pad Thai” is kept, tap Retry in Fridge Labels. 2 more before you must unlock",
+            PrintStops.result(LabelOutcome.Held(auto = false, reason = "Roll ran out"), "Pad Thai", 2),
+        )
+        assertEquals(
+            "The printer's lid is open: the label is kept, tap Retry in Fridge Labels. Unlock to print more",
+            PrintStops.result(LabelOutcome.Held(auto = false, reason = "The printer's lid is open"), null, 0),
         )
         assertEquals("Sent a date label, still printing. 1 more before you must unlock", PrintStops.result(LabelOutcome.Pending, null, 1))
         assertEquals("Not printed: Busy", PrintStops.result(LabelOutcome.Failed("Busy"), "Pad Thai", 3))

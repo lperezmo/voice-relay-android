@@ -118,4 +118,13 @@ class DateLabelActionTest {
         assertEquals(0, failed)
         assertEquals("Printer off: the label prints once it is on.", ShadowToast.getTextOfLatestToast())
     }
+
+    @Test fun `a label kept for Retry says why and to tap Retry, and is not a failure`() = withActivity(installed = true, allowed = true) { activity ->
+        FakeLabels.answer = """{"ok":false,"message":"The printer's lid is open. Close it. The label is kept: tap Retry on the phone (notification or Fridge Labels) once the printer is ready."}"""
+        var failed = 0
+        assertTrue(Actions.run(activity, Action.PrintDateLabel) { failed++ })
+        idle()
+        assertEquals(0, failed)
+        assertEquals("The printer's lid is open: the label is kept, tap Retry in Fridge Labels.", ShadowToast.getTextOfLatestToast())
+    }
 }

@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 
 /**
  * What became of one label sent to Fridge Labels ([FridgeLabels.print]). [went] is true when
- * the label is on paper or on its way there: printed, kept until the printer is turned on, or
+ * the label is on paper or on its way there: printed, kept by Fridge Labels (to print by itself or on Retry), or
  * still printing when Fridge Labels stopped waiting. Only a [Failed] label gives its print back
  * to the lock screen's count.
  */
@@ -26,8 +26,16 @@ sealed class LabelOutcome {
 
     data object Printed : LabelOutcome()
 
-    /** The printer was off or not ready: Fridge Labels kept the label, and prints it once the printer is on. */
-    data object Held : LabelOutcome()
+    /**
+     * Fridge Labels kept the label. [auto]: the printer was off or not found, and it prints by
+     * itself once the printer is turned on. Otherwise (lid open, roll out, stopped part way) it
+     * waits for Retry in Fridge Labels, and [reason] (short, like [Failed]'s) says why.
+     */
+    data class Held(val auto: Boolean, val reason: String) : LabelOutcome() {
+        /** The line for this kept label, [what] being "the label" or the dish in quotes. */
+        fun line(what: String): String =
+            if (auto) "Printer off: $what prints once it is on" else "$reason: $what is kept, tap Retry in Fridge Labels"
+    }
 
     /** Fridge Labels was still printing when it stopped waiting; its notification tells how it ended. */
     data object Pending : LabelOutcome()
@@ -63,6 +71,10 @@ object FridgeLabels {
 
     /** Words of Fridge Labels' answer when it kept a label it could not print yet (its PrintService.finish). */
     private const val KEPT_WORDS = "label is kept"
+    /** Words of that answer when the kept label also prints by itself once the printer is turned on. */
+    private const val AUTO_WORDS = "prints by itself"
+    /** The "The" of "The label is kept", left over at the end of the reason before it. */
+    private val THE_AT_END = Regex("""(?i)\s*\bthe\s*$""")
     /** How much of Fridge Labels' own reason is shown beside the button. */
     private const val REASON_CHARS = 90
     private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
@@ -130,7 +142,8 @@ object FridgeLabels {
     /**
      * Fridge Labels' answer to `print` as an outcome: its "json" ({"ok": true}, {"ok": false,
      * "message": ...}, or {"ok": null} while still printing) or its "error". A label it kept
-     * for when the printer is on comes back as not ok, with a message saying it is kept.
+     * comes back as not ok, with a message saying it is kept, and whether it prints by itself
+     * when the printer is turned on or waits for Retry: the reply has no field for either.
      */
     fun outcome(json: String?, error: String?): LabelOutcome {
         if (error != null) return LabelOutcome.Failed(reason(error))
@@ -145,9 +158,17 @@ object FridgeLabels {
         return when {
             o.isNull("ok") -> LabelOutcome.Pending
             o.optBoolean("ok") -> LabelOutcome.Printed
-            o.optBoolean("held") || message.contains(KEPT_WORDS, ignoreCase = true) -> LabelOutcome.Held
+            o.optBoolean("held") || message.contains(KEPT_WORDS, ignoreCase = true) -> held(message)
             else -> LabelOutcome.Failed(reason(message))
         }
+    }
+
+    /** A kept label: by itself when the message says so, and the reason from before "The label is kept". */
+    private fun held(message: String): LabelOutcome.Held {
+        val auto = message.contains(AUTO_WORDS, ignoreCase = true)
+        val before = message.indexOf(KEPT_WORDS, ignoreCase = true).let { if (it < 0) message else message.take(it) }
+        val why = THE_AT_END.replace(before, "").trimEnd('.', '?', '!', ':', ' ')
+        return LabelOutcome.Held(auto, if (why.isEmpty()) "Not printed" else reason(why).trimEnd('?', '!', ':'))
     }
 
     /** Fridge Labels' reason, its first sentence only, short enough for the line beside the button. */

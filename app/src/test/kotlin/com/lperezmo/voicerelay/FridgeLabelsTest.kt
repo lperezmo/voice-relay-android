@@ -13,13 +13,23 @@ class FridgeLabelsTest {
         assertTrue(LabelOutcome.Printed.went)
     }
 
-    @Test fun `a label kept until the printer is on counts as gone out, with a note`() {
+    @Test fun `a label kept until the printer is on prints by itself and counts as gone out`() {
         val kept = """{"ok":false,"message":"Printer not found. The label is kept and prints by itself when the printer is turned on (or tap Retry on the phone)."}"""
-        assertEquals(LabelOutcome.Held, FridgeLabels.outcome(kept, null))
-        val retry = """{"ok":false,"message":"Printer off? The label is kept: tap Retry on the phone (notification or Fridge Labels) once the printer is ready."}"""
-        assertEquals(LabelOutcome.Held, FridgeLabels.outcome(retry, null))
-        assertEquals(LabelOutcome.Held, FridgeLabels.outcome("""{"ok":false,"held":true,"message":"Waiting"}""", null))
-        assertTrue(LabelOutcome.Held.went)
+        val held = FridgeLabels.outcome(kept, null)
+        assertEquals(LabelOutcome.Held(auto = true, reason = "Printer not found"), held)
+        assertTrue(held.went)
+    }
+
+    @Test fun `a label kept for Retry says why and counts as gone out`() {
+        // Fridge Labels' PrintService.finish for a kept label that does not print by itself.
+        val lid = """{"ok":false,"message":"The printer's lid is open. Close it. The label is kept: tap Retry on the phone (notification or Fridge Labels) once the printer is ready."}"""
+        val held = FridgeLabels.outcome(lid, null)
+        assertEquals(LabelOutcome.Held(auto = false, reason = "The printer's lid is open"), held)
+        assertTrue(held.went)
+        val off = """{"ok":false,"message":"Printer off? The label is kept: tap Retry on the phone (notification or Fridge Labels) once the printer is ready."}"""
+        assertEquals(LabelOutcome.Held(auto = false, reason = "Printer off"), FridgeLabels.outcome(off, null))
+        assertEquals(LabelOutcome.Held(auto = false, reason = "Waiting"), FridgeLabels.outcome("""{"ok":false,"held":true,"message":"Waiting"}""", null))
+        assertEquals(LabelOutcome.Held(auto = false, reason = "Not printed"), FridgeLabels.outcome("""{"ok":false,"held":true,"message":""}""", null))
     }
 
     @Test fun `still printing when Fridge Labels stopped waiting counts as gone out`() {

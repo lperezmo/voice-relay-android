@@ -58,7 +58,7 @@ object PrintStops {
         val tail = if (remaining > 0) ". $remaining more before you must unlock" else ". Unlock to print more"
         return when (outcome) {
             LabelOutcome.Printed -> "Printed $what$tail"
-            LabelOutcome.Held -> "Printer off: $kept prints once it is on$tail"
+            is LabelOutcome.Held -> outcome.line(kept) + tail
             LabelOutcome.Pending -> "Sent $what, still printing$tail"
             is LabelOutcome.Failed -> "Not printed: ${outcome.reason}"
         }
