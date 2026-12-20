@@ -41,9 +41,12 @@ object TimerHistory {
     const val KEEP_MS = KEEP_DAYS * 24 * 60 * 60_000L
     const val MAX = 200
 
-    /** [list] without what was set more than [KEEP_MS] ago, cut to [MAX]. */
+    /** Measure from the original start. A clock rollback can put a start in the future. */
     fun prune(list: List<PastTimer>, now: Long): List<PastTimer> =
-        list.filter { now - it.setAt < KEEP_MS }.take(MAX)
+        list.filter { it.setAt > now - KEEP_MS && it.setAt <= now && it.setAt <= Long.MAX_VALUE - KEEP_MS }.take(MAX)
+
+    /** The phone clock may have changed between starts, so the oldest need not come last. */
+    fun nextExpiry(kept: List<PastTimer>): Long? = kept.minOfOrNull { it.setAt }?.plus(KEEP_MS)
 
     /** A timer was started at [now]. */
     fun started(list: List<PastTimer>, entry: TimerEntry, now: Long): List<PastTimer> =
@@ -80,19 +83,20 @@ object TimerHistory {
         )
     }.toString()
 
-    /** An unreadable list is an empty one. */
-    fun fromJson(json: String?): List<PastTimer> {
+    /** Restore only unexpired entries. An unreadable list is an empty one. */
+    fun fromJson(json: String?, now: Long): List<PastTimer> {
         if (json.isNullOrBlank()) return emptyList()
         return try {
             val array = JSONArray(json)
-            (0 until array.length()).map { i ->
+            val entries = (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
                 PastTimer(
                     o.getInt("id"), o.getString("label"), o.getLong("setAt"), o.getLong("endsAt"), o.optLong("total", 0),
                     if (o.has("closedAt")) o.getLong("closedAt") else null,
                     if (o.has("rangAt")) o.getLong("rangAt") else null,
                 )
-            }.take(MAX)
+            }
+            prune(entries, now)
         } catch (_: Exception) {
             emptyList()
         }
@@ -182,7 +186,7 @@ object TimerHistory {
 
     /** Under the switch. */
     fun switchNote(on: Boolean): String =
-        if (on) "On. Timers set in the last $KEEP_DAYS days are kept on this phone."
+        if (on) "On. Shows up to $MAX timers set in the last $KEEP_DAYS days on this phone."
         else "Off. A timer is forgotten once it is stopped."
 
     /** Under the row that opens the list. */
@@ -193,5 +197,5 @@ object TimerHistory {
     }
 
     const val CARD_NOTE = "Each timer's name, when it was set, when it ended and when you stopped it. " +
-        "Turning this off deletes the list."
+        "Android may delay cleanup. Turning this off deletes the list."
 }

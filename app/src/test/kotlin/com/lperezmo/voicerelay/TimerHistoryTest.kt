@@ -27,10 +27,35 @@ class TimerHistoryTest {
         assertEquals(listOf("Tea", "Pasta"), list.map { it.label })
     }
 
-    @Test fun `a timer set more than seven days ago is dropped`() {
+    @Test fun `a timer expires exactly seven days after it was set`() {
         val list = started()
         assertEquals(1, TimerHistory.prune(list, set + TimerHistory.KEEP_MS - 1).size)
         assertTrue(TimerHistory.prune(list, set + TimerHistory.KEEP_MS).isEmpty())
+    }
+
+    @Test fun `a clock rollback discards future starts even on restore`() {
+        val current = started().single()
+        val entries = listOf(current.copy(setAt = set + 1), current.copy(setAt = Long.MAX_VALUE), current)
+        assertEquals(listOf(current), TimerHistory.prune(entries, set))
+        assertEquals(listOf(current), TimerHistory.fromJson(TimerHistory.toJson(entries), set))
+    }
+
+    @Test fun `restore drops expired starts before capping and schedules the earliest surviving start`() {
+        val first = started().single()
+        val recent = (1..TimerHistory.MAX + 1).map { first.copy(id = it, setAt = set + it) }
+        val saved = listOf(first.copy(closedAt = set + TimerHistory.KEEP_MS - 1)) + recent
+        val kept = TimerHistory.fromJson(TimerHistory.toJson(saved), set + TimerHistory.KEEP_MS)
+        assertEquals(recent.take(TimerHistory.MAX), kept)
+        assertEquals(set + TimerHistory.KEEP_MS + 1, TimerHistory.nextExpiry(kept))
+        assertEquals(null, TimerHistory.nextExpiry(emptyList()))
+    }
+
+    @Test fun `renaming extending and stopping do not extend retention`() {
+        val changed = TimerHistory.closed(listOf(again().copy(label = "Tea")), pasta.id, set + 40 * min)
+        val expiry = set + TimerHistory.KEEP_MS
+        assertEquals(expiry, TimerHistory.nextExpiry(changed))
+        assertEquals(changed, TimerHistory.fromJson(TimerHistory.toJson(changed), expiry - 1))
+        assertTrue(TimerHistory.fromJson(TimerHistory.toJson(changed), expiry).isEmpty())
     }
 
     @Test fun `no more than the cap is kept`() {
@@ -100,13 +125,13 @@ class TimerHistoryTest {
 
     @Test fun `the list survives being saved and read back`() {
         val list = TimerHistory.closed(TimerHistory.started(started(), pasta.copy(id = 8, label = "Tea"), set), 7, set + min) + again()
-        assertEquals(list, TimerHistory.fromJson(TimerHistory.toJson(list)))
+        assertEquals(list, TimerHistory.fromJson(TimerHistory.toJson(list), set + min))
     }
 
     @Test fun `an unreadable list is an empty one`() {
-        assertTrue(TimerHistory.fromJson(null).isEmpty())
-        assertTrue(TimerHistory.fromJson("not json").isEmpty())
-        assertTrue(TimerHistory.fromJson("[{\"id\":1}]").isEmpty())
+        assertTrue(TimerHistory.fromJson(null, set).isEmpty())
+        assertTrue(TimerHistory.fromJson("not json", set).isEmpty())
+        assertTrue(TimerHistory.fromJson("[{\"id\":1}]", set).isEmpty())
     }
 
     @Test fun `lengths of time read in words`() {

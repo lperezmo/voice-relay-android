@@ -154,7 +154,11 @@ class AppSettings(context: Context) {
 
     /** Keep the timers set in the last week ([TimerHistory]) so one can be looked up later. Off by default. */
     var keepTimerHistory: Boolean
-        get() = prefs.getBoolean("keep_timer_history", DEFAULT_KEEP_TIMER_HISTORY)
+        get() = try {
+            prefs.getBoolean("keep_timer_history", DEFAULT_KEEP_TIMER_HISTORY)
+        } catch (_: ClassCastException) {
+            false // A malformed preference is not consent.
+        }
         set(v) = prefs.edit().putBoolean("keep_timer_history", v).apply()
 
     /**

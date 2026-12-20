@@ -29,14 +29,17 @@ import java.util.concurrent.CopyOnWriteArraySet
  */
 class TimerController private constructor(private val context: Context) {
 
-    private val prefs = context.getSharedPreferences("timers", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private var book = Timers.fromJson(prefs.getString(KEY_BOOK, null))
+    private var book = Timers.fromJson(prefs.all[KEY_BOOK] as? String)
     private val settings = AppSettings(context)
     /** The timer history ([TimerHistory]); only added to while it is turned on. */
-    private var past = TimerHistory.fromJson(prefs.getString(KEY_HISTORY, null))
+    private var past = emptyList<PastTimer>()
+    /** checkDue needs the deadline even when Android refused the alarm. */
+    private var historyExpiry: Long? = null
+    private var cleanupArmed = false
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     /** Only used when notifications are off, so a finished timer is still heard. */
     private var ringtone: Ringtone? = null
@@ -72,6 +75,15 @@ class TimerController private constructor(private val context: Context) {
     private val powerButton = TimerPowerButton(context, this)
 
     init {
+        if (prefs.contains(KEY_HISTORY)) {
+            // Compare against storage so even a wholly expired, unreadable or disabled
+            // history is removed when the in-memory list starts out empty.
+            val saved = prefs.all[KEY_HISTORY] as? String
+            if (settings.keepTimerHistory) past = TimerHistory.fromJson(saved, now())
+            if (past.isEmpty() || TimerHistory.toJson(past) != saved) writeHistory()
+            historyExpiry = TimerHistory.nextExpiry(past)
+            scheduleHistoryCleanup(historyExpiry)
+        }
         // A timer may already be ringing when the app starts again.
         main.post { powerButton.refresh() }
     }
@@ -103,8 +115,8 @@ class TimerController private constructor(private val context: Context) {
     @Synchronized fun start(seconds: Long, label: String? = null): TimerEntry {
         val (next, entry) = book.start(now(), seconds, label)
         save(next)
-        keep { TimerHistory.started(it, entry, entry.endsAt - entry.totalMs) }
         schedule(entry)
+        keep { TimerHistory.started(it, entry, entry.endsAt - entry.totalMs) }
         Log.i(TAG, "Timer: started #${entry.id}, ${(entry.endsAt - now()) / 1000} s, exact alarm ${exactAlarms}")
         return entry
     }
@@ -126,8 +138,8 @@ class TimerController private constructor(private val context: Context) {
         val entry = book.find(id) ?: return null
         silenced -= id
         save(book.remove(id))
-        keep { TimerHistory.closed(it, id, now()) }
         alarms.cancel(alarmIntent(id))
+        keep { TimerHistory.closed(it, id, now()) }
         notifications.cancel(NOTIFICATION_TAG, id)
         quietIfNothingRings(id)
         Log.i(TAG, "Timer: stopped #$id")
@@ -155,29 +167,59 @@ class TimerController private constructor(private val context: Context) {
 
     /** The timers set in the last week, newest first. Empty while the history is off. */
     @Synchronized fun history(): List<PastTimer> {
-        saveHistory(TimerHistory.prune(past, now()))
+        keep { it }
         return past
     }
 
-    @Synchronized fun deleteFromHistory(id: Int) = saveHistory(TimerHistory.remove(past, id))
+    @Synchronized fun deleteFromHistory(id: Int) = keep { TimerHistory.remove(it, id) }
 
-    @Synchronized fun clearHistory() = saveHistory(emptyList())
+    @Synchronized fun clearHistory() = keep { emptyList() }
+
+    /** Serialize consent with start so a timer already being started stays out. */
+    @Synchronized fun turnOnHistory() {
+        settings.keepTimerHistory = true
+    }
 
     /** Turns the history off and deletes it, as one step, so a timer stopped meanwhile is not written back. */
     @Synchronized fun turnOffHistory() {
         settings.keepTimerHistory = false
-        saveHistory(emptyList())
+        clearHistory()
     }
 
-    /** Changes the history, if it is on. Caller holds the lock. */
-    private fun keep(change: (List<PastTimer>) -> List<PastTimer>) {
-        if (settings.keepTimerHistory) saveHistory(TimerHistory.prune(change(past), now()))
+    /** Also re-arm an unchanged list after a restart or an early/stale broadcast. */
+    @Synchronized internal fun pruneHistory() = keep(rearm = true) { it }
+
+    /** Every change, including deletion, goes through the same age and opt-in check under the lock. */
+    private fun keep(rearm: Boolean = false, change: (List<PastTimer>) -> List<PastTimer>) {
+        val next = if (settings.keepTimerHistory) TimerHistory.prune(change(past), now()) else emptyList()
+        if (next != past) {
+            past = next
+            writeHistory()
+        }
+        val expiry = TimerHistory.nextExpiry(past)
+        if (expiry != historyExpiry || (expiry != null && (rearm || !cleanupArmed))) {
+            historyExpiry = expiry
+            scheduleHistoryCleanup(expiry)
+        }
     }
 
-    private fun saveHistory(next: List<PastTimer>) {
-        if (next == past) return
-        past = next
-        prefs.edit().putString(KEY_HISTORY, TimerHistory.toJson(next)).apply()
+    private fun writeHistory() {
+        val editor = prefs.edit()
+        if (past.isEmpty()) editor.remove(KEY_HISTORY) else editor.putString(KEY_HISTORY, TimerHistory.toJson(past))
+        editor.apply()
+    }
+
+    /** One inexact, non-waking alarm. Its action is separate from every live timer's alarm. */
+    private fun scheduleHistoryCleanup(at: Long?) {
+        cleanupArmed = false
+        try {
+            val pending = receiverIntent(ACTION_PRUNE_HISTORY, 0)
+            if (at == null) alarms.cancel(pending) else alarms.set(AlarmManager.RTC, at, pending)
+            cleanupArmed = at != null
+        } catch (_: RuntimeException) {
+            // The next history access or resume retries, even if the deadline is unchanged.
+            Log.w(TAG, "Timer history cleanup could not be scheduled")
+        }
     }
 
     /**
@@ -229,7 +271,9 @@ class TimerController private constructor(private val context: Context) {
 
     /** Rings every timer whose end has come. Safe to call at any time; each timer rings once. */
     @Synchronized fun checkDue() {
-        val due = book.due(now())
+        val now = now()
+        if (historyExpiry?.let { it <= now } == true) pruneHistory()
+        val due = book.due(now)
         if (due.isEmpty()) return
         save(book.markRung(due.map { it.id }))
         for (entry in due) ring(entry)
@@ -239,6 +283,7 @@ class TimerController private constructor(private val context: Context) {
     @Synchronized fun resume() {
         val now = now()
         for (entry in book.list) if (!entry.done(now)) schedule(entry)
+        pruneHistory()
         checkDue()
     }
 
@@ -258,6 +303,18 @@ class TimerController private constructor(private val context: Context) {
 
     private fun schedule(entry: TimerEntry) {
         val pending = alarmIntent(entry.id)
+        try {
+            setLiveAlarm(entry, pending)
+        } catch (e: IllegalStateException) {
+            // At Android's per-app alarm limit, yield the cleanup slot and retry once.
+            // Even a refused replacement can leave the previous alarm in place.
+            if (historyExpiry == null) throw e
+            scheduleHistoryCleanup(null)
+            setLiveAlarm(entry, pending)
+        }
+    }
+
+    private fun setLiveAlarm(entry: TimerEntry, pending: PendingIntent) {
         try {
             if (alarms.canScheduleExactAlarms()) {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.endsAt, pending)
@@ -380,6 +437,7 @@ class TimerController private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "VoiceRelay"
+        private const val PREFS = "timers"
         private const val KEY_BOOK = "book"
         private const val KEY_HISTORY = "history"
         private const val CHANNEL = "timer_done"
@@ -392,6 +450,7 @@ class TimerController private constructor(private val context: Context) {
         private const val JUST_RUNG_MS = 5_000L
         /** Leeway for a ringtone minute that ends a moment early or late on a busy main thread. */
         private const val RINGTONE_SLACK_MS = 1_000L
+        internal const val ACTION_PRUNE_HISTORY = "com.lperezmo.voicerelay.PRUNE_TIMER_HISTORY"
         const val ACTION_FIRE = "com.lperezmo.voicerelay.TIMER_FIRE"
         const val ACTION_STOP = "com.lperezmo.voicerelay.TIMER_STOP"
         /** The "is done" notification was swiped away. */
@@ -401,19 +460,25 @@ class TimerController private constructor(private val context: Context) {
         @SuppressLint("StaticFieldLeak") // holds the application context only
         @Volatile private var instance: TimerController? = null
 
+        /** Bring up the controller on process start only if there is saved history to maintain. */
+        internal fun restoreHistory(context: Context) {
+            if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(KEY_HISTORY)) get(context)
+        }
+
         fun get(context: Context): TimerController = instance ?: synchronized(this) {
             instance ?: TimerController(context.applicationContext).also { instance = it }
         }
     }
 }
 
-/** A timer's alarm went off, Stop was tapped on its notification or it was swiped away, or the permission for exact alarms changed. */
+/** Timer alarms and notification actions, permission changes and the separate history cleanup. */
 class TimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val timers = TimerController.get(context)
         when (intent.action) {
             // Exact alarms were just allowed or taken away: set every alarm again the way that is allowed now.
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> timers.resume()
+            TimerController.ACTION_PRUNE_HISTORY -> timers.pruneHistory()
             TimerController.ACTION_FIRE -> timers.checkDue()
             TimerController.ACTION_STOP -> timers.stop(intent.getIntExtra(TimerController.EXTRA_ID, -1))
             TimerController.ACTION_SILENCED -> timers.silence(intent.getIntExtra(TimerController.EXTRA_ID, -1))

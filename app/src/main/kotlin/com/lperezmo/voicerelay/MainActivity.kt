@@ -135,9 +135,15 @@ class MainActivity : AppCompatActivity(), SettingsHost {
 
     override fun onResume() {
         super.onResume()
+        TimerController.get(this).pruneHistory()
         refresh()
         // Back from Modify system settings: the brightness pill drops its dim look once allowed.
         WhisperAccessibilityService.instance?.refreshVolumePill()
+    }
+
+    override fun onStop() {
+        dialogs.dismissTimerHistory()
+        super.onStop()
     }
 
     override fun onDestroy() {
