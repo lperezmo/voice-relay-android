@@ -35,6 +35,14 @@
         <item name="windowNoTitle">true</item>
     </style>
 
+    <!-- SnapActivity: the camera's picture edge to edge, on black, light bars over it. -->
+    <style name="Theme.VoiceRelay.Snap" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
     <!-- WakeControlActivity: runs and finishes without drawing anything. -->
     <style name="Theme.VoiceRelay.Invisible" parent="android:Theme.Translucent.NoTitleBar">
         <item name="android:windowAnimationStyle">@null</item>

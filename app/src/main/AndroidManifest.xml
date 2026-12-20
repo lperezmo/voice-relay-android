@@ -24,6 +24,16 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Wake word: "Display over other apps" lets it open Claude from the background. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Print pill: labels print through Fridge Labels' provider, which trusts Voice Relay's
+         release key (signature|knownSigner); granted only at install, so Voice Relay installed
+         before such a Fridge Labels gets it on its next install or update. -->
+    <uses-permission android:name="com.lperezmo.fridgelabels.permission.API" />
+    <!-- Print pill's Snap: the in-app viewfinder over the lock screen. Asked for in the app;
+         photos stay in memory. Phones without a camera simply get no Snap. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <!-- Wake word: open Claude's assistant with ACTION_VOICE_ASSIST (package visibility). -->
     <queries>
@@ -117,6 +127,18 @@
             android:name=".WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Snap, on the Print pill's track: a viewfinder that opens over the lock screen, takes one
+             photo into memory for Claude to name the dish, and closes. Not exported. -->
+        <activity
+            android:name=".SnapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.VoiceRelay.Snap" />
 
         <!-- Wake word on/off for Tasker and adb. Invisible; see WakeControlActivity. -->
         <activity

@@ -1,0 +1,108 @@
+package com.lperezmo.voicerelay
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.util.Base64
+
+/**
+ * The Snap stop of the Print pill's track: a photo of the food goes to Claude Haiku, which names
+ * the dish for a fridge label. This builds the request, reads the answer and tidies the name.
+ * No Android in here; [AnthropicClient.nameDish] sends it.
+ *
+ * The answer is forced into JSON by a structured output (`output_config.format`):
+ * {"food": true, "dish": "Chicken Tortilla Soup"}, or food false when there is none to name.
+ */
+object DishNamer {
+    /** Fast and cheap, and a dish name needs no more. */
+    const val MODEL = "claude-haiku-5-5"
+    /** The longest name sent to Fridge Labels, which wraps it on the label. */
+    const val MAX_CHARS = 40
+    /** Kept low, so the label prints a moment after the shot. */
+    const val EFFORT = "low"
+    /** A name is a few words; this leaves room for a little thinking too. */
+    private const val MAX_TOKENS = 2_000
+
+    const val SYSTEM = "You name food for a label that goes on a container in the fridge. The user takes a photo " +
+        "of the food, often in a pot, a pan, a bowl or a storage container. Give your best guess of what the dish " +
+        "or food most likely is, as a short name of a few words in Title Case, at most $MAX_CHARS characters, " +
+        "like \"Chicken Tortilla Soup\", \"Pad Thai\" or \"Cooked Rice\". Name the food, not the container, and " +
+        "leave out words like \"leftover\" or \"homemade\". If the photo shows no food, drink or ingredient at all, " +
+        "set food to false and dish to an empty string."
+
+    const val ASK = "What food is this? Name it for the label."
+
+    /** The shape of the answer: whether there is food, and its name. */
+    fun schema(): JSONObject = JSONObject()
+        .put("type", "object")
+        .put(
+            "properties",
+            JSONObject()
+                .put("food", JSONObject().put("type", "boolean").put("description", "False when the photo shows no food or drink."))
+                .put("dish", JSONObject().put("type", "string").put("description", "The dish's short name in Title Case, or empty.")),
+        )
+        .put("required", JSONArray().put("food").put("dish"))
+        .put("additionalProperties", false)
+
+    /**
+     * The Messages request: [jpeg] as a base64 image block, then the question, with the answer
+     * held to [schema]. [effort] null leaves the setting out, for a model that refuses it.
+     */
+    fun body(jpeg: ByteArray, effort: String?, model: String = MODEL): JSONObject = JSONObject().apply {
+        put("model", model)
+        put("max_tokens", MAX_TOKENS)
+        put("system", SYSTEM)
+        val image = JSONObject().put("type", "image").put(
+            "source",
+            JSONObject().put("type", "base64").put("media_type", "image/jpeg")
+                .put("data", Base64.getEncoder().encodeToString(jpeg)),
+        )
+        val content = JSONArray().put(image).put(JSONObject().put("type", "text").put("text", ASK))
+        put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+        val config = JSONObject().put("format", JSONObject().put("type", "json_schema").put("schema", schema()))
+        if (effort != null) config.put("effort", effort)
+        put("output_config", config)
+    }
+
+    /** The dish named in Claude's answer [text] (the JSON of [schema]), tidied by [clean]; null when there is no food or no name. */
+    fun parse(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val o = try {
+            JSONObject(text.trim())
+        } catch (_: JSONException) {
+            return null
+        }
+        if (!o.optBoolean("food", false)) return null
+        return clean(o.optString("dish"))
+    }
+
+    private val SMALL_WORDS = setOf("a", "an", "and", "as", "at", "for", "in", "of", "on", "or", "the", "to", "with", "de", "con", "y")
+    private val INVISIBLE = Regex("[\\p{Cc}\\p{Cf}]")
+    private val SPACES = Regex("\\s+")
+    private const val TRIM = "\"'“”‘’`.,;:!?*-_ "
+
+    /**
+     * A name fit for a label: one line, no quotes or end punctuation, Title Case (small words
+     * like "with" stay low after the first word; letters already capital, like "BBQ", stay),
+     * at most [MAX_CHARS], cut at a word when it can be, and not on a small word. Null when
+     * nothing is left.
+     */
+    fun clean(raw: String): String? {
+        val one = raw.replace(INVISIBLE, " ").replace(SPACES, " ").trim().trim { it in TRIM }
+        if (one.isEmpty()) return null
+        val titled = one.split(' ').mapIndexed { i, word ->
+            when {
+                i > 0 && word.lowercase() in SMALL_WORDS -> word.lowercase()
+                else -> word.replaceFirstChar { it.uppercaseChar() }
+            }
+        }.joinToString(" ")
+        if (titled.length <= MAX_CHARS) return titled
+        val cut = titled.take(MAX_CHARS + 1)
+        val space = cut.lastIndexOf(' ')
+        if (space < MAX_CHARS / 2) return titled.take(MAX_CHARS).trim { it in TRIM }.ifEmpty { null }
+        // Cut at a word, and not left hanging on "with" or "and".
+        val words = cut.take(space).split(' ').toMutableList()
+        while (words.size > 1 && words.last().lowercase() in SMALL_WORDS) words.removeAt(words.lastIndex)
+        return words.joinToString(" ").trim { it in TRIM }.ifEmpty { null }
+    }
+}

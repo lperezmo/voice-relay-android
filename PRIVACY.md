@@ -146,6 +146,26 @@ compress it, which is deleted straight away, and is discarded after the request.
 goes to Anthropic. Typing a name with the pencil sends nothing anywhere. The new name is kept on
 the phone with the timer. Nothing is recorded unless you tap the microphone.
 
+## Print pill: Snap (needs the camera and your Anthropic key)
+
+The Print pill on the lock screen prints fridge labels through the Fridge Labels app on the phone.
+Its **Date** stop sends Fridge Labels only a request for a date label. Its **Snap** stop, offered
+only after you allow the camera in the app and set an Anthropic key, opens a viewfinder over the
+lock screen. Voice Relay uses the camera only while that viewfinder is open, and takes a photo
+only when you press its shutter (or a volume key):
+
+- The photo is kept in the app's memory only: it is never written to storage or the gallery, and
+  never logged. It is shrunk to at most 1024 pixels on its long edge and sent to Anthropic, with
+  your own Anthropic key, to Claude Haiku, which answers with a short name for the food in it.
+- That name and the time the photo was taken are handed to Fridge Labels on the phone, which
+  prints them (or keeps the label until the printer is turned on). Nothing else leaves the phone.
+- The photo is dropped once the request ends, whether it worked or not. The logs record only
+  whether a dish was named and how the print went, never the name or the photo.
+
+Anyone holding the locked phone can use the Print pill, Snap included, a few times (5 labels
+until the next unlock), and nothing else: the viewfinder shows the camera's picture and has no
+way into the phone, the gallery or the app's settings.
+
 ## API keys
 
 Your OpenAI API key, and your Anthropic API key if you set one, are stored on your device,

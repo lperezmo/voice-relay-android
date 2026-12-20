@@ -1,0 +1,158 @@
+package com.lperezmo.voicerelay
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import org.json.JSONException
+import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+/**
+ * What became of one label sent to Fridge Labels ([FridgeLabels.print]). [went] is true when
+ * the label is on paper or on its way there: printed, kept until the printer is turned on, or
+ * still printing when Fridge Labels stopped waiting. Only a [Failed] label gives its print back
+ * to the lock screen's count.
+ */
+sealed class LabelOutcome {
+    open val went: Boolean get() = true
+
+    data object Printed : LabelOutcome()
+
+    /** The printer was off or not ready: Fridge Labels kept the label, and prints it once the printer is on. */
+    data object Held : LabelOutcome()
+
+    /** Fridge Labels was still printing when it stopped waiting; its notification tells how it ended. */
+    data object Pending : LabelOutcome()
+
+    /** Nothing will print. [reason] is short and fit for the line beside the button. */
+    data class Failed(val reason: String) : LabelOutcome() {
+        override val went: Boolean get() = false
+    }
+}
+
+/**
+ * Prints through Fridge Labels' ContentProvider, the way Phone Relay does:
+ * `call("print", null, {"json": ...})` on content://[AUTHORITY]. The provider is guarded by
+ * [PERMISSION], which Fridge Labels defines as signature|knownSigner and grants to apps signed
+ * with a key it trusts, Voice Relay's release key among them. Android grants it at install
+ * time only, so Voice Relay installed before a Fridge Labels that trusts it has to be
+ * reinstalled (or updated) to get it.
+ *
+ * [print] waits for the printer's answer (up to about a minute), so it never runs on the main
+ * thread; [printAsync] runs it on [worker] and answers on the main thread.
+ */
+object FridgeLabels {
+    const val PKG = "com.lperezmo.fridgelabels"
+    const val AUTHORITY = "com.lperezmo.fridgelabels.api"
+    const val PERMISSION = "com.lperezmo.fridgelabels.permission.API"
+    private const val TAG = "FridgeLabels"
+    private val API_URI: Uri = Uri.parse("content://$AUTHORITY")
+
+    const val NOT_INSTALLED = "Fridge Labels is not installed"
+    const val NOT_ALLOWED = "Fridge Labels does not let Voice Relay print yet. Update Fridge Labels, then reinstall Voice Relay"
+    const val NO_ANSWER = "Fridge Labels did not answer"
+
+    /** Words of Fridge Labels' answer when it kept a label it could not print yet (its PrintService.finish). */
+    private const val KEPT_WORDS = "label is kept"
+    /** How much of Fridge Labels' own reason is shown beside the button. */
+    private const val REASON_CHARS = 90
+    private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+    /** One print at a time, in the order asked; tests swap in a direct one. */
+    @Volatile var worker: Executor = Executors.newSingleThreadExecutor()
+
+    fun installed(context: Context): Boolean = try {
+        context.packageManager.getPackageInfo(PKG, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /** Whether Android gave Voice Relay Fridge Labels' print permission. */
+    fun allowed(context: Context): Boolean = context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
+
+    /** Why a print cannot even be asked for right now, or null when it can. */
+    fun notReady(context: Context): String? = when {
+        !installed(context) -> NOT_INSTALLED
+        !allowed(context) -> NOT_ALLOWED
+        else -> null
+    }
+
+    /** A date label for now, with Fridge Labels' own settings (title style, time line), like the old broadcast. */
+    fun dateLabel(): JSONObject = JSONObject().put("copies", 1)
+
+    /**
+     * A label titled [dish], dated [takenAt] (when the photo was taken) with its time line on.
+     * The whole name goes: Fridge Labels shortens or wraps it to fit its label.
+     */
+    fun dishLabel(dish: String, takenAt: LocalDateTime): JSONObject = JSONObject()
+        .put("title", dish)
+        .put("date", takenAt.truncatedTo(ChronoUnit.MINUTES).format(STAMP))
+        .put("show_time", true)
+        .put("copies", 1)
+
+    /** Asks Fridge Labels to print [spec] and waits for its answer. Blocking: never on the main thread. */
+    fun print(context: Context, spec: JSONObject): LabelOutcome {
+        notReady(context)?.let { return LabelOutcome.Failed(it) }
+        val out = try {
+            context.contentResolver.call(API_URI, "print", null, Bundle().apply { putString("json", spec.toString()) })
+        } catch (_: SecurityException) {
+            return LabelOutcome.Failed(NOT_ALLOWED)
+        } catch (_: IllegalArgumentException) {
+            // An authority nobody answers: uninstalled since the check above.
+            return LabelOutcome.Failed(NOT_INSTALLED)
+        } catch (e: Exception) {
+            Log.w(TAG, "print failed: ${e.javaClass.simpleName}")
+            return LabelOutcome.Failed(NO_ANSWER)
+        }
+        return outcome(out?.getString("json"), out?.getString("error"))
+    }
+
+    /** [print] on [worker]; [done] gets the outcome on the main thread. */
+    fun printAsync(context: Context, spec: JSONObject, done: (LabelOutcome) -> Unit) {
+        val app = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        worker.execute {
+            val outcome = print(app, spec)
+            main.post { done(outcome) }
+        }
+    }
+
+    /**
+     * Fridge Labels' answer to `print` as an outcome: its "json" ({"ok": true}, {"ok": false,
+     * "message": ...}, or {"ok": null} while still printing) or its "error". A label it kept
+     * for when the printer is on comes back as not ok, with a message saying it is kept.
+     */
+    fun outcome(json: String?, error: String?): LabelOutcome {
+        if (error != null) return LabelOutcome.Failed(reason(error))
+        if (json == null) return LabelOutcome.Failed(NO_ANSWER)
+        val o = try {
+            JSONObject(json)
+        } catch (_: JSONException) {
+            return LabelOutcome.Failed(NO_ANSWER)
+        }
+        if (!o.has("ok")) return LabelOutcome.Failed(NO_ANSWER)
+        val message = o.optString("message")
+        return when {
+            o.isNull("ok") -> LabelOutcome.Pending
+            o.optBoolean("ok") -> LabelOutcome.Printed
+            o.optBoolean("held") || message.contains(KEPT_WORDS, ignoreCase = true) -> LabelOutcome.Held
+            else -> LabelOutcome.Failed(reason(message))
+        }
+    }
+
+    /** Fridge Labels' reason, its first sentence only, short enough for the line beside the button. */
+    fun reason(message: String): String {
+        val first = message.trim().split(". ").first().trim().trimEnd('.')
+        if (first.isEmpty()) return "Fridge Labels could not print it"
+        return if (first.length <= REASON_CHARS) first else first.take(REASON_CHARS - 1).trimEnd() + "…"
+    }
+}
