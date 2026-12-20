@@ -156,7 +156,9 @@ only when you press its shutter (or a volume key):
 
 - The photo is kept in the app's memory only: it is never written to storage or the gallery, and
   never logged. It is shrunk to at most 1024 pixels on its long edge and sent to Anthropic, with
-  your own Anthropic key, to Claude Haiku, which answers with a short name for the food in it.
+  your own Anthropic key, to Claude Haiku, which answers with a short name for the food in it,
+  and whether it is cooked food or a packaged product just opened (whose label says "Opened"
+  and the day).
 - That name and the time the photo was taken are handed to Fridge Labels on the phone, which
   prints them (or keeps the label until the printer is turned on). Nothing else leaves the phone.
 - Each photo is dropped once its request ends, whether it worked or not. The logs record only

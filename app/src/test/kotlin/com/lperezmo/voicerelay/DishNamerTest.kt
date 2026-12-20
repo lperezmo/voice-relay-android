@@ -33,7 +33,7 @@ class DishNamerTest {
         assertEquals(DishNamer.ASK, content.getJSONObject(1).getString("text"))
     }
 
-    @Test fun `the answer is held to a schema of food and dish, with low effort unless left out`() {
+    @Test fun `the answer is held to a schema of food, dish and kind, with low effort unless left out`() {
         val config = DishNamer.body(jpeg, "low").getJSONObject("output_config")
         assertEquals("low", config.getString("effort"))
         val format = config.getJSONObject("format")
@@ -41,7 +41,11 @@ class DishNamerTest {
         val schema = format.getJSONObject("schema")
         assertEquals("object", schema.getString("type"))
         assertFalse(schema.getBoolean("additionalProperties"))
-        assertEquals(setOf("food", "dish"), (0 until 2).map { schema.getJSONArray("required").getString(it) }.toSet())
+        val required = schema.getJSONArray("required")
+        assertEquals(setOf("food", "dish", "kind"), (0 until required.length()).map { required.getString(it) }.toSet())
+        val kind = schema.getJSONObject("properties").getJSONObject("kind")
+        assertEquals("string", kind.getString("type"))
+        assertEquals(listOf("food", "opened"), (0 until 2).map { kind.getJSONArray("enum").getString(it) })
         assertEquals("boolean", schema.getJSONObject("properties").getJSONObject("food").getString("type"))
         assertEquals("string", schema.getJSONObject("properties").getJSONObject("dish").getString("type"))
         val plain = DishNamer.body(jpeg, null).getJSONObject("output_config")
@@ -50,8 +54,20 @@ class DishNamerTest {
     }
 
     @Test fun `a named dish is read and tidied`() {
-        assertEquals("Chicken Tortilla Soup", DishNamer.parse("""{"food": true, "dish": "Chicken Tortilla Soup"}"""))
-        assertEquals("Chicken Tortilla Soup", DishNamer.parse("""{"food":true,"dish":"  chicken tortilla soup. "}"""))
+        assertEquals(DishNamer.Named("Chicken Tortilla Soup", opened = false), DishNamer.parse("""{"food": true, "dish": "Chicken Tortilla Soup", "kind": "food"}"""))
+        assertEquals(DishNamer.Named("Chicken Tortilla Soup", opened = false), DishNamer.parse("""{"food":true,"dish":"  chicken tortilla soup. ","kind":"food"}"""))
+    }
+
+    @Test fun `a packaged product just opened is read as opened, and a missing or odd kind as food`() {
+        assertEquals(DishNamer.Named("Sriracha", opened = true), DishNamer.parse("""{"food": true, "dish": "sriracha", "kind": "opened"}"""))
+        assertEquals(DishNamer.Named("Pad Thai", opened = false), DishNamer.parse("""{"food": true, "dish": "Pad Thai"}"""))
+        assertEquals(DishNamer.Named("Pad Thai", opened = false), DishNamer.parse("""{"food": true, "dish": "Pad Thai", "kind": "jar"}"""))
+    }
+
+    @Test fun `the prompt tells the two kinds apart`() {
+        assertTrue(DishNamer.SYSTEM.contains("\"opened\""))
+        assertTrue(DishNamer.SYSTEM.contains("condiment"))
+        assertTrue(DishNamer.SYSTEM.contains("\"food\" for anything cooked or prepared"))
     }
 
     @Test fun `no food, no name or no JSON prints nothing`() {
@@ -93,7 +109,7 @@ class DishNamerTest {
                 ),
             )
             val r = client.nameDish(jpeg)
-            assertEquals("Pad Thai", DishNamer.parse(r.text))
+            assertEquals("Pad Thai", DishNamer.parse(r.text)?.name)
             assertEquals(900, r.inputTokens)
             val first = JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("low", first.getJSONObject("output_config").getString("effort"))

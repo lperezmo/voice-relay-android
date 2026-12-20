@@ -11,7 +11,9 @@ import java.util.Base64
  * No Android in here; [AnthropicClient.nameDish] sends it.
  *
  * The answer is forced into JSON by a structured output (`output_config.format`):
- * {"food": true, "dish": "Chicken Tortilla Soup"}, or food false when there is none to name.
+ * {"food": true, "dish": "Chicken Tortilla Soup", "kind": "food"}, or food false when there is
+ * none to name. Kind "opened" is a packaged product just opened (a jar, a sauce, a carton): its
+ * label says "Opened" and the day instead of the time it was made ([FridgeLabels.openedLabel]).
  */
 object DishNamer {
     /** Fast and cheap, and a dish name needs no more. */
@@ -23,12 +25,27 @@ object DishNamer {
     /** A name is a few words; this leaves room for a little thinking too. */
     private const val MAX_TOKENS = 2_000
 
+    /** How to tell a dish from a product just opened; shared with [ManyNamer]. */
+    const val KIND_RULE = "Also pick the kind of label. Use \"opened\" for a store-bought packaged product that looks " +
+        "newly opened or about to be opened, such as a condiment, sauce, dressing, jar, bottle, carton or tub: then the " +
+        "name is the product itself, like \"Sriracha\", \"Dijon Mustard\" or \"Oat Milk\", with the brand only when it " +
+        "is how people call it. Use \"food\" for anything cooked or prepared (a dish, leftovers, cut fruit, cooked rice), " +
+        "and when unsure."
+
     const val SYSTEM = "You name food for a label that goes on a container in the fridge. The user takes a photo " +
         "of the food, often in a pot, a pan, a bowl or a storage container. Give your best guess of what the dish " +
         "or food most likely is, as a short name of a few words in Title Case, at most $MAX_CHARS characters, " +
         "like \"Chicken Tortilla Soup\", \"Pad Thai\" or \"Cooked Rice\". Name the food, not the container, and " +
         "leave out words like \"leftover\" or \"homemade\". If the photo shows no food, drink or ingredient at all, " +
-        "set food to false and dish to an empty string."
+        "set food to false and dish to an empty string. " +
+        KIND_RULE
+
+    /** The two kinds of label: a dish with the time it was made, or a product with the day it was opened. */
+    const val KIND_FOOD = "food"
+    const val KIND_OPENED = "opened"
+
+    /** What Claude named: [name] for the label, and whether it is a product just [opened] rather than cooked or prepared food. */
+    data class Named(val name: String, val opened: Boolean)
 
     const val ASK = "What food is this? Name it for the label."
 
@@ -39,10 +56,16 @@ object DishNamer {
             "properties",
             JSONObject()
                 .put("food", JSONObject().put("type", "boolean").put("description", "False when the photo shows no food or drink."))
-                .put("dish", JSONObject().put("type", "string").put("description", "The dish's short name in Title Case, or empty.")),
+                .put("dish", JSONObject().put("type", "string").put("description", "The dish's short name in Title Case, or empty."))
+                .put("kind", kindSchema()),
         )
-        .put("required", JSONArray().put("food").put("dish"))
+        .put("required", JSONArray().put("food").put("dish").put("kind"))
         .put("additionalProperties", false)
+
+    /** The kind of label, for this schema and [ManyNamer]'s. */
+    fun kindSchema(): JSONObject = JSONObject().put("type", "string")
+        .put("enum", JSONArray().put(KIND_FOOD).put(KIND_OPENED))
+        .put("description", "food: cooked or prepared food. opened: a packaged product just opened.")
 
     /**
      * The Messages request: [jpeg] as a base64 image block, then the question, with the answer
@@ -64,8 +87,11 @@ object DishNamer {
         put("output_config", config)
     }
 
-    /** The dish named in Claude's answer [text] (the JSON of [schema]), tidied by [clean]; null when there is no food or no name. */
-    fun parse(text: String?): String? {
+    /**
+     * The dish named in Claude's answer [text] (the JSON of [schema]), tidied by [clean], and
+     * its kind (a missing or unknown kind is food); null when there is no food or no name.
+     */
+    fun parse(text: String?): Named? {
         if (text.isNullOrBlank()) return null
         val o = try {
             JSONObject(text.trim())
@@ -73,7 +99,8 @@ object DishNamer {
             return null
         }
         if (!o.optBoolean("food", false)) return null
-        return clean(o.optString("dish"))
+        val name = clean(o.optString("dish")) ?: return null
+        return Named(name, opened = o.optString("kind") == KIND_OPENED)
     }
 
     private val SMALL_WORDS = setOf("a", "an", "and", "as", "at", "for", "in", "of", "on", "or", "the", "to", "with", "de", "con", "y")

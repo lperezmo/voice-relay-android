@@ -91,7 +91,9 @@ are off until you turn them on:
   prints. **Date** prints a date label for now. **Snap** opens a viewfinder over the lock screen:
   point the phone at the food and tap the big circle (or press a volume key). The photo goes to
   Claude Haiku with your Anthropic key, which names the dish ("Chicken Tortilla Soup"), and the
-  label prints with that name and the date and time the photo was taken. The viewfinder stays
+  label prints with that name and the date and time the photo was taken. A packaged product that
+  looks just opened (a condiment, a sauce, a jar, a carton) gets its name and "Opened Sun - Dec 20"
+  instead, with no time. The viewfinder stays
   open for the next dish: each photo gets its own label, in the order taken, a counter says how
   many were sent and the line at the top how the last label went; ✕, back or Done closes it.
   Nothing is printed when Claude sees no food or does not answer, and the photo is never saved.

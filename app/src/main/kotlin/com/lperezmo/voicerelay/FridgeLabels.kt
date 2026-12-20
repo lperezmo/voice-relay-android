@@ -7,11 +7,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -78,6 +80,8 @@ object FridgeLabels {
     /** How much of Fridge Labels' own reason is shown beside the button. */
     private const val REASON_CHARS = 90
     private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+    /** Fridge Labels' date line, as its LabelLayout.dateLines writes it. */
+    private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE - MMM d", Locale.US)
 
     /** One print at a time, in the order asked; tests swap in a direct one. */
     @Volatile var worker: Executor = Executors.newSingleThreadExecutor()
@@ -111,6 +115,23 @@ object FridgeLabels {
         .put("date", takenAt.truncatedTo(ChronoUnit.MINUTES).format(STAMP))
         .put("show_time", true)
         .put("copies", 1)
+
+    /**
+     * A label titled [name] for a packaged product opened on [openedAt]'s day: its one line,
+     * "Opened Sun - Dec 20" (Fridge Labels' own date wording), takes the place of the date and
+     * time lines.
+     */
+    fun openedLabel(name: String, openedAt: LocalDateTime): JSONObject = JSONObject()
+        .put("title", name)
+        .put("lines", JSONArray().put(openedLine(openedAt)))
+        .put("copies", 1)
+
+    /** "Opened Sun - Dec 20": Fridge Labels' date line ("EEE - MMM d", in English) after "Opened". */
+    fun openedLine(at: LocalDateTime): String = "Opened ${at.format(DAY)}"
+
+    /** The label for what Claude [named] in a photo taken at [takenAt]: a dish with its date and time, or a product with the day it was opened. */
+    fun namedLabel(named: DishNamer.Named, takenAt: LocalDateTime): JSONObject =
+        if (named.opened) openedLabel(named.name, takenAt) else dishLabel(named.name, takenAt)
 
     /** Asks Fridge Labels to print [spec] and waits for its answer. Blocking: never on the main thread. */
     fun print(context: Context, spec: JSONObject): LabelOutcome {

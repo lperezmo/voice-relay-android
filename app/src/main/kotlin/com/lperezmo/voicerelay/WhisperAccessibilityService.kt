@@ -971,7 +971,8 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * The viewfinder took [jpeg] at [takenAt] for [shot]: Claude Haiku names the dish
-     * ([DishNamer]), and the label prints with that name and the photo's date and time. With
+     * ([DishNamer]), and the label prints with that name and the photo's date and time, or,
+     * for a packaged product just opened, "Opened" and the day ([FridgeLabels.namedLabel]). With
      * no name (no food seen, no answer) nothing prints and the label is given back (the photo
      * stays counted). Shots are named and printed one after another, in the order taken. The
      * photo is only in memory, and gone once this is done.
@@ -988,16 +989,16 @@ class WhisperAccessibilityService : AccessibilityService() {
             val answer = AnthropicClient(key, http = DISH_HTTP).nameDish(jpeg)
             // Tokens are paid for whether or not a dish came of them.
             if (answer.inputTokens > 0) handler.post { usage.recordText(DishNamer.MODEL, answer.inputTokens, answer.outputTokens) }
-            val dish = DishNamer.parse(answer.text)
-            if (dish == null) {
+            val named = DishNamer.parse(answer.text)
+            if (named == null) {
                 val why = if (answer.error != null) PrintStops.namingFailed(answer.error) else PrintStops.NO_FOOD
                 Log.i(TAG, "Snap: no dish named (${if (answer.error != null) "error ${answer.httpCode}" else "no food"})")
                 handler.post { snapEnded(shot, LabelOutcome.Failed(why), null, why) }
                 return@execute
             }
-            handler.post { snapLine(PrintStops.printingDish(dish), PrintPill.WORKING_MS) }
-            val outcome = FridgeLabels.print(app, FridgeLabels.dishLabel(dish, takenAt))
-            handler.post { snapEnded(shot, outcome, dish, null) }
+            handler.post { snapLine(PrintStops.printingDish(named.name), PrintPill.WORKING_MS) }
+            val outcome = FridgeLabels.print(app, FridgeLabels.namedLabel(named, takenAt))
+            handler.post { snapEnded(shot, outcome, named.name, null) }
         }
     }
 
