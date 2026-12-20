@@ -289,7 +289,7 @@ class SnapActivity : AppCompatActivity() {
     }
 
     /** The shutter: a white ring around a gold disc, which shrinks a little under the finger. */
-    private class ShutterView(context: Context) : View(context) {
+    class ShutterView(context: Context) : View(context) {
         private val dp = context.resources.displayMetrics.density
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE

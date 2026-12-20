@@ -48,8 +48,8 @@ class PrintPillTest {
 
     // --- the track's stops ---
 
-    @Test fun `Date is always offered, Snap only with a key, the camera allowed and a camera`() {
-        assertEquals(listOf(PrintStop.DATE, PrintStop.SNAP), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true))
+    @Test fun `Date is always offered, Snap and Many only with a key, the camera allowed and a camera`() {
+        assertEquals(listOf(PrintStop.DATE, PrintStop.SNAP, PrintStop.MANY), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = false, cameraAllowed = true, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = true, cameraAllowed = false, hasCamera = true))
         assertEquals(listOf(PrintStop.DATE), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = false))
@@ -70,8 +70,31 @@ class PrintPillTest {
         assertTrue(gate.snapsLeft())
     }
 
-    @Test fun `the stops read Date and Snap, and a one-stop track sits in the middle`() {
-        assertEquals(listOf("Date", "Snap"), PrintStop.entries.map { it.label })
+    @Test fun `with the lock screen's labels used up only Many is left, which prints after an unlock`() {
+        assertEquals(listOf(PrintStop.MANY), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true, spent = true))
+        assertEquals(emptyList<PrintStop>(), PrintStops.available(anthropicKey = false, cameraAllowed = true, hasCamera = true, spent = true))
+        assertEquals(emptyList<PrintStop>(), PrintStops.available(anthropicKey = true, cameraAllowed = true, hasCamera = true, snapsLeft = false, spent = true))
+    }
+
+    @Test fun `three stops fit the track, spread evenly, and a screen reader hears them all`() {
+        val three = TrackStops.target(3)
+        assertEquals(3, three.count)
+        assertEquals(31f, three.xDp(0), 0f)
+        assertEquals(131f, three.xDp(1), 0f)
+        assertEquals(231f, three.xDp(2), 0f)
+        assertEquals(0, three.at(0f))
+        assertEquals(1, three.at(131f))
+        assertEquals(2, three.at(262f))
+        assertEquals(
+            "Print a label. Hold, dip down, slide to Date, Snap or Many, then rise.",
+            PrintStops.trackDescription(PrintStop.entries),
+        )
+        assertEquals("Print a label. Hold, dip down, slide to Date or Snap, then rise.", PrintStops.trackDescription(listOf(PrintStop.DATE, PrintStop.SNAP)))
+        assertEquals("Print a date label. Hold, dip down, then rise.", PrintStops.trackDescription(listOf(PrintStop.DATE)))
+    }
+
+    @Test fun `the stops read Date, Snap and Many, and a one-stop track sits in the middle`() {
+        assertEquals(listOf("Date", "Snap", "Many"), PrintStop.entries.map { it.label })
         val one = TrackStops.target(1)
         assertEquals(1, one.count)
         assertEquals(0, one.at(0f))

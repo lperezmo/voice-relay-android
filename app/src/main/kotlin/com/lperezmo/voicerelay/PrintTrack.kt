@@ -9,25 +9,33 @@ enum class PrintStop(val label: String, val spoken: String) {
     DATE("Date", "Print a date label"),
 
     /** A photo of the food, named by Claude, printed as the label's title ([SnapActivity]). */
-    SNAP("Snap", "Take a photo and print a label with the dish's name"),
+    SNAP("Snap", "Take photos and print a label with each dish's name"),
+
+    /** One photo of several things, cropped, listed by Claude, reviewed, then printed after an unlock ([ManyActivity]). */
+    MANY("Many", "Take one photo of several things and review their labels before printing"),
 }
 
 /** Which stops the track offers, and what the line beside the button says. No Android in here. */
 object PrintStops {
 
     /**
-     * The track's stops, left to right: Date always, then Snap when it can work right now: an
-     * Anthropic key to name the dish, the camera allowed (it can only be allowed in the app, never
-     * from the lock screen), a camera on the phone, and photos left to name before an unlock
-     * ([PrintGate.snapsLeft]).
+     * The track's stops, left to right: Date always, then Snap and Many when they can work right
+     * now: an Anthropic key to name the dish, the camera allowed (it can only be allowed in the
+     * app, never from the lock screen), a camera on the phone, and photos left to name before an
+     * unlock ([PrintGate.snapsLeft]). With the lock screen's labels used up ([spent]) only Many is
+     * left, which prints after an unlock.
      *
      * With Snap missing the track still opens, with Date alone, and a V prints. A tap on the pill
      * never prints by itself, so a stray touch on the lock screen cannot use up a label, and the
      * pill works the same way whether or not Snap is there.
      */
-    fun available(anthropicKey: Boolean, cameraAllowed: Boolean, hasCamera: Boolean, snapsLeft: Boolean = true): List<PrintStop> = buildList {
-        add(PrintStop.DATE)
-        if (anthropicKey && cameraAllowed && hasCamera && snapsLeft) add(PrintStop.SNAP)
+    fun available(
+        anthropicKey: Boolean, cameraAllowed: Boolean, hasCamera: Boolean, snapsLeft: Boolean = true, spent: Boolean = false,
+    ): List<PrintStop> = buildList {
+        val camera = anthropicKey && cameraAllowed && hasCamera && snapsLeft
+        if (!spent) add(PrintStop.DATE)
+        if (camera && !spent) add(PrintStop.SNAP)
+        if (camera) add(PrintStop.MANY)
     }
 
     const val CANCELLED = "Cancelled, nothing printed"
@@ -41,6 +49,23 @@ object PrintStops {
     /** The viewfinder's shutter, dimmed: no labels or photos left before an unlock. */
     const val UNLOCK_FOR_MORE = "Unlock to print more"
     const val SNAP_CLOSED = "The viewfinder closed. Nothing printed"
+
+    /** What a screen reader says of the track, naming its [stops]. */
+    fun trackDescription(stops: List<PrintStop>): String = when (stops.size) {
+        0, 1 -> "${stops.firstOrNull()?.spoken ?: "Print a label"}. Hold, dip down, then rise."
+        else -> "Print a label. Hold, dip down, slide to " +
+            stops.dropLast(1).joinToString(", ") { it.label } + " or " + stops.last().label + ", then rise."
+    }
+
+    const val NOTHING_FOUND = "Nothing to label found in that part. Nothing printed"
+    const val UNLOCK_TO_FIND = "Unlock to find more items: the photos allowed before an unlock are used up"
+    const val NO_KEY_MANY = "Many needs your Anthropic key. Nothing printed"
+
+    /** Claude could not be asked, or did not answer, for Many: [error] is the API's reason or the network's. */
+    fun findingFailed(error: String?): String {
+        val why = error?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }?.let { if (it.length > 60) it.take(59) + "…" else it }
+        return if (why == null) "Could not find the items. Nothing printed" else "Could not find the items ($why). Nothing printed"
+    }
 
     /** The viewfinder's counter: photos taken and sent to be named and printed. */
     fun sent(n: Int) = "$n sent"

@@ -99,10 +99,21 @@ are off until you turn them on:
   Nothing is printed when Claude sees no food or does not answer, and the photo is never saved.
   The viewfinder closes by itself after a minute without a shot, every shot counts as a label,
   and at most 10 photos go to Claude before an unlock; once either runs out the shutter dims and
-  says "Unlock to print more". Snap shows only once
+  says "Unlock to print more". **Many** is for a few things at once (the day's groceries, a row
+  of containers): one photo, then drag the box's corners around what to label so the rest of the
+  picture (the condiment drawer behind) is left out, and tap Find items. Only that part goes to
+  Claude Sonnet, which lists each thing, counts identical containers as one item with that many
+  copies, and marks a product just opened ("Opened Sun - Dec 20") apart from cooked food. The
+  review shows the photo with numbered boxes and a row per item: switch it off, fix its name, set
+  its copies (Fridge Labels prints at most 5 of one), see a real preview of the label from Fridge
+  Labels (previews never print), and tap a row to see its box. "Print N labels" asks you to unlock
+  first, then sends them in order and says how each went; ✕ prints nothing. With the printer off,
+  Fridge Labels keeps at most 10 labels, so a run that would not fit says "Turn the printer on
+  first" instead of sending. Many's photo counts toward the 10 photos before an unlock, but not
+  the 5 labels, since it prints only once you have unlocked. Snap and Many show only once
   there is an Anthropic key and the camera is allowed; the Print pill's line in the Buttons tab
-  asks for the camera (the lock screen cannot). Without Snap the track still opens, with Date
-  alone, so a stray tap never prints. The line by the button says how each print went: printed,
+  asks for the camera (the lock screen cannot). Without them the track still opens, with Date
+  alone, so a stray tap never prints; with the 5 labels used up it opens with Many alone. The line by the button says how each print went: printed,
   or "Printer off" when the printer is off, and then Fridge Labels keeps the label and prints it
   once the printer is turned on. A label kept for another reason (lid open, roll out, stopped part
   way) says why and waits for you to tap Retry in Fridge Labels; either way it counts as printed. After a label goes out the pill shows a check and a gold line

@@ -59,6 +59,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         private val DISH_HTTP = OpenAiClient.sharedHttp.newBuilder()
             .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .build()
+        /** Many's listing: a bigger photo and a longer answer than Snap's, but still not forever. */
+        private val MANY_HTTP = OpenAiClient.sharedHttp.newBuilder()
+            .callTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
         private const val BTN_DP = 44
         private const val MARGIN_DP = 8
         private const val TAP_THRESHOLD_DP = 10
@@ -156,6 +160,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val printGate = PrintGate(LockedCanvas.shared)
     /** The Print pill's own prints, apart from Glyph's (FridgeLabels.worker), so they never wait behind those; and Snap's naming. */
     private val printWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    /** Many's Claude calls, apart from Snap's so a long one never holds up a Snap label. */
+    private val manyWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     /**
      * Set by an unlock and cleared once the keyguard reads unlocked or the screen goes off.
      * The keyguard can still read locked for a moment after an unlock, and the Print pill
@@ -474,6 +480,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         destroyed = true
         recentWriter.shutdown() // what is queued still runs
         printWorker.shutdown()
+        manyWorker.shutdown()
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
@@ -861,12 +868,16 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (shown) printPill.show() else printPill.hide()
     }
 
-    /** The Print pill track's stops as things stand: Snap only with a key, the camera allowed and a camera. */
+    /**
+     * The Print pill track's stops as things stand: Snap and Many only with a key, the camera
+     * allowed and a camera; with the lock screen's labels used up, Many alone (it prints after an unlock).
+     */
     private fun printStops(): List<PrintStop> = PrintStops.available(
         anthropicKey = secrets.getAnthropicKey().isNotBlank(),
         cameraAllowed = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
         hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
         snapsLeft = printGate.snapsLeft(),
+        spent = printGate.spent,
     )
 
     /**
@@ -880,7 +891,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         if (!printLocked() || printPill.busy(now)) return false
         if (printGate.busy(now)) return false.also { showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS) }
-        if (printGate.spent) return false.also { showFeedback(LockedCanvas.capMessage(), PrintPill.FEEDBACK_MS) }
+        if (printGate.spent && printStops().isEmpty()) return false.also { showFeedback(LockedCanvas.capMessage(), PrintPill.FEEDBACK_MS) }
         pills.hidePopups()
         targetPill.hideTrack()
         return true
@@ -911,6 +922,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                 is PrintGate.Start.Refuse -> showFeedback(start.message, PrintPill.FEEDBACK_MS)
                 is PrintGate.Start.Go -> openSnap(start.ticket)
             }
+            PrintStop.MANY -> openMany()
         }
         printPill.spent(printGate.spent)
     }
@@ -960,6 +972,47 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (destroyed) return
         printPill.spent(printGate.spent)
         if (shots == 0) showFeedback(message, PrintPill.RESULT_MS)
+    }
+
+    /** Many was picked: its viewfinder opens over the lock screen. It counts nothing until its photo goes to Claude ([manyFind]). */
+    private fun openMany() {
+        if (!printGate.snapsLeft()) return showFeedback(PrintStops.UNLOCK_TO_FIND, PrintPill.FEEDBACK_MS)
+        try {
+            startActivity(ManyActivity.intent(this))
+        } catch (e: Exception) {
+            Log.w(TAG, "Many: viewfinder did not open: ${e.javaClass.simpleName}")
+            showFeedback(PrintStops.NO_CAMERA, PrintPill.RESULT_MS)
+        }
+    }
+
+    /** Many closed early, and [message] says why nothing printed. */
+    fun manyClosed(message: String) {
+        if (!destroyed) showFeedback(message, PrintPill.RESULT_MS)
+    }
+
+    /**
+     * Many's cropped photo, [jpeg] of [width] x [height] px, goes to Claude Sonnet to list its
+     * items ([ManyNamer]); [done] gets the answer on the main thread. While the phone is locked
+     * it counts as one of the photos allowed before an unlock, and is refused once they are used
+     * up. Returns why it was not sent, or null. The photo is only in memory, and gone once this is done.
+     */
+    fun manyFind(jpeg: ByteArray, width: Int, height: Int, done: (OpenAiClient.Result) -> Unit): String? {
+        if (destroyed) return ManyActivity.BUTTON_OFF
+        val key = secrets.getAnthropicKey()
+        if (key.isBlank()) return PrintStops.NO_KEY_MANY
+        if (printLocked()) {
+            if (!printGate.snapsLeft()) return PrintStops.UNLOCK_TO_FIND
+            printGate.countSnap()
+        }
+        manyWorker.execute {
+            val answer = AnthropicClient(key, http = MANY_HTTP).findItems(jpeg, width, height)
+            handler.post {
+                // Tokens are paid for whether or not items came of them.
+                if (answer.inputTokens > 0) usage.recordText(ManyNamer.MODEL, answer.inputTokens, answer.outputTokens)
+                done(answer)
+            }
+        }
+        return null
     }
 
     /** A line about a Snap label: beside the button, and in the viewfinder while it is open. */
