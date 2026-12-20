@@ -34,6 +34,9 @@ class TimerController private constructor(private val context: Context) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var book = Timers.fromJson(prefs.getString(KEY_BOOK, null))
+    private val settings = AppSettings(context)
+    /** The timer history ([TimerHistory]); only added to while it is turned on. */
+    private var past = TimerHistory.fromJson(prefs.getString(KEY_HISTORY, null))
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     /** Only used when notifications are off, so a finished timer is still heard. */
     private var ringtone: Ringtone? = null
@@ -100,6 +103,7 @@ class TimerController private constructor(private val context: Context) {
     @Synchronized fun start(seconds: Long, label: String? = null): TimerEntry {
         val (next, entry) = book.start(now(), seconds, label)
         save(next)
+        keep { TimerHistory.started(it, entry, entry.endsAt - entry.totalMs) }
         schedule(entry)
         Log.i(TAG, "Timer: started #${entry.id}, ${(entry.endsAt - now()) / 1000} s, exact alarm ${exactAlarms}")
         return entry
@@ -110,6 +114,7 @@ class TimerController private constructor(private val context: Context) {
         book.find(id) ?: return null
         save(book.extend(id, now()))
         val entry = book.find(id) ?: return null
+        keep { TimerHistory.changed(it, entry) }
         notifications.cancel(NOTIFICATION_TAG, id)
         quietIfNothingRings(id)
         schedule(entry)
@@ -121,6 +126,7 @@ class TimerController private constructor(private val context: Context) {
         val entry = book.find(id) ?: return null
         silenced -= id
         save(book.remove(id))
+        keep { TimerHistory.closed(it, id, now()) }
         alarms.cancel(alarmIntent(id))
         notifications.cancel(NOTIFICATION_TAG, id)
         quietIfNothingRings(id)
@@ -139,11 +145,39 @@ class TimerController private constructor(private val context: Context) {
         val entry = next.find(id) ?: return null
         if (entry.label == old.label) return null
         save(next)
+        keep { TimerHistory.changed(it, entry) }
         // Only the title changes: a sound still playing goes on, and one already quieted
         // (the shade pulled down, say) does not start again.
         shownFor(id)?.let { shownAt -> ring(entry, shownAt, update = true) }
         Log.i(TAG, "Timer: renamed #$id")
         return entry
+    }
+
+    /** The timers set in the last week, newest first. Empty while the history is off. */
+    @Synchronized fun history(): List<PastTimer> {
+        saveHistory(TimerHistory.prune(past, now()))
+        return past
+    }
+
+    @Synchronized fun deleteFromHistory(id: Int) = saveHistory(TimerHistory.remove(past, id))
+
+    @Synchronized fun clearHistory() = saveHistory(emptyList())
+
+    /** Turns the history off and deletes it, as one step, so a timer stopped meanwhile is not written back. */
+    @Synchronized fun turnOffHistory() {
+        settings.keepTimerHistory = false
+        saveHistory(emptyList())
+    }
+
+    /** Changes the history, if it is on. Caller holds the lock. */
+    private fun keep(change: (List<PastTimer>) -> List<PastTimer>) {
+        if (settings.keepTimerHistory) saveHistory(TimerHistory.prune(change(past), now()))
+    }
+
+    private fun saveHistory(next: List<PastTimer>) {
+        if (next == past) return
+        past = next
+        prefs.edit().putString(KEY_HISTORY, TimerHistory.toJson(next)).apply()
     }
 
     /**
@@ -347,6 +381,7 @@ class TimerController private constructor(private val context: Context) {
     companion object {
         private const val TAG = "VoiceRelay"
         private const val KEY_BOOK = "book"
+        private const val KEY_HISTORY = "history"
         private const val CHANNEL = "timer_done"
         /** With the timer's id; the tag keeps it clear of the app's other notifications. */
         private const val NOTIFICATION_TAG = "timer"

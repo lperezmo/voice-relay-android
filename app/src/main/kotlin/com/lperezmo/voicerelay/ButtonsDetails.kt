@@ -25,6 +25,8 @@ class TimerDetail(private val host: SettingsHost) : DetailPage(Details.TIMER, "T
     private lateinit var pillCard: SettingsUi.Card
     private lateinit var renameRow: SettingsUi.SwitchRow
     private lateinit var sayRow: SettingsUi.SwitchRow
+    private lateinit var historyRow: SettingsUi.SwitchRow
+    private lateinit var historyListRow: SettingsUi.Row
 
     override fun build(column: LinearLayout) {
         val ui = host.ui
@@ -49,6 +51,10 @@ class TimerDetail(private val host: SettingsHost) : DetailPage(Details.TIMER, "T
         }
         pillCard = ui.card(column, "On the pill").add(renameRow.view).add(sayRow.view)
 
+        historyRow = ui.switchRow("Keep timer history") { host.dialogs.toggleKeepTimerHistory() }
+        historyListRow = ui.row("Show timer history") { host.dialogs.showTimerHistory() }
+        ui.card(column, "History").add(historyRow.view).add(ui.group(historyListRow.view, ui.note(TimerHistory.CARD_NOTE)))
+
         val pointer = ui.summaryLine(indentDp = 0) { host.show(Tab.VOICE) }
         pointer.show(ButtonsText.TIMER_POINTER)
         ui.card(column, kind = CardKind.ROWS).add(pointer.view)
@@ -69,6 +75,11 @@ class TimerDetail(private val host: SettingsHost) : DetailPage(Details.TIMER, "T
         renameRow.sub(ButtonsText.rename(settings.timerRename))
         sayRow.switch.isChecked = settings.timerSayStop
         sayRow.sub(ButtonsText.sayStop(settings.timerSayStop))
+        val keep = settings.keepTimerHistory
+        historyRow.switch.isChecked = keep
+        historyRow.sub(TimerHistory.switchNote(keep))
+        historyListRow.view.visibility = if (keep) android.view.View.VISIBLE else android.view.View.GONE
+        if (keep) historyListRow.sub(TimerHistory.listNote(TimerController.get(host.activity).history().size))
     }
 }
 
