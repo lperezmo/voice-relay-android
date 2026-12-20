@@ -236,11 +236,20 @@ class SettingsDialogs(
         AlertDialog.Builder(activity)
             .setTitle("Timer history")
             .setItems(list.map { TimerHistory.line(it, now, clock) }.toTypedArray()) { _, which -> showPastTimer(list[which]) }
-            .setNeutralButton("Delete all") { _, _ ->
+            .setNeutralButton("Delete all") { _, _ -> confirmClearTimerHistory(list.size) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun confirmClearTimerHistory(count: Int) {
+        AlertDialog.Builder(activity)
+            .setTitle("Delete the timer history?")
+            .setMessage(if (count == 1) "The 1 kept timer is deleted from the history." else "The $count kept timers are deleted from the history.")
+            .setPositiveButton("Delete all") { _, _ ->
                 timers.clearHistory()
                 refresh()
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton("Cancel") { _, _ -> showTimerHistory() }
             .show()
     }
 

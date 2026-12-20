@@ -41,8 +41,42 @@ class TimerHistoryTest {
     }
 
     @Test fun `a minute more and a new name show in the history`() {
-        val list = TimerHistory.changed(started(), pasta.copy(label = "Rice", endsAt = set + 11 * min, totalMs = 11 * min))
+        val list = TimerHistory.changed(started(), pasta.copy(label = "Rice", endsAt = set + 11 * min, totalMs = 11 * min), set + 2 * min)
         assertEquals(PastTimer(7, "Rice", set, set + 11 * min, 11 * min), list.single())
+    }
+
+    /** The missed Pasta, given a minute more 25 minutes after it ended ([Timers.extend] starts it again). */
+    private fun again(): PastTimer {
+        val now = set + 35 * min
+        val entry = Timers(listOf(pasta.copy(rung = true))).extend(7, now).find(7)!!
+        return TimerHistory.changed(started(), entry, now).single()
+    }
+
+    @Test fun `a minute more after it ended keeps when it first ended and how long it was`() {
+        val t = again()
+        assertEquals(PastTimer(7, "Pasta", set, set + 36 * min, 10 * min, rangAt = set + 10 * min), t)
+        assertEquals("Pasta · 10 min", TimerHistory.title(t))
+        assertEquals("Ended 25 min ago, running again until 2:41 PM", TimerHistory.outcome(t, set + 35 * min, clock))
+    }
+
+    @Test fun `a timer started again and stopped still says it was missed`() {
+        val t = TimerHistory.closed(listOf(again()), 7, set + 35 * min + 30_000).single()
+        assertFalse(t.stoppedEarly)
+        val now = set + 40 * min
+        assertEquals("Ended 30 min ago, dismissed after 26 min", TimerHistory.outcome(t, now, clock))
+        assertEquals(
+            "Set: 2:05 PM (40 min ago)\nLength: 10 min\nEnded: 2:15 PM (30 min ago)\n" +
+                "More time added after that, until 2:41 PM\nDismissed: 2:40 PM, 26 min after it ended",
+            TimerHistory.details(t, now, clock),
+        )
+    }
+
+    @Test fun `a second minute more keeps the first end, and a rename keeps everything else`() {
+        val more = TimerHistory.changed(listOf(again()), pasta.copy(endsAt = set + 37 * min, totalMs = 2 * min), set + 35 * min + 1)
+        assertEquals(again().copy(endsAt = set + 37 * min), more.single())
+        // Renamed after it ended, with no more time: it did not start again.
+        val renamed = TimerHistory.changed(started(), pasta.copy(label = "Rice"), set + 20 * min).single()
+        assertEquals(started().single().copy(label = "Rice"), renamed)
     }
 
     @Test fun `stopping a timer records when`() {
@@ -53,7 +87,7 @@ class TimerHistoryTest {
     }
 
     @Test fun `a timer that is not in the history stays out when it changes or stops`() {
-        assertTrue(TimerHistory.changed(emptyList(), pasta).isEmpty())
+        assertTrue(TimerHistory.changed(emptyList(), pasta, set).isEmpty())
         assertTrue(TimerHistory.closed(emptyList(), 7, set).isEmpty())
         val other = TimerHistory.closed(started(), 99, set)
         assertEquals(null, other.single().closedAt)
@@ -65,7 +99,7 @@ class TimerHistoryTest {
     }
 
     @Test fun `the list survives being saved and read back`() {
-        val list = TimerHistory.closed(TimerHistory.started(started(), pasta.copy(id = 8, label = "Tea"), set), 7, set + min)
+        val list = TimerHistory.closed(TimerHistory.started(started(), pasta.copy(id = 8, label = "Tea"), set), 7, set + min) + again()
         assertEquals(list, TimerHistory.fromJson(TimerHistory.toJson(list)))
     }
 
@@ -78,7 +112,11 @@ class TimerHistoryTest {
     @Test fun `lengths of time read in words`() {
         assertEquals("0 sec", TimerHistory.span(-5))
         assertEquals("40 sec", TimerHistory.span(40_000))
-        assertEquals("25 min", TimerHistory.span(25 * min + 59_000))
+        assertEquals("59 sec", TimerHistory.span(59_999))
+        assertEquals("1 min", TimerHistory.span(89_000))
+        assertEquals("25 min", TimerHistory.span(25 * min + 29_000))
+        assertEquals("26 min", TimerHistory.span(25 * min + 30_000))
+        assertEquals("1 hr", TimerHistory.span(59 * min + 40_000))
         assertEquals("1 hr", TimerHistory.span(60 * min))
         assertEquals("1 hr 10 min", TimerHistory.span(70 * min))
         assertEquals("1 day", TimerHistory.span(24 * 60 * min))

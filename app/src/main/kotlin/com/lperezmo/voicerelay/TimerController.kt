@@ -114,7 +114,7 @@ class TimerController private constructor(private val context: Context) {
         book.find(id) ?: return null
         save(book.extend(id, now()))
         val entry = book.find(id) ?: return null
-        keep { TimerHistory.changed(it, entry) }
+        keep { TimerHistory.changed(it, entry, now()) }
         notifications.cancel(NOTIFICATION_TAG, id)
         quietIfNothingRings(id)
         schedule(entry)
@@ -145,7 +145,7 @@ class TimerController private constructor(private val context: Context) {
         val entry = next.find(id) ?: return null
         if (entry.label == old.label) return null
         save(next)
-        keep { TimerHistory.changed(it, entry) }
+        keep { TimerHistory.changed(it, entry, now()) }
         // Only the title changes: a sound still playing goes on, and one already quieted
         // (the shade pulled down, say) does not start again.
         shownFor(id)?.let { shownAt -> ring(entry, shownAt, update = true) }
