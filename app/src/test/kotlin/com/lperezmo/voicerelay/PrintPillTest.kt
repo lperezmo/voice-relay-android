@@ -317,6 +317,25 @@ class PrintPillTest {
         assertEquals(1, allowance.used)
     }
 
+    @Test fun `a shot given up on as stale changes nothing when it ends late, and ends only once`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = openSnap(gate, 1_000L)
+        val old = shot(gate, t, 1_100L)
+        gate.closeSnap(t, 1_200L)
+        val later = 1_200L + PrintGate.STALE_MS
+        val t2 = openSnap(gate, later)
+        val fresh = shot(gate, t2, later + 1)
+        gate.closeSnap(t2, later + 2)
+        gate.shotEnded(old, went = false, photoSent = true, now = later + 3)
+        assertEquals(2, allowance.used)
+        assertTrue(gate.busy(later + 4))
+        gate.shotEnded(fresh, went = false, photoSent = true, now = later + 5)
+        gate.shotEnded(fresh, went = false, photoSent = true, now = later + 6)
+        assertEquals(1, allowance.used)
+        assertFalse(gate.busy(later + 7))
+    }
+
     @Test fun `the viewfinder's counter`() {
         assertEquals("3 sent", PrintStops.sent(3))
     }

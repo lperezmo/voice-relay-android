@@ -63,8 +63,13 @@ class SnapActivity : AppCompatActivity() {
     private lateinit var preview: PreviewView
     /** Left open without a shot, the viewfinder gives up, so the camera and the screen do not stay on. */
     private val giveUp = Runnable { if (camera?.taking != true) close(PrintStops.SNAP_CANCELLED) }
-    /** What the service says about each label, shown in [status]. */
-    private val lines: (String) -> Unit = { text -> if (!closed && ::status.isInitialized) status.text = text }
+    /** What the service says about each label, shown in [status]; a label given back may light the shutter again. */
+    private val lines: (String) -> Unit = { text ->
+        if (!closed && ::status.isInitialized) {
+            status.text = text
+            refreshShutter(sayWhy = false)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -240,13 +245,13 @@ class SnapActivity : AppCompatActivity() {
     }
 
     /** The shutter takes a photo when the camera is free and the lock screen allows another; dimmed, it says to unlock. */
-    private fun refreshShutter() {
+    private fun refreshShutter(sayWhy: Boolean = true) {
         if (closed || !::shutter.isInitialized) return
         val left = WhisperAccessibilityService.instance?.snapShotsLeft() ?: 0
         val taking = camera?.taking == true
         shutter.isEnabled = left > 0 && !taking
         shutter.spent = left <= 0
-        if (left <= 0 && !taking) status.text = PrintStops.UNLOCK_FOR_MORE
+        if (sayWhy && left <= 0 && !taking) status.text = PrintStops.UNLOCK_FOR_MORE
     }
 
     /** Tells the service, once, that this viewfinder closed ([message] when no photo was sent), and goes. */
@@ -254,13 +259,15 @@ class SnapActivity : AppCompatActivity() {
         if (!closed) {
             closed = true
             if (::status.isInitialized) status.removeCallbacks(giveUp)
+            // A photo still on its way counts as sent: its label prints, so "No photo taken" would be wrong.
+            val shots = sent + if (camera?.taking == true) 1 else 0
             camera?.close()
             if (sink === lines) sink = null
             val service = WhisperAccessibilityService.instance
             if (service == null) {
-                if (sent == 0) Toast.makeText(applicationContext, "Voice Relay's button is off. Nothing printed", Toast.LENGTH_SHORT).show()
+                if (shots == 0) Toast.makeText(applicationContext, "Voice Relay's button is off. Nothing printed", Toast.LENGTH_SHORT).show()
             } else {
-                service.snapClosed(ticket, sent, message)
+                service.snapClosed(ticket, shots, message)
             }
         }
         if (!isFinishing) finish()

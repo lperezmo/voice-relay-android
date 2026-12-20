@@ -138,6 +138,18 @@ class ManyTest {
         assertEquals(r, r.dragged(CropRect.Part.NONE, 0.3f, 0.3f, 0.1f, 0.1f))
     }
 
+    @Test fun `a minimum bigger than the photo on screen does not throw, it just stops at what fits`() {
+        val r = CropRect(0.2f, 0.2f, 0.8f, 0.8f)
+        val left = r.dragged(CropRect.Part.TOP_LEFT, 0.5f, 0.5f, 2f, 2f)
+        assertEquals(0f, left.left, 0f)
+        assertEquals(0f, left.top, 0f)
+        val right = r.dragged(CropRect.Part.BOTTOM_RIGHT, -0.5f, -0.5f, 2f, 2f)
+        assertEquals(1f, right.right, 0f)
+        assertEquals(1f, right.bottom, 0f)
+        r.dragged(CropRect.Part.TOP_RIGHT, 0f, 0f, 5f, 5f)
+        r.dragged(CropRect.Part.BOTTOM_LEFT, 0f, 0f, 5f, 5f)
+    }
+
     private fun CropRect.round() = CropRect(r(left), r(top), r(right), r(bottom))
     private fun r(v: Float) = Math.round(v * 1000f) / 1000f
 
@@ -187,6 +199,13 @@ class ManyTest {
         assertEquals("Print 9 labels", ManyPlan.printButton(9))
         assertEquals("Print 1 label", ManyPlan.printButton(1))
         assertEquals("Nothing to print", ManyPlan.printButton(0))
+    }
+
+    @Test fun `a row that found more than five says so`() {
+        val rows = ManyPlan.rows(items)
+        assertEquals(12, rows[2].found)
+        assertEquals("12 found; 5 copies is the most per print", ManyPlan.foundNote(rows[2]))
+        assertNull(ManyPlan.foundNote(rows[0]))
     }
 
     @Test fun `a row switched off or left without a name prints nothing, and an edit is remembered`() {

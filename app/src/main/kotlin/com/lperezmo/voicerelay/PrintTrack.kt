@@ -139,7 +139,7 @@ class PrintGate(private val allowance: LockedCanvas) {
     private var snapOpen = false
     private var shotId = 0
     /** Snap shots counted whose label has not ended yet. */
-    private var pending = 0
+    private val pending = HashSet<Int>()
     /** Photos sent to Claude since the allowance's count last started over ([snapEpoch]). */
     private var snaps = 0
     private var snapEpoch = -1
@@ -156,13 +156,13 @@ class PrintGate(private val allowance: LockedCanvas) {
      * process behind it went away without a word) no longer holds up the next; its prints stay
      * counted.
      */
-    fun busy(now: Long): Boolean = (open != 0 || pending > 0) && now - since in 0 until STALE_MS
+    fun busy(now: Long): Boolean = (open != 0 || pending.isNotEmpty()) && now - since in 0 until STALE_MS
 
     /** Date was picked at [now] on the locked phone: counts it and lets it go, or says why not. */
     fun start(now: Long): Start {
         if (busy(now)) return Start.Busy
         // A stale one is given up on: its late end changes nothing.
-        pending = 0
+        pending.clear()
         return when (val decision = allowance.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
             is LockedCanvas.Decision.Run -> {
                 open = nextTicket()
@@ -195,7 +195,7 @@ class PrintGate(private val allowance: LockedCanvas) {
      */
     fun openSnap(now: Long): Start {
         if (busy(now)) return Start.Busy
-        pending = 0
+        pending.clear()
         if (spent) return Start.Refuse(LockedCanvas.capMessage(allowance.maxPrints))
         if (!snapsLeft()) return Start.Refuse(PrintStops.UNLOCK_FOR_MORE)
         open = nextTicket()
@@ -214,9 +214,9 @@ class PrintGate(private val allowance: LockedCanvas) {
         return when (val decision = allowance.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
             is LockedCanvas.Decision.Run -> {
                 countSnap()
-                pending++
                 since = now
                 shotId = if (shotId == Int.MAX_VALUE) 1 else shotId + 1
+                pending.add(shotId)
                 Shot.Go(shotId, allowance.epoch, decision.remaining)
             }
             is LockedCanvas.Decision.Refuse -> Shot.Refuse(PrintStops.UNLOCK_FOR_MORE)
@@ -227,10 +227,10 @@ class PrintGate(private val allowance: LockedCanvas) {
     /**
      * The label of [shot] ended at [now]. [went] false gives its print back, and [photoSent]
      * false (the camera failed, so Claude never saw it) its photo too. Both only in the epoch
-     * they were counted in.
+     * they were counted in. A shot already ended, or given up on as stale, changes nothing.
      */
     fun shotEnded(shot: Shot.Go, went: Boolean, photoSent: Boolean, now: Long) {
-        if (pending > 0) pending--
+        if (!pending.remove(shot.id)) return
         since = now
         if (went) return
         allowance.refund(shot.epoch)

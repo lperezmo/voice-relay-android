@@ -25,13 +25,18 @@ data class CropRect(val left: Float, val top: Float, val right: Float, val botto
      * [corner] dragged by ([dx], [dy]): kept inside the photo, and never smaller than [minW] x
      * [minH] (the opposite corner stays put).
      */
-    fun dragged(corner: Part, dx: Float, dy: Float, minW: Float, minH: Float): CropRect = when (corner) {
-        Part.TOP_LEFT -> copy(left = (left + dx).coerceIn(0f, right - minW), top = (top + dy).coerceIn(0f, bottom - minH))
-        Part.TOP_RIGHT -> copy(right = (right + dx).coerceIn(left + minW, 1f), top = (top + dy).coerceIn(0f, bottom - minH))
-        Part.BOTTOM_LEFT -> copy(left = (left + dx).coerceIn(0f, right - minW), bottom = (bottom + dy).coerceIn(top + minH, 1f))
-        Part.BOTTOM_RIGHT -> copy(right = (right + dx).coerceIn(left + minW, 1f), bottom = (bottom + dy).coerceIn(top + minH, 1f))
-        Part.INSIDE -> moved(dx, dy)
-        Part.NONE -> this
+    fun dragged(corner: Part, dx: Float, dy: Float, minW: Float, minH: Float): CropRect {
+        // A minimum bigger than there is room for (a tiny photo on screen) is as much as fits.
+        fun low(v: Float, far: Float, min: Float) = v.coerceIn(0f, maxOf(0f, minOf(far - min, far)))
+        fun high(v: Float, near: Float, min: Float) = v.coerceIn(minOf(1f, maxOf(near + min, near)), 1f)
+        return when (corner) {
+            Part.TOP_LEFT -> copy(left = low(left + dx, right, minW), top = low(top + dy, bottom, minH))
+            Part.TOP_RIGHT -> copy(right = high(right + dx, left, minW), top = low(top + dy, bottom, minH))
+            Part.BOTTOM_LEFT -> copy(left = low(left + dx, right, minW), bottom = high(bottom + dy, top, minH))
+            Part.BOTTOM_RIGHT -> copy(right = high(right + dx, left, minW), bottom = high(bottom + dy, top, minH))
+            Part.INSIDE -> moved(dx, dy)
+            Part.NONE -> this
+        }
     }
 
     /**
@@ -93,7 +98,11 @@ data class FitFrame(val left: Float, val top: Float, val scale: Float, val image
  * One row of Snap many's review: an item Claude found, as Luis leaves it. [copies] is how many
  * labels it prints (its count to start with, within Fridge Labels' limit). Main thread only.
  */
-class ManyRow(val number: Int, name: String, var opened: Boolean, var copies: Int, var on: Boolean, val box: ManyNamer.Box?) {
+class ManyRow(
+    val number: Int, name: String, var opened: Boolean, var copies: Int, var on: Boolean, val box: ManyNamer.Box?,
+    /** How many Claude counted, which may be more than one label prints copies of. */
+    val found: Int = copies,
+) {
     var name: String = name
         set(value) {
             field = value
@@ -116,8 +125,12 @@ object ManyPlan {
     const val TURN_ON = "Turn the printer on first"
 
     fun rows(items: List<ManyNamer.Item>): List<ManyRow> = items.mapIndexed { i, it ->
-        ManyRow(i + 1, it.name, it.opened, it.count.coerceIn(1, MAX_COPIES), on = true, box = it.box)
+        ManyRow(i + 1, it.name, it.opened, it.count.coerceIn(1, MAX_COPIES), on = true, box = it.box, found = it.count)
     }
+
+    /** A note for a row that found more than Fridge Labels prints of one label, or null. */
+    fun foundNote(row: ManyRow): String? =
+        if (row.found > MAX_COPIES) "${row.found} found; $MAX_COPIES copies is the most per print" else null
 
     /** A typed name tidied for the label, at most Fridge Labels' 40 characters; null when blank. */
     fun labelName(raw: String): String? {

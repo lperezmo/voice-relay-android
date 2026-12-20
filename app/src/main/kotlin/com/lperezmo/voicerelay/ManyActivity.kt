@@ -228,7 +228,7 @@ class ManyActivity : AppCompatActivity() {
     /** "Find items": the cropped part, sized for the model, goes to Claude through the service. */
     private fun find() {
         val bitmap = photo ?: return
-        if (stage != Stage.CROP) return
+        if (closed || stage != Stage.CROP) return
         stage = Stage.FINDING
         val token = ++findToken
         frame.removeAllViews()
@@ -243,25 +243,32 @@ class ManyActivity : AppCompatActivity() {
         column.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         frame.addView(column, match())
         val area = crop
-        work.execute {
-            val made = try {
-                val px = area.pixels(bitmap.width, bitmap.height)
-                val part = Bitmap.createBitmap(bitmap, px[0], px[1], px[2], px[3])
-                val (w, h) = ClaudeImage.fit(part.width, part.height)
-                val sized = if (w == part.width && h == part.height) part else Bitmap.createScaledBitmap(part, w, h, true)
-                // The whole photo stays for the crop screen; the review keeps its own copy of what was sent.
-                val own = if (sized === bitmap) sized.copy(Bitmap.Config.ARGB_8888, false) else sized
-                // Only the crop leaves: what is outside it is never sent.
-                own to SnapImage.jpeg(own)
-            } catch (e: Exception) {
-                Log.w(TAG, "crop failed: ${e.javaClass.simpleName}")
-                null
-            } catch (e: OutOfMemoryError) {
-                Log.w(TAG, "crop too big")
-                null
-            }
-            main.post { cropped(token, made) }
+        try {
+            work.execute { cropAndSize(token, bitmap, area) }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Closing.
         }
+    }
+
+    /** On [work]: the crop of [bitmap], sized for the model, and its JPEG; handed to [cropped]. */
+    private fun cropAndSize(token: Int, bitmap: Bitmap, area: CropRect) {
+        val made = try {
+            val px = area.pixels(bitmap.width, bitmap.height)
+            val part = Bitmap.createBitmap(bitmap, px[0], px[1], px[2], px[3])
+            val (w, h) = ClaudeImage.fit(part.width, part.height)
+            val sized = if (w == part.width && h == part.height) part else Bitmap.createScaledBitmap(part, w, h, true)
+            // The whole photo stays for the crop screen; the review keeps its own copy of what was sent.
+            val own = if (sized === bitmap) sized.copy(Bitmap.Config.ARGB_8888, false) else sized
+            // Only the crop leaves: what is outside it is never sent.
+            own to SnapImage.jpeg(own)
+        } catch (e: Exception) {
+            Log.w(TAG, "crop failed: ${e.javaClass.simpleName}")
+            null
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "crop too big")
+            null
+        }
+        main.post { cropped(token, made) }
     }
 
     private fun cropped(token: Int, made: Pair<Bitmap, ByteArray>?) {
@@ -402,14 +409,17 @@ class ManyActivity : AppCompatActivity() {
             setHintTextColor(PillSkin.COLOR_TEXT_DIM)
             hint = "Name"
             isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            // No suggestions: a spell-check popup's "Add to dictionary" would open Settings.
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             filters = arrayOf(InputFilter.LengthFilter(DishNamer.MAX_CHARS))
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             backgroundTintList = ColorStateList.valueOf(PillSkin.COLOR_GOLD)
-            // Over the lock screen nothing may lead out of the app: only cut, copy, paste and select all.
-            customSelectionActionModeCallback = PlainEditing
-            customInsertionActionModeCallback = PlainEditing
+            // Over the lock screen nothing may lead out of the app or into the owner's clipboard:
+            // no selection or insertion menu at all (no share, assist, cut, copy or paste).
+            isLongClickable = false
+            customSelectionActionModeCallback = NoMenu
+            customInsertionActionModeCallback = NoMenu
             setOnFocusChangeListener { _, focus -> if (focus) select(i, scroll = false) }
         }
         middle.addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
@@ -430,6 +440,13 @@ class ManyActivity : AppCompatActivity() {
         controls.addView(copies, LinearLayout.LayoutParams(dp(30f), wrap()))
         controls.addView(plus, LinearLayout.LayoutParams(dp(34f), dp(34f)))
         middle.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()).apply { topMargin = dp(2f) })
+        ManyPlan.foundNote(row)?.let { note ->
+            middle.addView(TextView(this).apply {
+                text = note
+                textSize = 12f
+                setTextColor(PillSkin.COLOR_TEXT_DIM)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
+        }
         val result = TextView(this).apply {
             textSize = 13f
             setTextColor(PillSkin.COLOR_GOLD)
@@ -470,6 +487,7 @@ class ManyActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {
                 val text = s?.toString().orEmpty()
                 if (text == row.name) return
+                poke()
                 row.name = text
                 refreshTotal()
                 schedulePreview(v, PREVIEW_DEBOUNCE_MS)
@@ -592,7 +610,8 @@ class ManyActivity : AppCompatActivity() {
             km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
                     awaitingUnlock = false
-                    if (!closed) startPrint()
+                    // The keyguard can still read locked for a moment after an unlock: the callback is the word.
+                    if (!closed) startPrint(unlocked = true)
                 }
 
                 override fun onDismissCancelled() = unlockFailed()
@@ -608,11 +627,13 @@ class ManyActivity : AppCompatActivity() {
         if (closed) return
         if (!visible) return close(null)
         status?.text = STILL_LOCKED
+        poke()
     }
 
-    private fun startPrint() {
+    /** [unlocked]: the unlock prompt just said the phone is unlocked, whatever the keyguard reads this moment. */
+    private fun startPrint(unlocked: Boolean = false) {
         if (stage != Stage.REVIEW || closed) return
-        if (locked) {
+        if (!unlocked && locked) {
             status?.text = STILL_LOCKED
             return
         }
@@ -625,11 +646,11 @@ class ManyActivity : AppCompatActivity() {
         printButton?.text = "Printing…"
         printButton?.alpha = 0.45f
         val app = applicationContext
-        printing.execute { run(app, specs) }
+        printing.execute { printRun(app, specs) }
     }
 
     /** The print run, on its own thread: Fridge Labels' status first, then each label in order. */
-    private fun run(app: Context, specs: List<Pair<ManyRow, org.json.JSONObject>>) {
+    private fun printRun(app: Context, specs: List<Pair<ManyRow, org.json.JSONObject>>) {
         val asked = FridgeLabels.status(app)
         val s = asked.getOrNull()
         val refusal = when {
@@ -688,6 +709,7 @@ class ManyActivity : AppCompatActivity() {
         lockInputs(false)
         status?.text = message
         refreshTotal()
+        poke()
     }
 
     private fun finished(summary: String) {
@@ -696,6 +718,7 @@ class ManyActivity : AppCompatActivity() {
         status?.text = summary
         printButton?.text = "Done"
         printButton?.alpha = 1f
+        poke()
     }
 
     private fun lockInputs(lock: Boolean) {
@@ -730,16 +753,42 @@ class ManyActivity : AppCompatActivity() {
         }
     }
 
-    /** Left alone while locked: nothing prints, and the photo goes. */
+    /** Left alone while locked, or done: nothing more prints, and the photo goes. */
     private fun idleOut() {
-        if (closed || awaitingUnlock || stage == Stage.PRINTING) return
-        if (stage == Stage.CAMERA || locked) close(null) else poke()
+        if (closed) return
+        if (awaitingUnlock || stage == Stage.PRINTING) return poke()
+        if (stage == Stage.CAMERA || stage == Stage.DONE || locked) close(null) else poke()
     }
 
-    /** A touch, a shot, a new screen: the idle close starts over. */
+    /**
+     * A touch, a key, a new screen: the idle close starts over. The screen is kept on only in
+     * the viewfinder and while locked (where the idle close ends it); unlocked, it times out
+     * as usual.
+     */
     private fun poke() {
         main.removeCallbacks(idle)
-        if (!closed) main.postDelayed(idle, if (stage == Stage.CAMERA) SnapActivity.IDLE_MS else IDLE_MS)
+        if (closed) return
+        if (stage == Stage.CAMERA || locked) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        main.postDelayed(idle, if (stage == Stage.CAMERA) SnapActivity.IDLE_MS else IDLE_MS)
+    }
+
+    /**
+     * Many picked again while this one is still around (singleTask brings it back, for example
+     * after Home from a review): it starts over at the viewfinder, unless labels are printing.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (closed || stage == Stage.PRINTING) return
+        findToken++
+        awaitingUnlock = false
+        rows = emptyList()
+        rowViews.clear()
+        boxes = null
+        printButton = null
+        sentImage = null
+        photo = null
+        showCamera()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -769,7 +818,7 @@ class ManyActivity : AppCompatActivity() {
         super.onStop()
         visible = false
         if (isChangingConfigurations || awaitingUnlock || stage == Stage.PRINTING) return
-        if (stage == Stage.CAMERA || locked) close(null)
+        if (stage == Stage.CAMERA || stage == Stage.DONE || locked) close(null)
     }
 
     override fun onDestroy() {
@@ -906,17 +955,10 @@ class ManyActivity : AppCompatActivity() {
         setStroke(dp(if (on) 2f else 1f), if (on) PillSkin.COLOR_GOLD else PillSkin.COLOR_EDGE)
     }
 
-    /** Text editing with nothing that leads out of the app (share, search, translate, assist): cut, copy, paste, select all. */
-    private object PlainEditing : ActionMode.Callback {
-        private val KEEP = setOf(android.R.id.cut, android.R.id.copy, android.R.id.paste, android.R.id.selectAll)
-        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean = true
-        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
-            for (i in menu.size() - 1 downTo 0) {
-                val item = menu.getItem(i)
-                if (item.itemId !in KEEP) menu.removeItem(item.itemId)
-            }
-            return true
-        }
+    /** No text menu at all: nothing that leads out of the app (share, search, assist), and no way into the clipboard. */
+    private object NoMenu : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean = false
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean = false
         override fun onDestroyActionMode(mode: ActionMode) {}
     }
