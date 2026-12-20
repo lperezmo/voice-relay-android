@@ -54,7 +54,8 @@ object FridgeLabels {
     const val AUTHORITY = "com.lperezmo.fridgelabels.api"
     const val PERMISSION = "com.lperezmo.fridgelabels.permission.API"
     private const val TAG = "FridgeLabels"
-    private val API_URI: Uri = Uri.parse("content://$AUTHORITY")
+    /** Lazy, so the plain JVM tests of the rest never touch Android's Uri. */
+    private val API_URI: Uri by lazy { Uri.parse("content://$AUTHORITY") }
 
     const val NOT_INSTALLED = "Fridge Labels is not installed"
     const val NOT_ALLOWED = "Fridge Labels does not let Voice Relay print yet. Update Fridge Labels, then reinstall Voice Relay"
