@@ -91,9 +91,13 @@ are off until you turn them on:
   prints. **Date** prints a date label for now. **Snap** opens a viewfinder over the lock screen:
   point the phone at the food and tap the big circle (or press a volume key). The photo goes to
   Claude Haiku with your Anthropic key, which names the dish ("Chicken Tortilla Soup"), and the
-  label prints with that name and the date and time the photo was taken. Nothing is printed when
-  Claude sees no food or does not answer, and the photo is never saved. The viewfinder closes by
-  itself after a minute untouched, and at most 10 photos go to Claude before an unlock. Snap shows only once
+  label prints with that name and the date and time the photo was taken. The viewfinder stays
+  open for the next dish: each photo gets its own label, in the order taken, a counter says how
+  many were sent and the line at the top how the last label went; ✕, back or Done closes it.
+  Nothing is printed when Claude sees no food or does not answer, and the photo is never saved.
+  The viewfinder closes by itself after a minute without a shot, every shot counts as a label,
+  and at most 10 photos go to Claude before an unlock; once either runs out the shutter dims and
+  says "Unlock to print more". Snap shows only once
   there is an Anthropic key and the camera is allowed; the Print pill's line in the Buttons tab
   asks for the camera (the lock screen cannot). Without Snap the track still opens, with Date
   alone, so a stray tap never prints. The line by the button says how each print went: printed,

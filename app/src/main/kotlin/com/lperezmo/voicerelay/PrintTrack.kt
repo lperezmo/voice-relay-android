@@ -38,6 +38,12 @@ object PrintStops {
     const val NO_FOOD = "Could not tell what food that is. Nothing printed"
     const val NO_CAMERA = "The camera did not open. Nothing printed"
     const val NO_KEY = "Snap needs your Anthropic key. Nothing printed"
+    /** The viewfinder's shutter, dimmed: no labels or photos left before an unlock. */
+    const val UNLOCK_FOR_MORE = "Unlock to print more"
+    const val SNAP_CLOSED = "The viewfinder closed. Nothing printed"
+
+    /** The viewfinder's counter: photos taken and sent to be named and printed. */
+    fun sent(n: Int) = "$n sent"
 
     fun printingDish(dish: String) = "Printing “$dish”…"
 
@@ -66,15 +72,21 @@ object PrintStops {
 }
 
 /**
- * The Print pill's prints on the lock screen: one at a time, each counted with Glyph's locked
- * prints in [allowance] ([LockedCanvas.shared]), so the lock screen allows the same few before
- * an unlock, whichever stop they come from. A print that does not go out (failed, cancelled,
- * no dish named) is given back. Main thread only, like the allowance. No Android in here.
+ * The Print pill's prints on the lock screen: one stop at a time, each label counted with
+ * Glyph's locked prints in [allowance] ([LockedCanvas.shared]), so the lock screen allows the
+ * same few before an unlock, whichever stop they come from. A print that does not go out
+ * (failed, cancelled, no dish named) is given back. Main thread only, like the allowance. No
+ * Android in here.
+ *
+ * Date is one print ([start], [finish]). Snap is a viewfinder that keeps shooting ([openSnap]):
+ * opening it counts nothing, each shot counts one label and one photo ([shoot]), and each shot
+ * ends on its own ([shotEnded]). The gate stays busy while the viewfinder is open or a shot's
+ * label is still on its way.
  */
 class PrintGate(private val allowance: LockedCanvas) {
 
     sealed class Start {
-        /** Go ahead; [remaining] more may print before an unlock. Hand [ticket] back to [finish]. */
+        /** Go ahead; [remaining] more may print before an unlock. Hand [ticket] back to [finish] (or [closeSnap]). */
         data class Go(val ticket: Int, val remaining: Int) : Start()
 
         /** No prints left before an unlock: [message] says so. */
@@ -84,11 +96,25 @@ class PrintGate(private val allowance: LockedCanvas) {
         data object Busy : Start()
     }
 
+    sealed class Shot {
+        /** One photo of an open viewfinder, counted in the allowance's [epoch]; [remaining] more may print before an unlock. */
+        data class Go(val id: Int, val epoch: Int, val remaining: Int) : Shot()
+
+        /** Not taken: [message] says why (no prints or photos left, or the viewfinder is not the open one). */
+        data class Refuse(val message: String) : Shot()
+    }
+
     private var ticket = 0
-    /** The print going on now, 0 for none, when it started ([start]'s now), and the allowance's epoch then. */
+    /** The Date print or Snap viewfinder going on now, 0 for none, and when it last did anything ([start]'s or [shoot]'s now). */
     private var open = 0
     private var since = 0L
+    /** The allowance's epoch when the Date print [open] was counted. */
     private var openEpoch = 0
+    /** [open] is a Snap viewfinder, not a Date print. */
+    private var snapOpen = false
+    private var shotId = 0
+    /** Snap shots counted whose label has not ended yet. */
+    private var pending = 0
     /** Photos sent to Claude since the allowance's count last started over ([snapEpoch]). */
     private var snaps = 0
     private var snapEpoch = -1
@@ -96,23 +122,29 @@ class PrintGate(private val allowance: LockedCanvas) {
     /** True once the prints allowed before an unlock are used up: the pill dims. */
     val spent: Boolean get() = allowance.used >= allowance.maxPrints
 
-    /**
-     * True while a print is going on. One that has not ended after [STALE_MS] (its viewfinder
-     * or the process behind it went away without a word) no longer holds up the next; its
-     * print stays counted.
-     */
-    fun busy(now: Long): Boolean = open != 0 && now - since in 0 until STALE_MS
+    /** Labels that may still print before an unlock. */
+    val printsLeft: Int get() = (allowance.maxPrints - allowance.used).coerceAtLeast(0)
 
-    /** A stop was picked at [now] on the locked phone: counts it and lets it go, or says why not. */
+    /**
+     * True while a print is going on: a Date print, an open Snap viewfinder, or a shot whose
+     * label has not ended. One that has done nothing for [STALE_MS] (its viewfinder or the
+     * process behind it went away without a word) no longer holds up the next; its prints stay
+     * counted.
+     */
+    fun busy(now: Long): Boolean = (open != 0 || pending > 0) && now - since in 0 until STALE_MS
+
+    /** Date was picked at [now] on the locked phone: counts it and lets it go, or says why not. */
     fun start(now: Long): Start {
         if (busy(now)) return Start.Busy
+        // A stale one is given up on: its late end changes nothing.
+        pending = 0
         return when (val decision = allowance.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
             is LockedCanvas.Decision.Run -> {
-                ticket = if (ticket == Int.MAX_VALUE) 1 else ticket + 1
-                open = ticket
+                open = nextTicket()
+                snapOpen = false
                 since = now
                 openEpoch = allowance.epoch
-                Start.Go(ticket, decision.remaining)
+                Start.Go(open, decision.remaining)
             }
             is LockedCanvas.Decision.Refuse -> Start.Refuse(decision.message)
             // Never for a locked phone; the caller only starts prints while locked.
@@ -121,11 +153,11 @@ class PrintGate(private val allowance: LockedCanvas) {
     }
 
     /**
-     * The print [ticket] ended. [went] false gives its print back. A ticket that is not the
+     * The Date print [ticket] ended. [went] false gives its print back. A ticket that is not the
      * one going on (already ended, or given up on as stale) changes nothing.
      */
     fun finish(ticket: Int, went: Boolean) {
-        if (ticket == 0 || ticket != open) return
+        if (ticket == 0 || ticket != open || snapOpen) return
         open = 0
         since = 0L
         // After an unlock the count started over: nothing of the new one is given back.
@@ -133,11 +165,72 @@ class PrintGate(private val allowance: LockedCanvas) {
     }
 
     /**
+     * Snap was picked at [now]: its viewfinder may open. Nothing is counted yet; each shot is.
+     * Refused with no prints or no photos left before an unlock.
+     */
+    fun openSnap(now: Long): Start {
+        if (busy(now)) return Start.Busy
+        pending = 0
+        if (spent) return Start.Refuse(LockedCanvas.capMessage(allowance.maxPrints))
+        if (!snapsLeft()) return Start.Refuse(PrintStops.UNLOCK_FOR_MORE)
+        open = nextTicket()
+        snapOpen = true
+        since = now
+        return Start.Go(open, printsLeft)
+    }
+
+    /**
+     * The shutter of viewfinder [ticket] was pressed at [now]: counts one label and one photo,
+     * or says why not. Hand the shot to [shotEnded] once its label has ended (or the photo failed).
+     */
+    fun shoot(ticket: Int, now: Long): Shot {
+        if (ticket == 0 || ticket != open || !snapOpen) return Shot.Refuse(PrintStops.SNAP_CLOSED)
+        if (!snapsLeft()) return Shot.Refuse(PrintStops.UNLOCK_FOR_MORE)
+        return when (val decision = allowance.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
+            is LockedCanvas.Decision.Run -> {
+                countSnap()
+                pending++
+                since = now
+                shotId = if (shotId == Int.MAX_VALUE) 1 else shotId + 1
+                Shot.Go(shotId, allowance.epoch, decision.remaining)
+            }
+            is LockedCanvas.Decision.Refuse -> Shot.Refuse(PrintStops.UNLOCK_FOR_MORE)
+            LockedCanvas.Decision.Unlocked -> Shot.Refuse(LockedCanvas.UNLOCK_FIRST)
+        }
+    }
+
+    /**
+     * The label of [shot] ended at [now]. [went] false gives its print back, and [photoSent]
+     * false (the camera failed, so Claude never saw it) its photo too. Both only in the epoch
+     * they were counted in.
+     */
+    fun shotEnded(shot: Shot.Go, went: Boolean, photoSent: Boolean, now: Long) {
+        if (pending > 0) pending--
+        since = now
+        if (went) return
+        allowance.refund(shot.epoch)
+        if (!photoSent && snapEpoch == shot.epoch && snaps > 0) snaps--
+    }
+
+    /** Viewfinder [ticket] closed. Its shots still on their way keep the gate busy until they end. */
+    fun closeSnap(ticket: Int, now: Long) {
+        if (ticket == 0 || ticket != open || !snapOpen) return
+        open = 0
+        snapOpen = false
+        since = now
+    }
+
+    /** Shots the open viewfinder may still take before an unlock: labels and photos left, whichever is fewer. */
+    fun shotsLeft(): Int = minOf(printsLeft, photosLeft())
+
+    /**
      * Whether another photo may go to Claude before an unlock. A photo with no dish in it gives
      * its print back, so without this someone holding the locked phone could keep the camera
      * and the owner's key busy for as long as they liked.
      */
-    fun snapsLeft(): Boolean = snapEpoch != allowance.epoch || snaps < MAX_SNAPS
+    fun snapsLeft(): Boolean = photosLeft() > 0
+
+    private fun photosLeft(): Int = if (snapEpoch != allowance.epoch) MAX_SNAPS else (MAX_SNAPS - snaps).coerceAtLeast(0)
 
     /** A photo is going to Claude. */
     fun countSnap() {
@@ -148,10 +241,15 @@ class PrintGate(private val allowance: LockedCanvas) {
         snaps++
     }
 
+    private fun nextTicket(): Int {
+        ticket = if (ticket == Int.MAX_VALUE) 1 else ticket + 1
+        return ticket
+    }
+
     companion object {
         /** Longer than any print or naming takes, the viewfinder's own time limit included. */
         const val STALE_MS = 3 * 60_000L
-        /** Photos named by Claude before an unlock, whether or not they printed. */
+        /** Photos sent to Claude before an unlock, whether or not they printed. */
         const val MAX_SNAPS = 10
     }
 }
