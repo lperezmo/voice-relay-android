@@ -231,6 +231,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("print_pill", DEFAULT_PRINT_PILL)
         set(v) = prefs.edit().putBoolean("print_pill", v).apply()
 
+    /** Snap many's crop screen draws an outline (true) or drags a box (false): the last one picked there. */
+    var manyDraw: Boolean
+        get() = prefs.getBoolean("many_draw", false)
+        set(v) = prefs.edit().putBoolean("many_draw", v).apply()
+
     /**
      * Luis's notes for naming food ("I never buy cheesecake"), sent with Snap and Snap many's
      * photos as hints ([FoodNotes]). Empty by default; saved tidied by [FoodNotes.clean].

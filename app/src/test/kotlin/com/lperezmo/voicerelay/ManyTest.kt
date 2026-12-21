@@ -43,6 +43,19 @@ class ManyTest {
         assertTrue(ManyNamer.SYSTEM.contains(DishNamer.LITERAL_RULE))
     }
 
+    @Test fun `only an outlined photo says the black around it was cut away, and the system prompt stays the same`() {
+        fun question(outlined: Boolean): String {
+            val body = ManyNamer.body(jpeg, 800, 600, "medium", outlined = outlined)
+            assertEquals(ManyNamer.SYSTEM, body.getString("system"))
+            val content = body.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+            return content.getJSONObject(content.length() - 1).getString("text")
+        }
+        assertFalse(question(false).contains(ManyNamer.OUTLINED))
+        assertTrue(question(true).contains(ManyNamer.OUTLINED))
+        assertTrue(question(true).contains("800 by 600 pixels"))
+        assertFalse(ManyNamer.SYSTEM.contains("blacked out"))
+    }
+
     @Test fun `notes go between the photo and the question only when there are some, and never in the system prompt`() {
         val plain = ManyNamer.body(jpeg, 1200, 900, "medium").getJSONArray("messages").getJSONObject(0).getJSONArray("content")
         assertEquals(2, plain.length())

@@ -51,8 +51,17 @@ object ManyNamer {
         "one, the box goes around all of them. Leave out what is not food or drink (hands, counters, utensils, empty " +
         "dishes) and anything too hidden to name. At most $MAX_ITEMS items. With nothing to label, return an empty list."
 
-    fun ask(width: Int, height: Int) =
-        "This photo is $width by $height pixels. List the items to label, with their boxes in those pixels."
+    /**
+     * The question under the photo. [outlined]: the user drew around what to label and the rest
+     * was blacked out ([OutlineImage.cut]), said here and not in [SYSTEM], so a dark box crop is
+     * never taken for a cut-away part and the system prompt stays the same either way.
+     */
+    fun ask(width: Int, height: Int, outlined: Boolean = false) =
+        "This photo is $width by $height pixels. " + (if (outlined) OUTLINED + " " else "") +
+            "List the items to label, with their boxes in those pixels."
+
+    const val OUTLINED = "I drew around what to label and the rest of the photo is blacked out on purpose: " +
+        "list only what is inside the outline."
 
     /** The shape of the answer: a list of items, each with its name, count, kind and box. */
     fun schema(): JSONObject {
@@ -94,7 +103,9 @@ object ManyNamer {
      * question, with the answer held to [schema]. [effort] null leaves the setting out, for a
      * model that refuses it.
      */
-    fun body(jpeg: ByteArray, width: Int, height: Int, effort: String?, model: String = MODEL, notes: String? = null): JSONObject = JSONObject().apply {
+    fun body(
+        jpeg: ByteArray, width: Int, height: Int, effort: String?, model: String = MODEL, notes: String? = null, outlined: Boolean = false,
+    ): JSONObject = JSONObject().apply {
         put("model", model)
         put("max_tokens", MAX_TOKENS)
         put("system", SYSTEM)
@@ -105,7 +116,7 @@ object ManyNamer {
         )
         val content = JSONArray().put(image)
         FoodNotes.block(notes)?.let { content.put(it) }
-        content.put(JSONObject().put("type", "text").put("text", ask(width, height)))
+        content.put(JSONObject().put("type", "text").put("text", ask(width, height, outlined)))
         put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
         val config = JSONObject().put("format", JSONObject().put("type", "json_schema").put("schema", schema()))
         if (effort != null) config.put("effort", effort)

@@ -53,7 +53,8 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 
 /**
- * Snap many, from the Print pill's track: one photo of several things, then a crop, then
+ * Snap many, from the Print pill's track: one photo of several things, then a crop (a box to
+ * drag, or an outline drawn around what to label: [CropView], [OutlineView]), then
  * Claude Sonnet lists what is in the crop ([ManyNamer]), then a review where each item can be
  * switched off, renamed, set to more copies, and seen as Fridge Labels will print it (a real
  * preview, which never prints). "Print N labels" asks for an unlock first if the phone is
@@ -81,6 +82,11 @@ class ManyActivity : AppCompatActivity() {
     private var sentImage: Bitmap? = null
     private var takenAt: LocalDateTime = LocalDateTime.now()
     private var crop = CropRect.START
+    /** The outline drawn on this photo, kept while the box is picked so Draw brings it back. */
+    private var outline: CropOutline? = null
+    /** Draw an outline instead of dragging the box: the last choice made on this screen. */
+    private var drawMode = false
+    private lateinit var settings: AppSettings
     private var rows: List<ManyRow> = emptyList()
     private val rowViews = ArrayList<RowViews>()
     /** Bumped when a Claude answer would be stale (cancelled, retaken). */
@@ -113,6 +119,8 @@ class ManyActivity : AppCompatActivity() {
             close(PrintStops.NO_CAMERA)
             return
         }
+        settings = AppSettings(this)
+        drawMode = settings.manyDraw
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         frame = FrameLayout(this)
         root.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -186,6 +194,7 @@ class ManyActivity : AppCompatActivity() {
             photo = bitmap
             takenAt = at
             crop = CropRect.START
+            outline = null
             showCrop(null)
         }
         if (!started) {
@@ -200,10 +209,23 @@ class ManyActivity : AppCompatActivity() {
         val bitmap = photo ?: return close(null)
         stage = Stage.CROP
         frame.removeAllViews()
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(topBar(message ?: HINT_CROP), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
-        val view = CropView(this, bitmap, crop) { crop = it }
+        // One finger at a time: a second one tapping Find items or the switch mid-stroke would act on the old outline.
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isMotionEventSplittingEnabled = false
+        }
+        column.addView(topBar(message ?: if (drawMode) HINT_DRAW else HINT_CROP), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
+        val view = if (drawMode) {
+            OutlineView(this, bitmap, outline, { outline = it; status?.text = HINT_DRAW }) { status?.text = DRAW_BIGGER }
+        } else {
+            CropView(this, bitmap, crop) { crop = it }
+        }
         column.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // On a row of its own: beside Retake and Find items it would squeeze them on a narrow phone.
+        column.addView(modeSwitch(), LinearLayout.LayoutParams(wrap(), wrap()).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(10f)
+        })
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -215,6 +237,56 @@ class ManyActivity : AppCompatActivity() {
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
         frame.addView(column, match())
         poke()
+    }
+
+    /** Box or Draw, side by side; the one in use in gold. A tap on the other switches and is remembered. */
+    private fun modeSwitch(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(3f), dp(3f), dp(3f), dp(3f))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(22f).toFloat()
+                setColor(PillSkin.COLOR_PANEL)
+                setStroke(dp(1f), PillSkin.COLOR_EDGE)
+            }
+        }
+        for ((draw, label) in listOf(false to "Box", true to "Draw")) {
+            val on = draw == drawMode
+            row.addView(TextView(this).apply {
+                isClickable = true
+                isFocusable = true
+                // Read as one of two choices, saying which is picked.
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = android.widget.RadioButton::class.java.name
+                        info.isCheckable = true
+                        info.isChecked = on
+                    }
+                }
+                text = label
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(if (on) PillSkin.COLOR_ON_GOLD else PillSkin.COLOR_TEXT)
+                setPadding(dp(14f), dp(9f), dp(14f), dp(9f))
+                contentDescription = if (draw) "Draw around what to label" else "Drag a box around what to label"
+                if (on) {
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(19f).toFloat()
+                        setColor(PillSkin.COLOR_GOLD)
+                    }
+                }
+                setOnClickListener { pickMode(draw) }
+            }, LinearLayout.LayoutParams(wrap(), wrap()))
+        }
+        return row
+    }
+
+    private fun pickMode(draw: Boolean) {
+        if (stage != Stage.CROP || draw == drawMode) return
+        drawMode = draw
+        settings.manyDraw = draw
+        showCrop(null)
     }
 
     private fun retake() {
@@ -229,13 +301,19 @@ class ManyActivity : AppCompatActivity() {
     private fun find() {
         val bitmap = photo ?: return
         if (closed || stage != Stage.CROP) return
+        // Draw picked but nothing drawn yet: the box is not used behind its back.
+        val shape = if (drawMode) outline else null
+        if (drawMode && shape == null) {
+            status?.text = DRAW_FIRST
+            return
+        }
         stage = Stage.FINDING
         val token = ++findToken
         frame.removeAllViews()
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(topBar(FINDING), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
         val box = FrameLayout(this)
-        box.addView(CropView(this, bitmap, crop, null), match())
+        box.addView(if (shape != null) OutlineView(this, bitmap, shape, null) else CropView(this, bitmap, crop, null), match())
         box.addView(
             ProgressBar(this).apply { indeterminateTintList = ColorStateList.valueOf(PillSkin.COLOR_GOLD) },
             FrameLayout.LayoutParams(dp(56f), dp(56f), Gravity.CENTER),
@@ -244,22 +322,30 @@ class ManyActivity : AppCompatActivity() {
         frame.addView(column, match())
         val area = crop
         try {
-            work.execute { cropAndSize(token, bitmap, area) }
+            work.execute { cropAndSize(token, bitmap, area, shape) }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             // Closing.
         }
     }
 
-    /** On [work]: the crop of [bitmap], sized for the model, and its JPEG; handed to [cropped]. */
-    private fun cropAndSize(token: Int, bitmap: Bitmap, area: CropRect) {
+    /**
+     * On [work]: the crop of [bitmap], sized for the model, and its JPEG; handed to [cropped].
+     * With [shape], what is inside that outline, black around it ([OutlineImage.cut]); else [area].
+     */
+    private fun cropAndSize(token: Int, bitmap: Bitmap, area: CropRect, shape: CropOutline?) {
         val made = try {
-            val px = area.pixels(bitmap.width, bitmap.height)
-            val part = Bitmap.createBitmap(bitmap, px[0], px[1], px[2], px[3])
-            val (w, h) = ClaudeImage.fit(part.width, part.height)
-            val sized = if (w == part.width && h == part.height) part else Bitmap.createScaledBitmap(part, w, h, true)
-            // The whole photo stays for the crop screen; the review keeps its own copy of what was sent.
-            val own = if (sized === bitmap) sized.copy(Bitmap.Config.ARGB_8888, false) else sized
-            // Only the crop leaves: what is outside it is never sent.
+            val own = if (shape != null) {
+                // Always a new bitmap: the whole photo stays for the crop screen.
+                OutlineImage.cut(bitmap, shape)
+            } else {
+                val px = area.pixels(bitmap.width, bitmap.height)
+                val part = Bitmap.createBitmap(bitmap, px[0], px[1], px[2], px[3])
+                val (w, h) = ClaudeImage.fit(part.width, part.height)
+                val sized = if (w == part.width && h == part.height) part else Bitmap.createScaledBitmap(part, w, h, true)
+                // The whole photo stays for the crop screen; the review keeps its own copy of what was sent.
+                if (sized === bitmap) sized.copy(Bitmap.Config.ARGB_8888, false) else sized
+            }
+            // Only the crop leaves: what is outside it (the box, or the outline) is never sent.
             own to SnapImage.jpeg(own)
         } catch (e: Exception) {
             Log.w(TAG, "crop failed: ${e.javaClass.simpleName}")
@@ -268,10 +354,10 @@ class ManyActivity : AppCompatActivity() {
             Log.w(TAG, "crop too big")
             null
         }
-        main.post { cropped(token, made) }
+        main.post { cropped(token, made, shape != null) }
     }
 
-    private fun cropped(token: Int, made: Pair<Bitmap, ByteArray>?) {
+    private fun cropped(token: Int, made: Pair<Bitmap, ByteArray>?, outlined: Boolean) {
         if (closed || token != findToken || stage != Stage.FINDING) {
             made?.first?.recycle()
             return
@@ -283,7 +369,7 @@ class ManyActivity : AppCompatActivity() {
             image.recycle()
             return showCrop(BUTTON_OFF)
         }
-        val refused = service.manyFind(jpeg, image.width, image.height) { answer -> answered(token, image, answer) }
+        val refused = service.manyFind(jpeg, image.width, image.height, outlined) { answer -> answered(token, image, answer) }
         if (refused != null) {
             image.recycle()
             showCrop(refused)
@@ -977,6 +1063,9 @@ class ManyActivity : AppCompatActivity() {
         private const val TAG = "SnapMany"
         const val HINT_CAMERA = "Get everything to label in the picture, then tap the circle"
         const val HINT_CROP = "Drag the box's corners around what to label; the rest is left out"
+        const val HINT_DRAW = "Draw around what to label; the rest is left out. Draw again to redo it"
+        const val DRAW_FIRST = "Draw around what to label first, or tap Box"
+        const val DRAW_BIGGER = "Draw all the way around what to label, a bit bigger"
         const val FINDING = "Finding items…"
         const val PHOTO_FAILED = "That photo did not come out. Try again"
         const val BUTTON_OFF = "Voice Relay's button is off. Nothing printed"
