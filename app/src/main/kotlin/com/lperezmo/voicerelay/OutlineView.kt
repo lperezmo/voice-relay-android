@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -55,6 +56,21 @@ class OutlineView(
 
     private fun frame() = FitFrame.of(bitmap.width, bitmap.height, width.toFloat(), height.toFloat())
 
+    /**
+     * Keeps Android's back swipe off the middle of each side, as the Glyph canvas does: a stroke
+     * that starts at the photo's edge (to go round something at its side) would otherwise close
+     * Snap many and lose the photo. Android honors at most 200 dp of each side.
+     */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (onChange == null) return
+        val w = right - left
+        val mid = (bottom - top) / 2
+        val band = (EXCLUDE_HALF_DP * dp).toInt()
+        val edge = (EXCLUDE_EDGE_DP * dp).toInt()
+        systemGestureExclusionRects = listOf(Rect(0, mid - band, edge, mid + band), Rect(w - edge, mid - band, w, mid + band))
+    }
+
     /** [points] as a path in view pixels, through [f]; closed when [close]. */
     private fun pathOf(points: List<CropOutline.Point>, f: FitFrame, close: Boolean): Path {
         path.rewind()
@@ -71,13 +87,12 @@ class OutlineView(
         image.set(f.left, f.top, f.left + f.width, f.top + f.height)
         canvas.drawBitmap(bitmap, null, image, null)
         val live = drawing
-        if (live != null) {
+        // A tap leaves the old outline showing: it goes once a new line is under way.
+        if (live != null && live.size > 1) {
             // While drawing, only the new line: the old outline goes once this one is kept.
-            if (live.size > 1) {
-                val p = pathOf(live, f, close = false)
-                canvas.drawPath(p, under)
-                canvas.drawPath(p, edge)
-            }
+            val p = pathOf(live, f, close = false)
+            canvas.drawPath(p, under)
+            canvas.drawPath(p, edge)
             return
         }
         val shape = outline ?: return
@@ -115,9 +130,17 @@ class OutlineView(
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 // The drawing finger lifted while another stays down: the stroke ends there.
-                if (event.getPointerId(event.actionIndex) == pointer) finish(f)
+                val i = event.actionIndex
+                if (event.getPointerId(i) == pointer) {
+                    drawing?.let { add(it, f, event.getX(i), event.getY(i)) }
+                    finish(f)
+                }
             }
-            MotionEvent.ACTION_UP -> finish(f)
+            MotionEvent.ACTION_UP -> {
+                val i = event.findPointerIndex(pointer)
+                if (i >= 0) drawing?.let { add(it, f, event.getX(i), event.getY(i)) }
+                finish(f)
+            }
             MotionEvent.ACTION_CANCEL -> {
                 drawing = null
                 pointer = MotionEvent.INVALID_POINTER_ID
@@ -151,10 +174,16 @@ class OutlineView(
     private companion object {
         /** A point is kept once the finger has moved this far from the last one. */
         const val STEP_DP = 2f
-        /** The outline's bounds are at least this big either way, on screen, like the box's smallest. */
-        const val MIN_SIDE_DP = 56f
+        /**
+         * The outline's bounds are at least this big either way, on screen; [MIN_AREA_DP] does the
+         * rest, so a long thin loop (a row of cups, a baguette) is still kept.
+         */
+        const val MIN_SIDE_DP = 24f
         /** At least this square, on screen, is inside the outline. */
         const val MIN_AREA_DP = 40f
+        /** The back-swipe guard: this wide on each side, this far above and below the middle. */
+        const val EXCLUDE_EDGE_DP = 28f
+        const val EXCLUDE_HALF_DP = 100f
     }
 }
 

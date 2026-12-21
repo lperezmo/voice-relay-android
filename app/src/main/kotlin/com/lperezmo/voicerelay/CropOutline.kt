@@ -112,7 +112,9 @@ data class CropOutline(val points: List<Point>) {
         /**
          * [points] with ([x], [y]) added, clamped into the photo, when it is at least [stepX],
          * [stepY] (fractions) away from the last one either way; past [MAX_POINTS], every other
-         * point is dropped first, so a long, slow stroke keeps its whole shape.
+         * point is dropped first, so a long, slow stroke keeps its whole shape. Each thinning
+         * thins the older points again, so the start ends up coarser than the end; that takes
+         * thousands of dp of drawing, and even then the start keeps its shape.
          */
         fun extend(points: MutableList<Point>, x: Float, y: Float, stepX: Float, stepY: Float) {
             val p = Point(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))

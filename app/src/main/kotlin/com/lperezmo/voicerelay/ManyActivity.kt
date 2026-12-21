@@ -217,14 +217,17 @@ class ManyActivity : AppCompatActivity() {
             CropView(this, bitmap, crop) { crop = it }
         }
         column.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // On a row of its own: beside Retake and Find items it would squeeze them on a narrow phone.
+        column.addView(modeSwitch(), LinearLayout.LayoutParams(wrap(), wrap()).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(10f)
+        })
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16f), dp(10f), dp(16f), dp(14f))
         }
         bar.addView(plainButton("Retake") { retake() }, LinearLayout.LayoutParams(wrap(), wrap()))
-        bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        bar.addView(modeSwitch(), LinearLayout.LayoutParams(wrap(), wrap()))
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         bar.addView(goldButton("Find items") { find() }, LinearLayout.LayoutParams(wrap(), wrap()))
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
@@ -246,6 +249,17 @@ class ManyActivity : AppCompatActivity() {
         for ((draw, label) in listOf(false to "Box", true to "Draw")) {
             val on = draw == drawMode
             row.addView(TextView(this).apply {
+                isClickable = true
+                isFocusable = true
+                // Read as one of two choices, saying which is picked.
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = android.widget.RadioButton::class.java.name
+                        info.isCheckable = true
+                        info.isChecked = on
+                    }
+                }
                 text = label
                 textSize = 15f
                 gravity = Gravity.CENTER
