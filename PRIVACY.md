@@ -171,10 +171,12 @@ takes a photo only when you press its shutter (or a volume key):
   with your own Anthropic key, to Claude Haiku, which answers with a short name for the food in
   it, and whether it is cooked food or a packaged product just opened (whose label says "Opened"
   before the day and time).
-- **Many** takes one photo, and you drag a box around what to label. Only the part inside the box
-  is sent (sized to at most about 2,600 pixels on its long edge), with your Anthropic key, to
-  Claude Sonnet, which answers with a list of the things in it: a name, a count, the kind of label
-  and roughly where each one is. Nothing outside the box leaves the phone. While you check the
+- **Many** takes one photo, and you drag a box, or draw an outline, around what to label. Only the
+  part inside the box or the outline is sent (with an outline, the picture is cut to the outline's
+  bounds and everything outside the line is black; sized to at most about 2,600 pixels on its long
+  edge), with your Anthropic key, to Claude Sonnet, which answers with a list of the things in it: a
+  name, a count, the kind of label and roughly where each one is. Nothing outside the box or the
+  outline leaves the phone. While you check the
   list, Fridge Labels draws a preview of each label on the phone; nothing prints until you tap
   Print and unlock the phone.
 - **Notes for naming food** (optional, empty by default): what you type there in Settings (at most

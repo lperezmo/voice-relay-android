@@ -106,8 +106,9 @@ are off until you turn them on:
   and at most 10 photos go to Claude before an unlock; once either runs out the shutter dims and
   says "Unlock to print more". **Many** is for a few things at once (the day's groceries, a row
   of containers): one photo, then drag the box's corners around what to label so the rest of the
-  picture (the condiment drawer behind) is left out, and tap Find items. Only that part goes to
-  Claude Sonnet, which lists each thing, counts identical containers as one item with that many
+  picture (the condiment drawer behind) is left out, or tap Draw and trace around it with a finger
+  (the outline closes by itself; draw again to redo it, and the app remembers Box or Draw), and tap
+  Find items. Only that part goes to Claude Sonnet (with Draw, black around the outline), which lists each thing, counts identical containers as one item with that many
   copies, and marks a product just opened ("Opened", the day and the time) apart from cooked
   food. The review shows the photo with numbered boxes and a row per item: switch it off, fix its name, set
   its copies (Fridge Labels prints at most 5 of one), see a real preview of the label from Fridge

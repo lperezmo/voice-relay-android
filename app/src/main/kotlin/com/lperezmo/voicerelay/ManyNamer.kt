@@ -49,7 +49,8 @@ object ManyNamer {
         "For each item give its bounding box in pixel coordinates of the image: x1, y1 its top-left corner and x2, y2 " +
         "its bottom-right corner, with x to the right and y down from the image's top-left corner; for a count above " +
         "one, the box goes around all of them. Leave out what is not food or drink (hands, counters, utensils, empty " +
-        "dishes) and anything too hidden to name. At most $MAX_ITEMS items. With nothing to label, return an empty list."
+        "dishes) and anything too hidden to name. If the photo is blacked out around an outline, the user cut that part " +
+        "away on purpose: list only what is inside the outline. At most $MAX_ITEMS items. With nothing to label, return an empty list."
 
     fun ask(width: Int, height: Int) =
         "This photo is $width by $height pixels. List the items to label, with their boxes in those pixels."
