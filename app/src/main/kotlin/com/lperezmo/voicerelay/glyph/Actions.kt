@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import android.widget.Toast
+import com.lperezmo.voicerelay.FridgeLabels
+import com.lperezmo.voicerelay.LabelOutcome
 import com.lperezmo.voicerelay.RotateForcer
 import com.lperezmo.voicerelay.WakeControlActivity
 import com.lperezmo.voicerelay.WhisperAccessibilityService
@@ -21,13 +23,12 @@ object Actions {
     const val RELAY_PKG = "com.lperezmo.phonerelay"
     const val RELAY_SHARE = "com.lperezmo.phonerelay.ShareActivity"
 
-    // Fridge Labels' exported print receiver (no permission); with no text it prints the date.
-    const val LABELS_PKG = "com.lperezmo.fridgelabels"
-    const val LABELS_RECEIVER = "com.lperezmo.fridgelabels.PrintReceiver"
-    const val LABELS_PRINT = "com.lperezmo.fridgelabels.PRINT"
-
-    /** Returns false (after saying why) when the action could not start. */
-    fun run(activity: Activity, action: Action): Boolean = try {
+    /**
+     * Returns false (after saying why) when the action could not start. A date label is sent
+     * to Fridge Labels in the background: [onPrintFailed] runs, on the main thread, when it
+     * turns out not to print after this has returned true.
+     */
+    fun run(activity: Activity, action: Action, onPrintFailed: (() -> Unit)? = null): Boolean = try {
         when (action) {
             Action.Nothing -> {
                 toast(activity, "This shape has no action yet. Set one in Glyph settings.")
@@ -49,7 +50,7 @@ object Actions {
             }
             Action.RelayClipboard -> sendClipboard(activity)
             Action.WakeToggle -> toggleWakeWord(activity)
-            Action.PrintDateLabel -> printDateLabel(activity)
+            Action.PrintDateLabel -> printDateLabel(activity, onPrintFailed)
             // the canvas turns itself into a page for this one when the feature is on (see PageController)
             Action.Ask -> {
                 toast(activity, "Ask the Page is off. Turn it on in Voice Relay's settings.")
@@ -108,35 +109,28 @@ object Actions {
         return true
     }
 
-    fun fridgeLabelsInstalled(context: Context) = installed(context, LABELS_PKG)
-
-    private fun printDateLabel(context: Context): Boolean {
-        if (!fridgeLabelsInstalled(context)) return false.also { toast(context, "Fridge Labels is not installed.") }
-        // The locked canvas refunds the shared print allowance when dispatch fails.
-        return sendDateLabel(context)
-    }
+    fun fridgeLabelsInstalled(context: Context) = FridgeLabels.installed(context)
 
     /**
-     * Asks Fridge Labels to print one date label, with no toast, for the Print pill on the lock
-     * screen. False when Fridge Labels is not installed or Android refused the broadcast.
-     * Copies goes as a string, the way Tasker sent it; Fridge Labels takes a string or a number.
+     * Sends one date label to Fridge Labels ([FridgeLabels.printAsync]). False, after a toast,
+     * when it cannot even be asked: Fridge Labels missing, or not letting Voice Relay print. The
+     * answer comes later: a label that did not print says why and calls [onFailed] (the locked
+     * canvas gives its print back); one Fridge Labels kept says whether it prints once the printer is
+     * on or waits for Retry there.
      */
-    fun sendDateLabel(context: Context): Boolean {
-        if (!fridgeLabelsInstalled(context)) return false
-        return try {
-            context.sendBroadcast(
-                Intent(LABELS_PRINT).apply {
-                    setClassName(LABELS_PKG, LABELS_RECEIVER)
-                    putExtra("copies", "1")
-                    // Reaches Fridge Labels even after it was force-stopped.
-                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                },
-            )
-            true
-        } catch (e: SecurityException) {
-            Log.w(TAG, "print refused: ${e.message}")
-            false
+    private fun printDateLabel(context: Context, onFailed: (() -> Unit)?): Boolean {
+        FridgeLabels.notReady(context)?.let { return false.also { _ -> toast(context, "$it.") } }
+        FridgeLabels.printAsync(context, FridgeLabels.dateLabel()) { outcome ->
+            when (outcome) {
+                is LabelOutcome.Failed -> {
+                    toast(context, "Not printed: ${outcome.reason}.")
+                    onFailed?.invoke()
+                }
+                is LabelOutcome.Held -> toast(context, outcome.line("the label") + ".")
+                LabelOutcome.Printed, LabelOutcome.Pending -> Unit
+            }
         }
+        return true
     }
 
     private fun installed(context: Context, pkg: String) = try {

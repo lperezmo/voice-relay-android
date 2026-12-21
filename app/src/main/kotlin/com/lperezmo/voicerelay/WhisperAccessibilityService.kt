@@ -1,5 +1,6 @@
 package com.lperezmo.voicerelay
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -9,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
@@ -34,7 +36,6 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.lperezmo.voicerelay.DictationMachine.Fb
 import com.lperezmo.voicerelay.DictationMachine.State
-import com.lperezmo.voicerelay.glyph.Action
 import com.lperezmo.voicerelay.glyph.Actions
 import com.lperezmo.voicerelay.glyph.LockedCanvas
 import kotlin.math.abs
@@ -54,6 +55,14 @@ class WhisperAccessibilityService : AccessibilityService() {
     companion object {
         var instance: WhisperAccessibilityService? = null
         private const val TAG = "VoiceRelay"
+        /** Snap's naming waits this long at most: past it the label is better not printed than late. */
+        private val DISH_HTTP = OpenAiClient.sharedHttp.newBuilder()
+            .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        /** Many's listing: a bigger photo and a longer answer than Snap's, but still not forever. */
+        private val MANY_HTTP = OpenAiClient.sharedHttp.newBuilder()
+            .callTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
         private const val BTN_DP = 44
         private const val MARGIN_DP = 8
         private const val TAP_THRESHOLD_DP = 10
@@ -116,6 +125,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     machine.onScreenOff()
                     pills.hidePopups()
+                    if (::printPill.isInitialized) printPill.hideTrack()
                     unlockSeen = false
                     lookForFridgeLabels()
                 }
@@ -146,6 +156,12 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var targetPill: TargetPill
     /** The Print pill under the Glyph pill, on the lock screen only ([PrintPill]). */
     private lateinit var printPill: PrintPill
+    /** The Print pill's prints, one at a time and counted with Glyph's locked prints. */
+    private val printGate = PrintGate(LockedCanvas.shared)
+    /** The Print pill's own prints, apart from Glyph's (FridgeLabels.worker), so they never wait behind those; and Snap's naming. */
+    private val printWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    /** Many's Claude calls, apart from Snap's so a long one never holds up a Snap label. */
+    private val manyWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     /**
      * Set by an unlock and cleared once the keyguard reads unlocked or the screen goes off.
      * The keyguard can still read locked for a moment after an unlock, and the Print pill
@@ -285,6 +301,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             current = { settings.typeOn },
             onOpen = {
                 pills.hidePopups()
+                if (::printPill.isInitialized) printPill.hideTrack()
                 probeComputers(force = true)
             },
             onPick = { option -> pickTarget(option) },
@@ -297,7 +314,11 @@ class WhisperAccessibilityService : AccessibilityService() {
             bubble = { layoutParams },
             slide = { railDx() },
             drawnBelow = { pills.drawnBelow() },
-            onTap = { printTapped() },
+            stops = { printStops() },
+            onOpen = { printOpening() },
+            onPick = { stop -> printPicked(stop) },
+            onActivity = { touched() },
+            showFeedback = { text, ms -> showFeedback(text, ms) },
         )
         renameVoice = TimerRenameVoice(
             this, settings, handler,
@@ -458,6 +479,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         instance = null
         destroyed = true
         recentWriter.shutdown() // what is queued still runs
+        printWorker.shutdown()
+        manyWorker.shutdown()
         try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
         pills.stop()
         renameVoice.cancel()
@@ -827,7 +850,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         showScreenshotPill()
     }
 
-    // --- Print pill: a date label from the lock screen ---
+    // --- Print pill: a date label, or a label naming a photographed dish, from the lock screen ---
 
     /** Shows the Print pill under the Glyph pill while the phone is locked and the cluster is open, and dims it once no prints are left. */
     private fun showPrintPill() {
@@ -841,35 +864,207 @@ class WhisperAccessibilityService : AccessibilityService() {
             popupsOpen = pills.popupsOpen(),
             locked = locked,
         )
-        printPill.spent(LockedCanvas.shared.used >= LockedCanvas.shared.maxPrints)
+        printPill.spent(printGate.spent)
         if (shown) printPill.show() else printPill.hide()
     }
 
     /**
-     * The Print pill was tapped: prints one date label at once, counted with Glyph's locked
-     * prints ([LockedCanvas.shared]) so the lock screen allows the same few before an unlock.
-     * Nothing happens while the drain from the last print still runs, or if the phone turned
-     * out to be unlocked.
+     * The Print pill track's stops as things stand: Snap and Many only with a key, the camera
+     * allowed and a camera; with the lock screen's labels used up, Many alone (it prints after an unlock).
      */
-    private fun printTapped() {
+    private fun printStops(): List<PrintStop> = PrintStops.available(
+        anthropicKey = secrets.getAnthropicKey().isNotBlank(),
+        cameraAllowed = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+        snapsLeft = printGate.snapsLeft(),
+        spent = printGate.spent,
+    )
+
+    /**
+     * The Print pill was tapped with its track shut: the track opens, and nothing prints yet.
+     * Not while the drain from the last label still runs or a print is under way, nor with no
+     * prints left before an unlock (that says so instead), nor if the phone turned out to be
+     * unlocked. What else is open closes first.
+     */
+    private fun printOpening(): Boolean {
+        if (destroyed) return false
+        val now = SystemClock.uptimeMillis()
+        if (!printLocked() || printPill.busy(now)) return false
+        if (printGate.busy(now)) return false.also { showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS) }
+        if (printGate.spent && printStops().isEmpty()) return false.also { showFeedback(LockedCanvas.capMessage(), PrintPill.FEEDBACK_MS) }
+        pills.hidePopups()
+        targetPill.hideTrack()
+        return true
+    }
+
+    /**
+     * A V picked [stop] on the Print pill's track: Date is counted with Glyph's locked prints
+     * ([PrintGate]) so the lock screen allows the same few before an unlock, and goes to Fridge
+     * Labels; Snap opens its viewfinder, where each shot is counted. A print that does not go
+     * out is given back. Nothing happens if the phone turned out to be unlocked.
+     */
+    private fun printPicked(stop: PrintStop) {
         if (destroyed) return
         touched()
         val now = SystemClock.uptimeMillis()
-        if (!printLocked() || printPill.busy(now)) return
-        when (val decision = LockedCanvas.shared.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
-            is LockedCanvas.Decision.Refuse -> showFeedback(decision.message, PrintPill.FEEDBACK_MS)
-            is LockedCanvas.Decision.Run ->
-                if (Actions.sendDateLabel(this)) {
-                    Log.i(TAG, "Print pill: date label sent, ${decision.remaining} left before an unlock")
-                    printPill.printed(now)
-                    showFeedback(LockedCanvas.printed(decision.remaining), PrintPill.FEEDBACK_MS)
-                } else {
-                    LockedCanvas.shared.refund()
-                    showFeedback(LockedCanvas.PRINT_FAILED, PrintPill.FEEDBACK_MS)
+        if (!printLocked()) return
+        when (stop) {
+            PrintStop.DATE -> when (val start = printGate.start(now)) {
+                PrintGate.Start.Busy -> showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS)
+                is PrintGate.Start.Refuse -> showFeedback(start.message, PrintPill.FEEDBACK_MS)
+                is PrintGate.Start.Go -> {
+                    showFeedback(PrintStops.PRINTING_DATE, PrintPill.WORKING_MS)
+                    FridgeLabels.printAsync(this, FridgeLabels.dateLabel(), printWorker) { outcome -> printEnded(start.ticket, outcome) }
                 }
-            LockedCanvas.Decision.Unlocked -> Unit
+            }
+            PrintStop.SNAP -> when (val start = printGate.openSnap(now)) {
+                PrintGate.Start.Busy -> showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS)
+                is PrintGate.Start.Refuse -> showFeedback(start.message, PrintPill.FEEDBACK_MS)
+                is PrintGate.Start.Go -> openSnap(start.ticket)
+            }
+            PrintStop.MANY -> openMany()
         }
-        printPill.spent(LockedCanvas.shared.used >= LockedCanvas.shared.maxPrints)
+        printPill.spent(printGate.spent)
+    }
+
+    /** The Date print [ticket] ended with [outcome]: counted for good or given back, and said beside the button. */
+    private fun printEnded(ticket: Int, outcome: LabelOutcome) {
+        printGate.finish(ticket, outcome.went)
+        Log.i(TAG, "Print pill: date label ${outcome.javaClass.simpleName}")
+        if (destroyed) return
+        if (outcome.went) printPill.printed(SystemClock.uptimeMillis())
+        printPill.spent(printGate.spent)
+        showFeedback(PrintStops.result(outcome, null, printGate.printsLeft), PrintPill.RESULT_MS)
+    }
+
+    /** Snap was picked: the viewfinder opens over the lock screen and keeps shooting until it tells [snapClosed]. */
+    private fun openSnap(ticket: Int) {
+        try {
+            startActivity(SnapActivity.intent(this, ticket))
+        } catch (e: Exception) {
+            Log.w(TAG, "Snap: viewfinder did not open: ${e.javaClass.simpleName}")
+            snapClosed(ticket, 0, PrintStops.NO_CAMERA)
+        }
+    }
+
+    /** The viewfinder's shutter was pressed: one more label and photo are counted, or it is told why not. */
+    fun snapShoot(ticket: Int): PrintGate.Shot {
+        val shot = if (destroyed) PrintGate.Shot.Refuse(PrintStops.SNAP_CLOSED) else printGate.shoot(ticket, SystemClock.uptimeMillis())
+        if (!destroyed) printPill.spent(printGate.spent)
+        return shot
+    }
+
+    /** Shots the open viewfinder may still take before an unlock. */
+    fun snapShotsLeft(): Int = if (destroyed) 0 else printGate.shotsLeft()
+
+    /** The photo of [shot] did not come out: its label and its photo are given back. */
+    fun snapShotFailed(shot: PrintGate.Shot.Go) {
+        printGate.shotEnded(shot, went = false, photoSent = false, now = SystemClock.uptimeMillis())
+        if (!destroyed) printPill.spent(printGate.spent)
+    }
+
+    /**
+     * Viewfinder [ticket] closed after [shots] photos. With none, [message] says why nothing
+     * printed; otherwise their labels are still on their way and say how they went.
+     */
+    fun snapClosed(ticket: Int, shots: Int, message: String) {
+        printGate.closeSnap(ticket, SystemClock.uptimeMillis())
+        if (destroyed) return
+        printPill.spent(printGate.spent)
+        if (shots == 0) showFeedback(message, PrintPill.RESULT_MS)
+    }
+
+    /** Many was picked: its viewfinder opens over the lock screen. It counts nothing until its photo goes to Claude ([manyFind]). */
+    private fun openMany() {
+        if (!printGate.snapsLeft()) return showFeedback(PrintStops.UNLOCK_TO_FIND, PrintPill.FEEDBACK_MS)
+        try {
+            startActivity(ManyActivity.intent(this))
+        } catch (e: Exception) {
+            Log.w(TAG, "Many: viewfinder did not open: ${e.javaClass.simpleName}")
+            showFeedback(PrintStops.NO_CAMERA, PrintPill.RESULT_MS)
+        }
+    }
+
+    /** Many closed early, and [message] says why nothing printed. */
+    fun manyClosed(message: String) {
+        if (!destroyed) showFeedback(message, PrintPill.RESULT_MS)
+    }
+
+    /**
+     * Many's cropped photo, [jpeg] of [width] x [height] px, goes to Claude Sonnet to list its
+     * items ([ManyNamer]); [done] gets the answer on the main thread. While the phone is locked
+     * it counts as one of the photos allowed before an unlock, and is refused once they are used
+     * up. Returns why it was not sent, or null. The photo is only in memory, and gone once this is done.
+     */
+    fun manyFind(jpeg: ByteArray, width: Int, height: Int, done: (OpenAiClient.Result) -> Unit): String? {
+        if (destroyed) return ManyActivity.BUTTON_OFF
+        val key = secrets.getAnthropicKey()
+        if (key.isBlank()) return PrintStops.NO_KEY_MANY
+        if (printLocked()) {
+            if (!printGate.snapsLeft()) return PrintStops.UNLOCK_TO_FIND
+            printGate.countSnap()
+        }
+        val notes = settings.foodNotes
+        manyWorker.execute {
+            val answer = AnthropicClient(key, http = MANY_HTTP).findItems(jpeg, width, height, notes)
+            handler.post {
+                // Tokens are paid for whether or not items came of them.
+                if (answer.inputTokens > 0) usage.recordText(ManyNamer.MODEL, answer.inputTokens, answer.outputTokens)
+                done(answer)
+            }
+        }
+        return null
+    }
+
+    /** A line about a Snap label: beside the button, and in the viewfinder while it is open. */
+    private fun snapLine(text: String, ms: Long) {
+        if (destroyed) return
+        showFeedback(text, ms)
+        SnapActivity.sink?.invoke(text)
+    }
+
+    /**
+     * The viewfinder took [jpeg] at [takenAt] for [shot]: Claude Haiku names the dish
+     * ([DishNamer]), and the label prints with that name and the photo's date and time, with
+     * "Opened" before them for a packaged product just opened ([FridgeLabels.namedLabel]). With
+     * no name (no food seen, no answer) nothing prints and the label is given back (the photo
+     * stays counted). Shots are named and printed one after another, in the order taken. The
+     * photo is only in memory, and gone once this is done.
+     */
+    fun snapTaken(shot: PrintGate.Shot.Go, jpeg: ByteArray, takenAt: java.time.LocalDateTime) {
+        val key = secrets.getAnthropicKey()
+        if (destroyed || key.isBlank()) {
+            printGate.shotEnded(shot, went = false, photoSent = false, now = SystemClock.uptimeMillis())
+            return snapLine(PrintStops.NO_KEY, PrintPill.RESULT_MS)
+        }
+        snapLine(PrintStops.NAMING, PrintPill.WORKING_MS)
+        val app = applicationContext
+        val notes = settings.foodNotes
+        printWorker.execute {
+            val answer = AnthropicClient(key, http = DISH_HTTP).nameDish(jpeg, notes)
+            // Tokens are paid for whether or not a dish came of them.
+            if (answer.inputTokens > 0) handler.post { usage.recordText(DishNamer.MODEL, answer.inputTokens, answer.outputTokens) }
+            val named = DishNamer.parse(answer.text)
+            if (named == null) {
+                val why = if (answer.error != null) PrintStops.namingFailed(answer.error) else PrintStops.NO_FOOD
+                Log.i(TAG, "Snap: no dish named (${if (answer.error != null) "error ${answer.httpCode}" else "no food"})")
+                handler.post { snapEnded(shot, LabelOutcome.Failed(why), null, why) }
+                return@execute
+            }
+            handler.post { snapLine(PrintStops.printingDish(named.name), PrintPill.WORKING_MS) }
+            val outcome = FridgeLabels.print(app, FridgeLabels.namedLabel(named, takenAt))
+            handler.post { snapEnded(shot, outcome, named.name, null) }
+        }
+    }
+
+    /** A Snap shot's label ended with [outcome]: counted for good or given back, and said ([message] instead when there was no dish). */
+    private fun snapEnded(shot: PrintGate.Shot.Go, outcome: LabelOutcome, dish: String?, message: String?) {
+        printGate.shotEnded(shot, outcome.went, photoSent = true, now = SystemClock.uptimeMillis())
+        Log.i(TAG, "Print pill: snap label ${outcome.javaClass.simpleName}")
+        if (destroyed) return
+        if (outcome.went) printPill.printed(SystemClock.uptimeMillis())
+        printPill.spent(printGate.spent)
+        snapLine(message ?: PrintStops.result(outcome, dish, printGate.printsLeft), PrintPill.RESULT_MS)
     }
 
     /** True while the phone is locked and no unlock has been seen since the screen went off. */

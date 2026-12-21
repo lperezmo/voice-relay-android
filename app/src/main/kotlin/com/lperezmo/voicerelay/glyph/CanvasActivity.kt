@@ -436,7 +436,10 @@ class CanvasActivity : Activity() {
      * is not learned, and there is no undo X (nothing to take back, and its sheet teaches).
      */
     private fun runLocked(action: Action, decision: LockedCanvas.Decision.Run) {
-        if (Actions.run(this, action)) {
+        // A label that turns out not to print, after the canvas said it was printing, is given back
+        // too, unless the phone was unlocked meanwhile and the count started over.
+        val counted = LockedCanvas.shared.epoch
+        if (Actions.run(this, action, onPrintFailed = { LockedCanvas.shared.refund(counted) })) {
             draw.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             draw.celebrate()
             say(LockedCanvas.printed(decision.remaining))

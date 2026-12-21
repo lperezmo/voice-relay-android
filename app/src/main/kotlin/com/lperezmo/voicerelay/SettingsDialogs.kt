@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import androidx.appcompat.app.AppCompatActivity
@@ -454,6 +455,35 @@ class SettingsDialogs(
             .setView(padded(input))
             .setPositiveButton("Save") { _, _ ->
                 settings.vocabulary = Vocabulary.fromPaste(input.text.toString())
+                refresh()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /**
+     * Notes for naming food: hints that go to Claude with every Snap and Snap many photo
+     * ([FoodNotes]), like "I never buy cheesecake". At most [FoodNotes.MAX_CHARS] characters.
+     */
+    fun promptFoodNotes() {
+        val input = editText(FoodNotes.HINT, settings.foodNotes,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply {
+            minLines = 3
+            maxLines = 8
+            isVerticalScrollBarEnabled = true
+            gravity = Gravity.TOP or Gravity.START
+            filters = arrayOf(InputFilter.LengthFilter(FoodNotes.MAX_CHARS))
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(ButtonsText.FOOD_NOTES)
+            .setMessage(
+                "Hints for Snap and Many when Claude names food: what you never buy, what a container usually holds. " +
+                    "They go to Anthropic with each photo; what the photo clearly shows still wins. " +
+                    "At most ${FoodNotes.MAX_CHARS} characters."
+            )
+            .setView(padded(input))
+            .setPositiveButton("Save") { _, _ ->
+                settings.foodNotes = input.text.toString()
                 refresh()
             }
             .setNegativeButton("Cancel", null)

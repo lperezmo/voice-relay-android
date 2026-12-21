@@ -217,7 +217,7 @@ All of these are licensed under the Apache License, Version 2.0 (full text in
 | Kotlin standard library | 2.0.21 | JetBrains s.r.o. and Kotlin Programming Language contributors | https://github.com/JetBrains/kotlin |
 | kotlinx.coroutines | 1.9.0 | JetBrains s.r.o. and Kotlin Programming Language contributors | https://github.com/Kotlin/kotlinx.coroutines |
 | JetBrains Java Annotations | 23.0.0 | JetBrains s.r.o. | https://github.com/JetBrains/java-annotations |
-| AndroidX (core, appcompat, activity, fragment, lifecycle, recyclerview, emoji2, and the other androidx artifacts they depend on) | core 1.13.1, appcompat 1.7.0, lifecycle 2.8.7 | The Android Open Source Project | https://github.com/androidx/androidx |
+| AndroidX (core, appcompat, activity, fragment, lifecycle, camera, recyclerview, emoji2, and the other androidx artifacts they depend on) | core 1.13.1, appcompat 1.7.0, lifecycle 2.8.7, camera 1.4.2 | The Android Open Source Project | https://github.com/androidx/androidx |
 | Material Components for Android | 1.12.0 | Google LLC | https://github.com/material-components/material-components-android |
 | Guava ListenableFuture | 1.0 | The Guava Authors | https://github.com/google/guava |
 

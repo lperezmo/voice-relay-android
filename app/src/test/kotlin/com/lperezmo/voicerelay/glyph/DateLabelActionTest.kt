@@ -2,12 +2,20 @@ package com.lperezmo.voicerelay.glyph
 
 import android.app.Activity
 import android.app.Application
-import android.content.ComponentName
-import android.content.Intent
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.pm.PackageInfo
+import android.database.Cursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.Looper
+import com.lperezmo.voicerelay.FridgeLabels
+import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -15,48 +23,108 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.util.concurrent.Executor
 
-/** Exercise Glyph's action, not just the lower-level sender used by the Print pill. */
+/** Glyph's date label action, through Fridge Labels' provider as the Print pill uses it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class DateLabelActionTest {
-    class PrintActivity : Activity() {
-        val attempts = mutableListOf<Intent>()
-        var refuse = false
 
-        override fun sendBroadcast(intent: Intent) {
-            attempts += intent
-            if (refuse) throw SecurityException("Broadcast refused")
+    /** Fridge Labels' LabelApiProvider as Voice Relay sees it: `call("print")` with a JSON spec. */
+    class FakeLabels : ContentProvider() {
+        override fun onCreate() = true
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+            calls += method to extras?.getString("json")
+            return Bundle().apply { putString("json", answer) }
+        }
+        override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
+        override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
+
+        companion object {
+            val calls = mutableListOf<Pair<String, String?>>()
+            var answer = """{"ok":true,"message":"Printed"}"""
         }
     }
 
-    @Test fun `a refused broadcast reports failure to the locked canvas and a retry can succeed`() {
-        Robolectric.buildActivity(PrintActivity::class.java).setup().use { controller ->
+    private lateinit var saved: Executor
+
+    @Before fun setUp() {
+        FakeLabels.calls.clear()
+        FakeLabels.answer = """{"ok":true,"message":"Printed"}"""
+        saved = FridgeLabels.worker
+        FridgeLabels.worker = Executor { it.run() }
+    }
+
+    @After fun tearDown() {
+        FridgeLabels.worker = saved
+    }
+
+    private fun withActivity(installed: Boolean, allowed: Boolean, body: (Activity) -> Unit) {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val activity = controller.get()
-            shadowOf(activity.packageManager).installPackage(PackageInfo().apply { packageName = Actions.LABELS_PKG })
-
-            activity.refuse = true
-            assertFalse(Actions.run(activity, Action.PrintDateLabel))
-            assertEquals(1, activity.attempts.size)
-
-            activity.refuse = false
-            assertTrue(Actions.run(activity, Action.PrintDateLabel))
-            assertEquals(2, activity.attempts.size)
-            for (intent in activity.attempts) {
-                assertEquals(Actions.LABELS_PRINT, intent.action)
-                assertEquals(ComponentName(Actions.LABELS_PKG, Actions.LABELS_RECEIVER), intent.component)
-                assertEquals("1", intent.getStringExtra("copies"))
-                assertTrue(intent.flags and Intent.FLAG_INCLUDE_STOPPED_PACKAGES != 0)
+            if (installed) {
+                shadowOf(activity.packageManager).installPackage(PackageInfo().apply { packageName = FridgeLabels.PKG })
+                Robolectric.setupContentProvider(FakeLabels::class.java, FridgeLabels.AUTHORITY)
             }
+            if (allowed) shadowOf(activity.application).grantPermissions(FridgeLabels.PERMISSION)
+            body(activity)
         }
     }
 
-    @Test fun `missing Fridge Labels still explains the failure without sending a broadcast`() {
-        Robolectric.buildActivity(PrintActivity::class.java).setup().use { controller ->
-            val activity = controller.get()
-            assertFalse(Actions.run(activity, Action.PrintDateLabel))
-            assertTrue(activity.attempts.isEmpty())
-            assertEquals("Fridge Labels is not installed.", ShadowToast.getTextOfLatestToast())
-        }
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Test fun `missing Fridge Labels explains the failure and asks nothing`() = withActivity(installed = false, allowed = true) { activity ->
+        assertFalse(Actions.run(activity, Action.PrintDateLabel))
+        assertTrue(FakeLabels.calls.isEmpty())
+        assertEquals("Fridge Labels is not installed.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `without Fridge Labels' permission it says how to get it and asks nothing`() = withActivity(installed = true, allowed = false) { activity ->
+        assertFalse(Actions.run(activity, Action.PrintDateLabel))
+        assertTrue(FakeLabels.calls.isEmpty())
+        assertEquals(FridgeLabels.NOT_ALLOWED + ".", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `a date label goes to the provider's print as one copy with the app's settings`() = withActivity(installed = true, allowed = true) { activity ->
+        var failed = 0
+        assertTrue(Actions.run(activity, Action.PrintDateLabel) { failed++ })
+        idle()
+        assertEquals(1, FakeLabels.calls.size)
+        assertEquals("print", FakeLabels.calls[0].first)
+        val spec = JSONObject(FakeLabels.calls[0].second!!)
+        assertEquals(1, spec.getInt("copies"))
+        assertFalse(spec.has("title"))
+        assertFalse(spec.has("date"))
+        assertEquals(0, failed)
+    }
+
+    @Test fun `a label that did not print says why and gives the locked print back`() = withActivity(installed = true, allowed = true) { activity ->
+        FakeLabels.answer = """{"ok":false,"message":"The printer's lid is open. Close it"}"""
+        var failed = 0
+        assertTrue(Actions.run(activity, Action.PrintDateLabel) { failed++ })
+        idle()
+        assertEquals(1, failed)
+        assertEquals("Not printed: The printer's lid is open.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `a label kept for when the printer is on is not a failure`() = withActivity(installed = true, allowed = true) { activity ->
+        FakeLabels.answer = """{"ok":false,"message":"Printer not found. The label is kept and prints by itself when the printer is turned on (or tap Retry on the phone)."}"""
+        var failed = 0
+        assertTrue(Actions.run(activity, Action.PrintDateLabel) { failed++ })
+        idle()
+        assertEquals(0, failed)
+        assertEquals("Printer off: the label prints once it is on.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun `a label kept for Retry says why and to tap Retry, and is not a failure`() = withActivity(installed = true, allowed = true) { activity ->
+        FakeLabels.answer = """{"ok":false,"message":"The printer's lid is open. Close it. The label is kept: tap Retry on the phone (notification or Fridge Labels) once the printer is ready."}"""
+        var failed = 0
+        assertTrue(Actions.run(activity, Action.PrintDateLabel) { failed++ })
+        idle()
+        assertEquals(0, failed)
+        assertEquals("The printer's lid is open: the label is kept, tap Retry in Fridge Labels.", ShadowToast.getTextOfLatestToast())
     }
 }

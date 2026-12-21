@@ -7,19 +7,25 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Paint
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
+import androidx.core.view.ViewCompat
 import kotlin.math.abs
 
 /**
  * The Print pill under the Glyph pill, shown only on the lock screen: a gold printer and
- * "Print". One tap prints a fridge date label at once. After a print the pill shows a check
- * and a gold edge while a gold line drains for [PrintPill.LOCKOUT_MS], and takes no second tap
- * until it has drained. With no prints left before an unlock it shows dim.
+ * "Print". A tap opens its track ([PrintTrackView]) and prints nothing by itself. After a label
+ * went out the pill shows a check and a gold edge while a gold line drains for
+ * [PrintPill.LOCKOUT_MS], and takes no tap until it has drained. With no prints left before an
+ * unlock it shows dim.
  */
 class PrintPillView(context: Context) : View(context) {
 
@@ -130,7 +136,7 @@ class PrintPillView(context: Context) : View(context) {
 
     companion object {
         const val LABEL = "Print"
-        const val DESCRIPTION = "Print a date label"
+        const val DESCRIPTION = "Print a label. Tap to choose"
         const val SPENT_DESCRIPTION = "No date labels left. Unlock the phone to print more."
         /** The window: the drawn pill with room around it for a finger. */
         const val WINDOW_W_DP = 64
@@ -139,11 +145,84 @@ class PrintPillView(context: Context) : View(context) {
 }
 
 /**
- * Shows, places and takes down the [PrintPillView] window for the service. [bubble] reads the
+ * The Print pill's track: Date, and Snap when it can work ([PrintStops.available]), in the
+ * Print pill's gold. Taps do nothing: a label prints only with a V drawn on the track, like the
+ * other tracks; the gesture and the drawing are [VTrackView]'s.
+ */
+class PrintTrackView(context: Context, private val options: List<PrintStop>) :
+    VTrackView(context, TrackStops.target(options.size)) {
+
+    var onCommit: ((PrintStop) -> Unit)? = null
+
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0xFFFFFFFF.toInt()
+        strokeWidth = 1.4f * dp
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val box = RectF()
+
+    init {
+        contentDescription = PrintStops.trackDescription(options)
+        // A screen reader cannot draw the V: each stop is also an action of the track.
+        for (stop in options) {
+            ViewCompat.addAccessibilityAction(this, stop.spoken) { _, _ ->
+                onCommit?.invoke(stop)
+                true
+            }
+        }
+    }
+
+    override fun label(i: Int) = options[i].label
+    override fun color(i: Int) = PillSkin.COLOR_GOLD
+    override fun picked(i: Int) { onCommit?.invoke(options[i]) }
+    override fun drawInStop(canvas: Canvas, i: Int, cx: Float, cy: Float) = when (options[i]) {
+        PrintStop.DATE -> drawCalendar(canvas, cx, cy)
+        PrintStop.SNAP -> drawCamera(canvas, cx, cy)
+        PrintStop.MANY -> drawMany(canvas, cx, cy)
+    }
+
+    /** Four small boxes: several things at once. */
+    private fun drawMany(canvas: Canvas, cx: Float, cy: Float) {
+        val u = dp
+        for ((x, y) in listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)) {
+            val mx = cx + x * 3f * u
+            val my = cy + y * 3f * u
+            box.set(mx - 2.2f * u, my - 2.2f * u, mx + 2.2f * u, my + 2.2f * u)
+            canvas.drawRoundRect(box, 0.8f * u, 0.8f * u, line)
+        }
+    }
+
+    /** A small calendar page: the page, the line under its top and the two rings. */
+    private fun drawCalendar(canvas: Canvas, cx: Float, cy: Float) {
+        val u = dp
+        box.set(cx - 5f * u, cy - 4f * u, cx + 5f * u, cy + 5f * u)
+        canvas.drawRoundRect(box, 1.2f * u, 1.2f * u, line)
+        canvas.drawLine(cx - 5f * u, cy - 1f * u, cx + 5f * u, cy - 1f * u, line)
+        canvas.drawLine(cx - 2.5f * u, cy - 5.5f * u, cx - 2.5f * u, cy - 2.5f * u, line)
+        canvas.drawLine(cx + 2.5f * u, cy - 5.5f * u, cx + 2.5f * u, cy - 2.5f * u, line)
+    }
+
+    /** A small camera: the body, the lens and the bump on top. */
+    private fun drawCamera(canvas: Canvas, cx: Float, cy: Float) {
+        val u = dp
+        box.set(cx - 6f * u, cy - 3f * u, cx + 6f * u, cy + 5f * u)
+        canvas.drawRoundRect(box, 1.5f * u, 1.5f * u, line)
+        canvas.drawCircle(cx, cy + 1f * u, 2.3f * u, line)
+        canvas.drawLine(cx - 2.5f * u, cy - 3f * u, cx - 1.5f * u, cy - 5f * u, line)
+        canvas.drawLine(cx - 1.5f * u, cy - 5f * u, cx + 1.5f * u, cy - 5f * u, line)
+        canvas.drawLine(cx + 1.5f * u, cy - 5f * u, cx + 2.5f * u, cy - 3f * u, line)
+    }
+}
+
+/**
+ * Shows, places and takes down the [PrintPillView] window and its track for the service. [bubble] reads the
  * button's window as it is now, [drawnBelow] how far what is drawn under the button (the Glyph
  * pill) reaches past the bottom of its window ([PillLayout.printPill]). Its window goes over
  * the lower part of the Glyph pill's touch window, so it is added after it and raised with it.
- * Everything runs on the main thread.
+ * A tap opens the track with [stops] as they stand then, unless [onOpen] says no; the track
+ * goes the way the screenshot track does ([ScreenshotPill]). Everything runs on the main thread.
  */
 class PrintPill(
     private val service: AccessibilityService,
@@ -154,10 +233,22 @@ class PrintPill(
     /** How far the open rail is slid sideways now, in px: the pill goes with it. */
     private val slide: () -> Int = { 0 },
     private val drawnBelow: () -> Int,
-    private val onTap: () -> Unit,
+    private val stops: () -> List<PrintStop>,
+    /** The pill was tapped with the track shut: close what else is open. False keeps the track shut. */
+    private val onOpen: () -> Boolean,
+    /** A V was completed on a stop. The track's window is gone by now. */
+    private val onPick: (PrintStop) -> Unit,
+    private val onActivity: () -> Unit,
+    private val showFeedback: (String, Long) -> Unit,
 ) {
     private var view: PrintPillView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var track: PrintTrackView? = null
+    private var trackParams: WindowManager.LayoutParams? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val closeTrack = Runnable { hideTrack() }
+    /** A tap on the pill closes an open track through its outside touch first; this keeps it from reopening. */
+    private var closedOutsideAt = 0L
     /** What [fade] last asked for, so a pill shown while the others are dimmed starts dimmed. */
     private var alpha = 1f
     private var printedAt = 0L
@@ -181,7 +272,7 @@ class PrintPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
         val v = PrintPillView(service).also {
-            it.onTap = onTap
+            it.onTap = { pillTapped() }
             it.alpha = alpha
             it.printedAt = printedAt
             it.spent = spent
@@ -191,7 +282,9 @@ class PrintPill(
         params = p
     }
 
+    /** Takes the pill down, and its track with it. */
     fun hide() {
+        hideTrack()
         val v = view ?: return
         v.animate().cancel()
         wm.removeView(v)
@@ -199,19 +292,27 @@ class PrintPill(
         params = null
     }
 
-    /** Keeps it under the Glyph pill as the button moves, or as the Glyph pill comes or goes. */
+    /** Keeps it under the Glyph pill as the button moves, or as the Glyph pill comes or goes, and its open track with it. */
     fun place(bubble: WindowManager.LayoutParams) {
         val v = view ?: return
         val p = params ?: return
         if (position(p, bubble)) wm.updateViewLayout(v, p)
+        val t = track ?: return
+        val tp = trackParams ?: return
+        positionTrack(tp, bubble, p)
+        wm.updateViewLayout(t, tp)
     }
 
-    /** Re-adds it over the windows that were just added or raised over it. */
+    /** Re-adds it over the windows that were just added or raised over it, and its open track over it. */
     fun raise() {
         val v = view ?: return
         val p = params ?: return
         wm.removeViewImmediate(v)
         wm.addView(v, p)
+        val t = track ?: return
+        val tp = trackParams ?: return
+        wm.removeViewImmediate(t)
+        wm.addView(t, tp)
     }
 
     /** Fades it with the other pills when they dim. */
@@ -220,7 +321,96 @@ class PrintPill(
         view?.animate()?.alpha(alpha)?.setDuration(durationMs)?.start()
     }
 
-    /** A print went out at [now]: the check, the gold edge and the drain, and a buzz. */
+    val trackOpen: Boolean get() = track != null
+
+    private fun pillTapped() {
+        onActivity()
+        when {
+            track != null -> hideTrack()
+            SystemClock.uptimeMillis() - closedOutsideAt > REOPEN_GUARD_MS -> if (onOpen()) showTrack()
+        }
+    }
+
+    private fun showTrack() {
+        if (track != null) return
+        val bubble = bubble() ?: return
+        val pill = params ?: return
+        val options = stops()
+        if (options.isEmpty()) return
+        val p = WindowManager.LayoutParams(
+            (VTrackView.W_DP * dp).toInt(), (VTrackView.H_DP * dp).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            // Outside touches are reported (to close the track) and still reach what is under it.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        positionTrack(p, bubble, pill)
+        // Set one by one, not in an apply: there "handler" would be the view's own.
+        val t = PrintTrackView(service, options)
+        t.onTouch = {
+            // Never closed under a finger: the count starts again when the touch ends without a pick.
+            handler.removeCallbacks(closeTrack)
+            onActivity()
+        }
+        t.onLost = { scheduleClose(IDLE_MS) }
+        t.onCommit = { stop ->
+            // Once this touch is dealt with the track's window goes at once, and only then is the
+            // stop acted on: Snap's viewfinder opens over where the track was.
+            handler.post {
+                if (track === t) {
+                    takeDownTrack(immediate = true)
+                    onPick(stop)
+                }
+            }
+        }
+        t.onTap = {
+            showFeedback(ScreenshotStops.TAPS, FEEDBACK_MS)
+            scheduleClose(IDLE_MS)
+        }
+        t.onCancel = {
+            showFeedback(PrintStops.CANCELLED, FEEDBACK_MS)
+            scheduleClose(IDLE_MS)
+        }
+        t.onOutside = {
+            closedOutsideAt = SystemClock.uptimeMillis()
+            hideTrack()
+        }
+        wm.addView(t, p)
+        track = t
+        trackParams = p
+        scheduleClose(IDLE_MS)
+    }
+
+    /** Closes the track if it is open. Safe to call at any time. */
+    fun hideTrack() = takeDownTrack(immediate = false)
+
+    /** [immediate] removes the window before returning; not to be asked for from inside the track's own touch. */
+    private fun takeDownTrack(immediate: Boolean) {
+        handler.removeCallbacks(closeTrack)
+        val t = track ?: return
+        if (immediate) wm.removeViewImmediate(t) else wm.removeView(t)
+        track = null
+        trackParams = null
+    }
+
+    /**
+     * Closes the track after [delayMs] without a touch. Not with touch exploration on: a screen
+     * reader reaches the stops through its own menu and never touches the track.
+     */
+    private fun scheduleClose(delayMs: Long) {
+        handler.removeCallbacks(closeTrack)
+        if (service.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) return
+        handler.postDelayed(closeTrack, delayMs)
+    }
+
+    /** Under the pill when the screen has the room, else over it, like the target track. */
+    private fun positionTrack(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams, pill: WindowManager.LayoutParams) {
+        val spot = layout().targetTrack(bubble.x, pill.y, pill.y + pill.height, p.width, p.height, screenW, screenH)
+        p.x = spot.x
+        p.y = spot.y
+    }
+
+    /** A label went out at [now]: the check, the gold edge and the drain, and a buzz. */
     fun printed(now: Long) {
         printedAt = now
         view?.printedAt = now
@@ -254,6 +444,13 @@ class PrintPill(
         const val LOCKOUT_MS = 2000L
         /** How long the line about the print shows beside the cluster. */
         const val FEEDBACK_MS = 2500L
+        /** The line while a label is on its way: Fridge Labels may take a while to reach the printer. */
+        const val WORKING_MS = 15_000L
+        /** The line with how the print ended, which can be long. */
+        const val RESULT_MS = 4000L
+        /** An open track closes itself after this long untouched, like the other tracks. */
+        const val IDLE_MS = 6000L
+        const val REOPEN_GUARD_MS = 800L
 
         /**
          * Whether the Print pill shows: with its setting on and Fridge Labels installed, only

@@ -1,10 +1,10 @@
 package com.lperezmo.voicerelay
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.view.View
 import android.widget.TextView
-import com.lperezmo.voicerelay.glyph.Actions
 import com.lperezmo.voicerelay.glyph.GlyphTileService
 import com.lperezmo.voicerelay.glyph.Prefs as GlyphPrefs
 
@@ -30,6 +30,9 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
     private val settingsPillRow: SettingsUi.SwitchRow
     private val screenshotPillRow: SettingsUi.SwitchRow
     private val printPillRow: SettingsUi.SwitchRow
+    private val printLine: SettingsUi.SummaryLine
+    private var printFix = ButtonsText.PrintFix.NONE
+    private val foodNotesRow: SettingsUi.Row
     private val volumeRow: SettingsUi.SwitchRow
     private val volumeLine: SettingsUi.SummaryLine
     private val brightnessRow: SettingsUi.SwitchRow
@@ -96,6 +99,17 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             WhisperAccessibilityService.instance?.refreshPrintPill()
             host.refresh()
         }
+        // Snap's camera can only be allowed here: the lock screen, where the pill is, cannot ask.
+        printLine = ui.summaryLine {
+            when (printFix) {
+                ButtonsText.PrintFix.CAMERA -> host.requestPermission(Manifest.permission.CAMERA)
+                ButtonsText.PrintFix.API_KEYS -> host.openApiKeys()
+                ButtonsText.PrintFix.NONE -> Unit
+            }
+        }
+        // Hints for Snap and Many's naming; only here, so only with the phone unlocked.
+        foodNotesRow = ui.row(ButtonsText.FOOD_NOTES) { host.dialogs.promptFoodNotes() }
+        foodNotesRow.view.setPaddingRelative(ui.dp(24), foodNotesRow.view.paddingTop, 0, foodNotesRow.view.paddingBottom)
         volumeRow = ui.switchRow("Volume pill") {
             settings.volumePillEnabled = !settings.volumePillEnabled
             WhisperAccessibilityService.instance?.refreshVolumePill()
@@ -127,7 +141,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             .add(ui.group(glyphRow.view, glyphLine.view))
             .add(settingsPillRow.view)
             .add(screenshotPillRow.view)
-            .add(printPillRow.view)
+            .add(ui.group(printPillRow.view, printLine.view, foodNotesRow.view))
             .add(ui.group(brightnessRow.view, brightnessLine.view))
             .add(ui.group(volumeRow.view, volumeLine.view))
             .add(ui.group(arrowRow.view, arrowLine.view))
@@ -184,7 +198,18 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
         screenshotPillRow.sub(ButtonsText.screenshotPill(settings.screenshotPillEnabled))
 
         printPillRow.switch.isChecked = settings.printPillEnabled
-        printPillRow.sub(ButtonsText.printPill(settings.printPillEnabled, Actions.fridgeLabelsInstalled(activity)))
+        val labels = FridgeLabels.installed(activity)
+        printPillRow.sub(ButtonsText.printPill(settings.printPillEnabled, labels))
+        val print = ButtonsText.printSummary(
+            on = settings.printPillEnabled, installed = labels, allowed = FridgeLabels.allowed(activity),
+            anthropicKey = host.secrets.getAnthropicKey().isNotBlank(),
+            camera = host.hasPerm(Manifest.permission.CAMERA),
+            hasCamera = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+        )
+        printFix = print?.second ?: ButtonsText.PrintFix.NONE
+        print?.first.showIn(printLine)
+        foodNotesRow.view.visibility = if (settings.printPillEnabled && labels) View.VISIBLE else View.GONE
+        foodNotesRow.sub(ButtonsText.foodNotes(settings.foodNotes))
 
         volumeRow.switch.isChecked = settings.volumePillEnabled
         volumeRow.sub(ButtonsText.volumePill(settings.volumePillEnabled))

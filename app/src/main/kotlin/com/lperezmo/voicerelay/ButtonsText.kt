@@ -68,9 +68,40 @@ object ButtonsText {
         else "Off. A pill that takes a screenshot with a drawn V, with no sound and no side buttons."
 
     fun printPill(on: Boolean, installed: Boolean): String = when {
-        !on -> "Off. A pill on the lock screen that prints a fridge date label with one tap."
+        !on -> "Off. A pill on the lock screen that prints fridge labels: today's date, dishes named from photos, or many things from one photo."
         !installed -> "On, but Fridge Labels is not installed, so it does not show."
-        else -> "Only on the lock screen, under the button. One tap prints a date label, ${LockedCanvas.MAX_PRINTS} at most until you unlock."
+        else -> "Only on the lock screen, under the button. Tap it, then draw a V to Date, Snap or Many. " +
+            "${LockedCanvas.MAX_PRINTS} at most until you unlock; Many prints after you unlock."
+    }
+
+    const val FOOD_NOTES = "Notes for naming food"
+
+    /** The notes row's line: the notes' start, or what they are for when there are none. */
+    fun foodNotes(notes: String): String =
+        FoodNotes.preview(notes) ?: "None. Hints for Snap and Many when they name food, like \"I never buy cheesecake\"."
+
+    /** What a tap on the Print pill's line does: what Snap is missing, or nothing. */
+    enum class PrintFix { NONE, API_KEYS, CAMERA }
+
+    const val PRINT_NOT_ALLOWED = "Fridge Labels does not let Voice Relay print yet. Update Fridge Labels, then update Voice Relay or install it over itself (don't uninstall: that deletes its API keys)."
+
+    /**
+     * The line under the Print pill's row, and what tapping it does: whether Fridge Labels lets
+     * Voice Relay print, and what Snap (a photo, named by Claude) still needs. Null while the pill
+     * is off or Fridge Labels is missing.
+     */
+    fun printSummary(
+        on: Boolean, installed: Boolean, allowed: Boolean, anthropicKey: Boolean, camera: Boolean, hasCamera: Boolean,
+    ): Pair<Summary, PrintFix>? = when {
+        !on || !installed -> null
+        !allowed -> Summary(PRINT_NOT_ALLOWED, attention = true) to PrintFix.NONE
+        !hasCamera -> Summary("Date only: this phone has no camera for Snap and Many.") to PrintFix.NONE
+        !anthropicKey -> Summary("Snap and Many name food from a photo with your Anthropic key. Add it to get them.") to PrintFix.API_KEYS
+        !camera -> Summary("Snap and Many need the camera. Tap to allow it; the lock screen cannot ask.", attention = true) to PrintFix.CAMERA
+        else -> Summary(
+            "Date, Snap and Many. Snap's photos go to Claude Haiku to name each dish; Many's cropped photo goes to " +
+                "Claude Sonnet to list what is in it, and you check the labels before they print. Photos are not kept.",
+        ) to PrintFix.NONE
     }
 
     fun volumePill(on: Boolean, full: Boolean = false): String = when {

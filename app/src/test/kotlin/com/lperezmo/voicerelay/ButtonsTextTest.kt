@@ -63,11 +63,35 @@ class ButtonsTextTest {
         assertTrue(ButtonsText.rotateDot(false).startsWith("Off."))
     }
 
-    @Test fun `the Print pill line says where it shows, the cap, and when Fridge Labels is missing`() {
+    @Test fun `the Print pill line says where it shows, the V, the cap, and when Fridge Labels is missing`() {
         val on = ButtonsText.printPill(true, installed = true)
         assertTrue(on, on.startsWith("Only on the lock screen"))
+        assertTrue(on, on.contains("draw a V to Date, Snap or Many"))
+        assertTrue(on, on.contains("Many prints after you unlock"))
         assertTrue(on, on.contains("5 at most until you unlock"))
         assertTrue(ButtonsText.printPill(true, installed = false).contains("Fridge Labels is not installed"))
+    }
+
+    private fun printSummary(
+        on: Boolean = true, installed: Boolean = true, allowed: Boolean = true, key: Boolean = true,
+        camera: Boolean = true, hasCamera: Boolean = true,
+    ) = ButtonsText.printSummary(on, installed, allowed, key, camera, hasCamera)
+
+    @Test fun `the Print pill's second line says what Snap still needs, and a tap fixes it`() {
+        assertEquals(null, printSummary(on = false))
+        assertEquals(null, printSummary(installed = false))
+        val blocked = printSummary(allowed = false)!!
+        assertEquals(ButtonsText.PRINT_NOT_ALLOWED, blocked.first.text)
+        assertTrue(blocked.first.attention)
+        assertEquals(ButtonsText.PrintFix.API_KEYS, printSummary(key = false)!!.second)
+        val camera = printSummary(camera = false)!!
+        assertEquals(ButtonsText.PrintFix.CAMERA, camera.second)
+        assertTrue(camera.first.attention)
+        assertEquals(ButtonsText.PrintFix.NONE, printSummary(hasCamera = false)!!.second)
+        val ready = printSummary()!!
+        assertEquals(ButtonsText.PrintFix.NONE, ready.second)
+        assertTrue(ready.first.text, ready.first.text.contains("Photos are not kept"))
+        assertTrue(ready.first.text, ready.first.text.contains("Claude Sonnet"))
     }
 
     @Test fun `the Screenshot pill line says a tap opens the track and a V takes the picture`() {
