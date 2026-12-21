@@ -191,6 +191,31 @@ object ManyPlan {
         else -> fit(rest, heldNow, printerOff = true)
     }
 
+    /**
+     * Whether to ask Fridge Labels again how many labels it keeps before sending the [rest]
+     * of the run, now that a label ended with [outcome] and [stillPrinting] of the run's
+     * labels came back still printing. A label kept just now, or one still printing earlier
+     * (which Fridge Labels may have kept since, without the run hearing of it), can have
+     * filled its queue.
+     */
+    fun recheck(outcome: LabelOutcome, stillPrinting: Int, rest: Int): Boolean =
+        rest > 0 && (outcome is LabelOutcome.Held || stillPrinting > 0)
+
+    /**
+     * How many labels Fridge Labels keeps now: its own count when its status answered
+     * ([asked]), else the [counted] kept labels plus every one [stillPrinting], since any of
+     * those may have been kept.
+     */
+    fun keptNow(asked: Int?, counted: Int, stillPrinting: Int): Int = asked ?: (counted + stillPrinting)
+
+    /**
+     * Whether the [rest] of the run goes on after a label ended with [outcome], with Fridge
+     * Labels keeping [heldNow]: null to go on, else why it stays unsent. Kept labels mean the
+     * printer is probably off, so the rest has to fit its queue ([fit]).
+     */
+    fun afterOutcome(outcome: LabelOutcome, rest: Int, heldNow: Int): String? =
+        if (outcome is LabelOutcome.Held) afterHeld(outcome, rest, heldNow) else fit(rest, heldNow, printerOff = heldNow > 0)
+
     /** A row's line once its print ended with [outcome]. */
     fun result(outcome: LabelOutcome): String = when (outcome) {
         LabelOutcome.Printed -> "Printed"
