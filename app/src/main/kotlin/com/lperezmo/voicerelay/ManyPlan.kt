@@ -196,13 +196,19 @@ object ManyPlan {
 
     const val NOT_SENT = "Not sent"
 
-    /** The line after a run: how many printed, were kept and failed (of those sent). */
+    /**
+     * The line after a run: how many printed, are still printing, were kept and failed (of
+     * those sent). A print still going when Fridge Labels stopped waiting is not counted as
+     * printed: how it ends is only in Fridge Labels' notification.
+     */
     fun summary(outcomes: List<LabelOutcome>, notSent: Int): String {
-        val printed = outcomes.count { it == LabelOutcome.Printed || it == LabelOutcome.Pending }
+        val printed = outcomes.count { it == LabelOutcome.Printed }
+        val pending = outcomes.count { it == LabelOutcome.Pending }
         val kept = outcomes.count { it is LabelOutcome.Held }
         val failed = outcomes.count { it is LabelOutcome.Failed }
         val parts = buildList {
             if (printed > 0) add("$printed printed")
+            if (pending > 0) add("$pending still printing")
             if (kept > 0) add("$kept kept")
             if (failed > 0) add("$failed failed")
             if (notSent > 0) add("$notSent not sent")
