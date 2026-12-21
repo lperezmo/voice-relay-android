@@ -72,18 +72,16 @@ class FridgeLabelsTest {
         assertFalse(spec.has("lines"))
     }
 
-    @Test fun `an opened label is the product's name, an Opened line and the time, in Fridge Labels' wording`() {
+    @Test fun `an opened label is the product's name, then Opened, the day and the time, in Fridge Labels' wording`() {
         val at = LocalDateTime.of(2026, 12, 20, 19, 41)
         val spec = FridgeLabels.openedLabel("Sriracha", at)
         assertEquals("Sriracha", spec.getString("title"))
         val lines = spec.getJSONArray("lines")
-        assertEquals(2, lines.length())
-        assertEquals("Opened Sun - Dec 20", lines.getString(0))
-        assertEquals("7:41 PM", lines.getString(1))
+        assertEquals(listOf("Opened", "Sun - Dec 20", "7:41 PM"), (0 until lines.length()).map { lines.getString(it) })
         assertFalse(spec.has("date"))
         assertFalse(spec.has("show_time"))
         assertEquals(1, spec.getInt("copies"))
-        assertEquals("Opened Fri - Jan 1", FridgeLabels.openedLine(LocalDateTime.of(2027, 1, 1, 0, 5)))
+        assertEquals("Fri - Jan 1", FridgeLabels.dayLine(LocalDateTime.of(2027, 1, 1, 0, 5)))
     }
 
     @Test fun `the time line is Fridge Labels' h-mm AM-PM with plain spaces, and fits its lines`() {
@@ -99,8 +97,7 @@ class FridgeLabelsTest {
             assertTrue(line, line.length <= 40)
             assertTrue(line, line.all { it.code < 0x80 })
         }
-        assertEquals("Opened Wed - Sep 30", lines.getString(0))
-        assertEquals("11:59 PM", lines.getString(1))
+        assertEquals(listOf("Opened", "Wed - Sep 30", "11:59 PM"), (0 until lines.length()).map { lines.getString(it) })
     }
 
     @Test fun `a named label is a dish with its date and time, or a product with the day and time it was opened`() {
@@ -111,8 +108,9 @@ class FridgeLabelsTest {
         assertTrue(dish.getBoolean("show_time"))
         assertFalse(dish.has("lines"))
         val jar = FridgeLabels.namedLabel(DishNamer.Named("Dijon Mustard", opened = true), at)
-        assertEquals("Opened Sun - Dec 20", jar.getJSONArray("lines").getString(0))
-        assertEquals("7:41 PM", jar.getJSONArray("lines").getString(1))
+        assertEquals("Opened", jar.getJSONArray("lines").getString(0))
+        assertEquals("Sun - Dec 20", jar.getJSONArray("lines").getString(1))
+        assertEquals("7:41 PM", jar.getJSONArray("lines").getString(2))
         assertFalse(jar.has("date"))
     }
 }

@@ -239,8 +239,7 @@ class ManyTest {
         val rows = ManyPlan.rows(items)
         val salsa = ManyPlan.spec(rows[0], at)!!
         assertEquals("Salsa Verde", salsa.getString("title"))
-        assertEquals("Opened Sun - Dec 20", salsa.getJSONArray("lines").getString(0))
-        assertEquals("6:05 PM", salsa.getJSONArray("lines").getString(1))
+        assertEquals(listOf("Opened", "Sun - Dec 20", "6:05 PM"), (0 until 3).map { salsa.getJSONArray("lines").getString(it) })
         assertEquals(3, salsa.getInt("copies"))
         assertFalse(salsa.has("date"))
         val curry = ManyPlan.spec(rows[1], at)!!
@@ -251,9 +250,10 @@ class ManyTest {
         // The kind switch in the review: an opened label keeps the time too, preview included.
         rows[1].opened = true
         val opened = ManyPlan.spec(rows[1], at, copies = 1)!!
-        assertEquals(listOf("Opened Sun - Dec 20", "6:05 PM"), (0 until 2).map { opened.getJSONArray("lines").getString(it) })
+        assertEquals(listOf("Opened", "Sun - Dec 20", "6:05 PM"), (0 until 3).map { opened.getJSONArray("lines").getString(it) })
         assertEquals("Opened + time", ManyPlan.kindText(true))
         assertEquals("Date + time", ManyPlan.kindText(false))
+        assertTrue(ManyPlan.KIND_SPOKEN.contains("Opened with the time"))
         rows[1].opened = false
         rows[1].name = "  leftover \t  chili  "
         assertEquals("leftover chili", ManyPlan.spec(rows[1], at)!!.getString("title"))

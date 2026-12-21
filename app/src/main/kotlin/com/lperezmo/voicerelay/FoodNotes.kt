@@ -21,21 +21,19 @@ object FoodNotes {
     private const val OPEN = "<kitchen_notes>"
     private const val CLOSE = "</kitchen_notes>"
 
-    private val CONTROL = Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}&&[^\\n]]")
+    private val CONTROL = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}&&[^\\n]]")
     private val SPACES = Regex("[\\p{Zs}\\t]+")
     private val BLANK_LINES = Regex("\\n{3,}")
 
     /**
-     * [raw] as it is sent: line breaks kept (at most one blank line in a row), other control and
-     * invisible characters dropped, spaces squeezed, each line trimmed, angle brackets turned into
-     * parentheses so the notes cannot close their tags, and at most [MAX_CHARS] (never cutting an
-     * emoji's pair). Null when nothing is left.
+     * [raw] as it is kept: line breaks kept (at most one blank line in a row), other control
+     * characters dropped, spaces squeezed, each line trimmed, and at most [MAX_CHARS] (never
+     * cutting an emoji's pair). Null when nothing is left.
      */
     fun clean(raw: String?): String? {
         if (raw == null) return null
         val text = raw.replace("\r\n", "\n").replace('\r', '\n')
             .replace(CONTROL, " ")
-            .replace('<', '(').replace('>', ')')
             .split('\n').joinToString("\n") { it.replace(SPACES, " ").trim() }
             .replace(BLANK_LINES, "\n\n")
             .trim()
@@ -45,9 +43,12 @@ object FoodNotes {
         return text.take(cut).trim().ifEmpty { null }
     }
 
-    /** The text block that carries [notes] ([clean]ed) in a request, or null with none. */
+    /**
+     * The text block that carries [notes] ([clean]ed) in a request, or null with none. Angle
+     * brackets become parentheses here, only in what is sent, so the notes cannot close their tags.
+     */
     fun block(notes: String?): JSONObject? {
-        val text = clean(notes) ?: return null
+        val text = clean(notes)?.replace('<', '(')?.replace('>', ')') ?: return null
         return JSONObject().put("type", "text").put("text", "$LEAD\n$OPEN\n$text\n$CLOSE")
     }
 

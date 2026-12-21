@@ -92,8 +92,8 @@ are off until you turn them on:
   point the phone at the food and tap the big circle (or press a volume key). The photo goes to
   Claude Haiku with your Anthropic key, which names the dish ("Chicken Tortilla Soup"), and the
   label prints with that name and the date and time the photo was taken. A packaged product that
-  looks just opened (a condiment, a sauce, a jar, a carton) gets its name, "Opened Sun - Dec 20"
-  and the time ("1:48 PM") instead. When something could be a plain ingredient or a dish (a wedge
+  looks just opened (a condiment, a sauce, a jar, a carton) gets its name, then "Opened", the day
+  ("Sun - Dec 20") and the time ("1:48 PM"). When something could be a plain ingredient or a dish (a wedge
   of cheese or a slice of cheesecake), Claude goes by what it can see and otherwise picks the plainer
   name. **Notes for naming food**, under the Print pill in the Buttons tab, are your own hints
   ("I never buy cheesecake. The white tub is always Greek yogurt.", at most 500 characters): they
@@ -107,7 +107,7 @@ are off until you turn them on:
   of containers): one photo, then drag the box's corners around what to label so the rest of the
   picture (the condiment drawer behind) is left out, and tap Find items. Only that part goes to
   Claude Sonnet, which lists each thing, counts identical containers as one item with that many
-  copies, and marks a product just opened ("Opened Sun - Dec 20" and the time) apart from cooked
+  copies, and marks a product just opened ("Opened", the day and the time) apart from cooked
   food. The review shows the photo with numbered boxes and a row per item: switch it off, fix its name, set
   its copies (Fridge Labels prints at most 5 of one), see a real preview of the label from Fridge
   Labels (previews never print), and tap a row to see its box. "Print N labels" asks you to unlock

@@ -121,17 +121,21 @@ object FridgeLabels {
         .put("copies", 1)
 
     /**
-     * A label titled [name] for a packaged product opened at [openedAt]: its lines,
-     * "Opened Sun - Dec 20" and "1:48 PM" (Fridge Labels' own date and time wording), take the
-     * place of its date and time lines, so it reads like a dish label with "Opened" in front.
+     * A label titled [name] for a packaged product opened at [openedAt]: its lines, "Opened",
+     * "Sun - Dec 20" and "1:48 PM" (Fridge Labels' own date and time wording), take the place of
+     * its date and time lines. Three lines, not "Opened Sun - Dec 20" on one: Fridge Labels
+     * wraps that one as "Opened Sun" / "- Dec 20", and on its own row "Opened" leaves the day
+     * and time as large as on a dish label.
      */
     fun openedLabel(name: String, openedAt: LocalDateTime): JSONObject = JSONObject()
         .put("title", name)
-        .put("lines", JSONArray().put(openedLine(openedAt)).put(timeLine(openedAt)))
+        .put("lines", JSONArray().put(OPENED).put(dayLine(openedAt)).put(timeLine(openedAt)))
         .put("copies", 1)
 
-    /** "Opened Sun - Dec 20": Fridge Labels' date line ("EEE - MMM d", in English) after "Opened". */
-    fun openedLine(at: LocalDateTime): String = "Opened ${at.format(DAY)}"
+    const val OPENED = "Opened"
+
+    /** "Sun - Dec 20": Fridge Labels' date line ("EEE - MMM d", in English). */
+    fun dayLine(at: LocalDateTime): String = at.format(DAY)
 
     /** "1:48 PM": Fridge Labels' time line ("h:mm a", in English, plain spaces). */
     fun timeLine(at: LocalDateTime): String = at.format(TIME).replace(ODD_SPACES, " ")
