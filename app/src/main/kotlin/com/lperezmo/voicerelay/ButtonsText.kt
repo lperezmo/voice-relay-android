@@ -74,6 +74,12 @@ object ButtonsText {
             "${LockedCanvas.MAX_PRINTS} at most until you unlock; Many prints after you unlock."
     }
 
+    const val FOOD_NOTES = "Notes for naming food"
+
+    /** The notes row's line: the notes' start, or what they are for when there are none. */
+    fun foodNotes(notes: String): String =
+        FoodNotes.preview(notes) ?: "None. Hints for Snap and Many when they name food, like \"I never buy cheesecake\"."
+
     /** What a tap on the Print pill's line does: what Snap is missing, or nothing. */
     enum class PrintFix { NONE, API_KEYS, CAMERA }
 

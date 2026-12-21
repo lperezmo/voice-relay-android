@@ -145,6 +145,11 @@ object ManyPlan {
     /** Labels the run prints: copies of every row that prints. */
     fun labels(rows: List<ManyRow>): Int = printing(rows).sumOf { it.copies }
 
+    /** The kind chip on a row: both kinds print the photo's date and time, an opened product's after "Opened". */
+    fun kindText(opened: Boolean): String = if (opened) "Opened + time" else "Date + time"
+
+    const val KIND_SPOKEN = "Label kind: tap to switch between date and time, and Opened with the time"
+
     fun printButton(labels: Int): String = when (labels) {
         0 -> "Nothing to print"
         1 -> "Print 1 label"

@@ -228,6 +228,17 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("print_pill", v).apply()
 
     /**
+     * Luis's notes for naming food ("I never buy cheesecake"), sent with Snap and Snap many's
+     * photos as hints ([FoodNotes]). Empty by default; saved tidied by [FoodNotes.clean].
+     */
+    var foodNotes: String
+        get() = prefs.getString("food_notes", null).orEmpty()
+        set(v) {
+            val clean = FoodNotes.clean(v)
+            if (clean == null) prefs.edit().remove("food_notes").apply() else prefs.edit().putString("food_notes", clean).apply()
+        }
+
+    /**
      * A sixth stop, Say, on the timer track: say what timer you want, as after "hey timer",
      * without the phrase. Settings calls it "Mic on the timer track". On by default
      * ([DEFAULT_TIMER_SAY_STOP]); picked without both keys, it says which are missing.

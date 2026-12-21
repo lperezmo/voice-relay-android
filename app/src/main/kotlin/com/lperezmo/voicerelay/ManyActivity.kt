@@ -528,7 +528,7 @@ class ManyActivity : AppCompatActivity() {
         v.plus.alpha = if (v.row.copies < ManyPlan.MAX_COPIES) a else 0.35f
     }
 
-    private fun kindText(opened: Boolean) = if (opened) "Opened" else "Date + time"
+    private fun kindText(opened: Boolean) = ManyPlan.kindText(opened)
 
     private fun select(i: Int, scroll: Boolean) {
         if (i !in rowViews.indices) return
@@ -929,7 +929,7 @@ class ManyActivity : AppCompatActivity() {
         textSize = 12f
         setTextColor(PillSkin.COLOR_GOLD)
         setPadding(dp(10f), dp(5f), dp(10f), dp(5f))
-        contentDescription = "Label kind: tap to switch between date and time, and Opened"
+        contentDescription = ManyPlan.KIND_SPOKEN
         background = GradientDrawable().apply {
             cornerRadius = dp(12f).toFloat()
             setStroke(dp(1f), PillSkin.COLOR_GOLD)

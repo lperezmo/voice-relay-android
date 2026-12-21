@@ -159,13 +159,16 @@ takes a photo only when you press its shutter (or a volume key):
 - **Snap** shrinks each photo to at most 1024 pixels on its long edge and sends it to Anthropic,
   with your own Anthropic key, to Claude Haiku, which answers with a short name for the food in
   it, and whether it is cooked food or a packaged product just opened (whose label says "Opened"
-  and the day).
+  before the day and time).
 - **Many** takes one photo, and you drag a box around what to label. Only the part inside the box
   is sent (sized to at most about 2,600 pixels on its long edge), with your Anthropic key, to
   Claude Sonnet, which answers with a list of the things in it: a name, a count, the kind of label
   and roughly where each one is. Nothing outside the box leaves the phone. While you check the
   list, Fridge Labels draws a preview of each label on the phone; nothing prints until you tap
   Print and unlock the phone.
+- **Notes for naming food** (optional, empty by default): what you type there in Settings (at most
+  500 characters) is kept in the app's settings on the phone and sent to Anthropic with every Snap
+  and Many photo, as hints for the name. Leave it empty to send none; clearing it deletes it.
 - The names (as you left them, for Many), the copies and the time the photo was taken are handed
   to Fridge Labels on the phone, which prints them (or keeps the labels until the printer is turned
   on). Nothing else leaves the phone.

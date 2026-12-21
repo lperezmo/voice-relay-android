@@ -45,7 +45,7 @@ object ManyNamer {
         "every food or drink in the photo that would get a label. Name each in a few words in Title Case, at most " +
         "${DishNamer.MAX_CHARS} characters, like \"Chicken Tortilla Soup\" or \"Greek Yogurt\"; name the food, not the container. " +
         "Identical containers of the same thing, like three jars of the same salsa, are one item with count set to how " +
-        "many there are; different things are separate items. " + DishNamer.KIND_RULE + " " +
+        "many there are; different things are separate items. " + DishNamer.LITERAL_RULE + " " + DishNamer.KIND_RULE + " " +
         "For each item give its bounding box in pixel coordinates of the image: x1, y1 its top-left corner and x2, y2 " +
         "its bottom-right corner, with x to the right and y down from the image's top-left corner; for a count above " +
         "one, the box goes around all of them. Leave out what is not food or drink (hands, counters, utensils, empty " +
@@ -90,10 +90,11 @@ object ManyNamer {
 
     /**
      * The Messages request: [jpeg] ([width] x [height], already sized by [ClaudeImage.fit]) as
-     * a base64 image block, then the question, with the answer held to [schema]. [effort] null
-     * leaves the setting out, for a model that refuses it.
+     * a base64 image block, then Luis's [notes] when there are any ([FoodNotes.block]), then the
+     * question, with the answer held to [schema]. [effort] null leaves the setting out, for a
+     * model that refuses it.
      */
-    fun body(jpeg: ByteArray, width: Int, height: Int, effort: String?, model: String = MODEL): JSONObject = JSONObject().apply {
+    fun body(jpeg: ByteArray, width: Int, height: Int, effort: String?, model: String = MODEL, notes: String? = null): JSONObject = JSONObject().apply {
         put("model", model)
         put("max_tokens", MAX_TOKENS)
         put("system", SYSTEM)
@@ -102,7 +103,9 @@ object ManyNamer {
             JSONObject().put("type", "base64").put("media_type", "image/jpeg")
                 .put("data", Base64.getEncoder().encodeToString(jpeg)),
         )
-        val content = JSONArray().put(image).put(JSONObject().put("type", "text").put("text", ask(width, height)))
+        val content = JSONArray().put(image)
+        FoodNotes.block(notes)?.let { content.put(it) }
+        content.put(JSONObject().put("type", "text").put("text", ask(width, height)))
         put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
         val config = JSONObject().put("format", JSONObject().put("type", "json_schema").put("schema", schema()))
         if (effort != null) config.put("effort", effort)

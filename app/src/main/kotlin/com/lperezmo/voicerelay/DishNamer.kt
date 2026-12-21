@@ -13,7 +13,7 @@ import java.util.Base64
  * The answer is forced into JSON by a structured output (`output_config.format`):
  * {"food": true, "dish": "Chicken Tortilla Soup", "kind": "food"}, or food false when there is
  * none to name. Kind "opened" is a packaged product just opened (a jar, a sauce, a carton): its
- * label says "Opened" and the day instead of the time it was made ([FridgeLabels.openedLabel]).
+ * label says "Opened" before the day and time ([FridgeLabels.openedLabel]).
  */
 object DishNamer {
     /** Fast and cheap, and a dish name needs no more. */
@@ -32,13 +32,19 @@ object DishNamer {
         "is how people call it. Use \"food\" for anything cooked or prepared (a dish, leftovers, cut fruit, cooked rice), " +
         "and when unsure."
 
+    /** Plain ingredient or prepared dish: the cheese that came back as "Cheesecake". Shared with [ManyNamer]. */
+    const val LITERAL_RULE = "Some things could be either a plain ingredient or product or a prepared dish, like a " +
+        "wedge of cheese or a slice of cheesecake, or a block of tofu or a tofu dish. Tell them apart by what you can " +
+        "see: packaging, a wrapper, a rind, a crust, plating, cutlery. When still unsure, give the plainer, more " +
+        "literal name."
+
     const val SYSTEM = "You name food for a label that goes on a container in the fridge. The user takes a photo " +
         "of the food, often in a pot, a pan, a bowl or a storage container. Give your best guess of what the dish " +
         "or food most likely is, as a short name of a few words in Title Case, at most $MAX_CHARS characters, " +
         "like \"Chicken Tortilla Soup\", \"Pad Thai\" or \"Cooked Rice\". Name the food, not the container, and " +
         "leave out words like \"leftover\" or \"homemade\". If the photo shows no food, drink or ingredient at all, " +
         "set food to false and dish to an empty string. " +
-        KIND_RULE
+        LITERAL_RULE + " " + KIND_RULE
 
     /** The two kinds of label: a dish with the time it was made, or a product with the day it was opened. */
     const val KIND_FOOD = "food"
@@ -68,10 +74,11 @@ object DishNamer {
         .put("description", "food: cooked or prepared food. opened: a packaged product just opened.")
 
     /**
-     * The Messages request: [jpeg] as a base64 image block, then the question, with the answer
-     * held to [schema]. [effort] null leaves the setting out, for a model that refuses it.
+     * The Messages request: [jpeg] as a base64 image block, then Luis's [notes] when there are
+     * any ([FoodNotes.block]), then the question, with the answer held to [schema]. [effort]
+     * null leaves the setting out, for a model that refuses it.
      */
-    fun body(jpeg: ByteArray, effort: String?, model: String = MODEL): JSONObject = JSONObject().apply {
+    fun body(jpeg: ByteArray, effort: String?, model: String = MODEL, notes: String? = null): JSONObject = JSONObject().apply {
         put("model", model)
         put("max_tokens", MAX_TOKENS)
         put("system", SYSTEM)
@@ -80,7 +87,9 @@ object DishNamer {
             JSONObject().put("type", "base64").put("media_type", "image/jpeg")
                 .put("data", Base64.getEncoder().encodeToString(jpeg)),
         )
-        val content = JSONArray().put(image).put(JSONObject().put("type", "text").put("text", ASK))
+        val content = JSONArray().put(image)
+        FoodNotes.block(notes)?.let { content.put(it) }
+        content.put(JSONObject().put("type", "text").put("text", ASK))
         put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
         val config = JSONObject().put("format", JSONObject().put("type", "json_schema").put("schema", schema()))
         if (effort != null) config.put("effort", effort)
