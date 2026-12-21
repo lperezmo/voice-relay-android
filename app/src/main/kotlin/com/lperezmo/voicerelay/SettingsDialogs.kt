@@ -203,6 +203,16 @@ class SettingsDialogs(
     // --- Timer history ---
 
     private val timers get() = TimerController.get(activity)
+    private var historyDialog: AlertDialog? = null
+
+    /** A list or detail snapshot could expire while Settings is in the background. */
+    fun dismissTimerHistory() {
+        historyDialog?.dismiss()
+    }
+
+    private fun AlertDialog.Builder.showHistoryDialog() {
+        historyDialog = setOnDismissListener { if (historyDialog === it) historyDialog = null }.show()
+    }
 
     /** Times the way the phone shows them: its time zone, and 24 hours if that is how its clock is set. */
     private fun clock() = TimerHistory.Clock(
@@ -212,7 +222,7 @@ class SettingsDialogs(
     /** Turning it off deletes the list, so that asks first when there is something to lose. */
     fun toggleKeepTimerHistory() {
         if (!settings.keepTimerHistory) {
-            settings.keepTimerHistory = true
+            timers.turnOnHistory()
             return refresh()
         }
         val count = timers.history().size
@@ -236,10 +246,12 @@ class SettingsDialogs(
         val clock = clock()
         AlertDialog.Builder(activity)
             .setTitle("Timer history")
-            .setItems(list.map { TimerHistory.line(it, now, clock) }.toTypedArray()) { _, which -> showPastTimer(list[which]) }
+            .setItems(list.map { TimerHistory.line(it, now, clock) }.toTypedArray()) { _, which ->
+                showPastTimer(list[which].id)
+            }
             .setNeutralButton("Delete all") { _, _ -> confirmClearTimerHistory(list.size) }
             .setNegativeButton("Close", null)
-            .show()
+            .showHistoryDialog()
     }
 
     private fun confirmClearTimerHistory(count: Int) {
@@ -254,7 +266,8 @@ class SettingsDialogs(
             .show()
     }
 
-    private fun showPastTimer(entry: PastTimer) {
+    private fun showPastTimer(id: Int) {
+        val entry = timers.history().firstOrNull { it.id == id } ?: return showTimerHistory()
         AlertDialog.Builder(activity)
             .setTitle(TimerHistory.title(entry))
             .setMessage(TimerHistory.details(entry, System.currentTimeMillis(), clock()))
@@ -264,7 +277,7 @@ class SettingsDialogs(
                 if (timers.history().isNotEmpty()) showTimerHistory()
             }
             .setNegativeButton("Back") { _, _ -> showTimerHistory() }
-            .show()
+            .showHistoryDialog()
     }
 
     // --- Recent dictations ---

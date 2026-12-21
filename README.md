@@ -51,10 +51,11 @@ are off until you turn them on:
 - **Rename timers** (off by default): a pencil and a microphone next to each timer's name in the
   timer pill's list. Tap the pencil to type a new name, or the microphone to say one ("Pasta");
   OpenAI writes it down, with no Claude and no Anthropic key.
-- **Timer history** (off by default): keeps the timers set in the last 7 days on the phone, with
-  each one's name, when it was set, when it ended and when you stopped or dismissed it, so you can
-  see how long ago a timer was stopped or by how much one was missed. It is on the timer pill's
-  page in Settings; delete one timer or all of them there. Turning it off deletes them.
+- **Timer history** (off by default) shows up to 200 timers set in the last 7 days. On the timer
+  pill's page in Settings, see each timer's name, length and when it was set, ended and stopped or
+  dismissed. Android can delay background cleanup, so the app checks again on startup. History
+  stays on the phone. Delete one entry or all of them there, or turn history off to clear it.
+  This leaves your timers and their alarms alone.
 - **Glyph pill**: opens a shape canvas from below the mic: the **built-in Glyph canvas** (the
   default), which needs no other app and also gets its own launcher icon and Quick Settings tile,
   or, with that switched off, the one of Glyph (a separate shape-launcher app) when it is installed.

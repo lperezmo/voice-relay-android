@@ -11,6 +11,7 @@ class VoiceRelayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         applyTheme(this, AppSettings(this).themeMode)
+        TimerController.restoreHistory(this)
     }
 
     companion object {

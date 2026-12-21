@@ -112,9 +112,6 @@ different, and it is the only time the wake word listener sends audio anywhere:
 
 Nothing is recorded or sent for the timer phrase unless it was heard. The timers themselves (label and
 end time) are kept on the phone; they are only sent, as above, with a request after the phrase.
-With **Keep timer history** on (off by default), each timer's name and when it was set, ended and
-was stopped are also kept on the phone for 7 days. The history is never sent anywhere, and turning it
-off deletes it.
 The logs record timings, sizes and how many timers were set or cancelled, never what you said or
 what was answered. With either key missing, the phrase records and
 sends nothing; it shows one notification saying which keys it needs.
@@ -134,6 +131,20 @@ turn the wake word on (only once you have turned it on in the app) or off, open 
 mode, and hide or show the floating buttons. They carry no data in or out. **Allow other apps to
 control Voice Relay** in the settings (on by default) turns all of them off; the app then ignores
 them and logs only that it did.
+
+## Timer history (optional, off by default)
+
+With **Keep timer history** on, Voice Relay saves up to 200 timers in private storage on this phone.
+It keeps each timer's name, duration and the times it was set, ended and stopped or dismissed.
+The history is never sent anywhere. You can delete one entry or the whole list in Settings.
+Turning history off deletes the list. Deleting history leaves running and undismissed timers alone.
+
+Each entry expires 7 days after you set the timer, even if you rename it or add time. If you turn
+the phone clock back, the app drops entries whose start times are now in the future. Voice Relay
+excludes expired entries when you open the list and schedules background cleanup with Android.
+Android can delay cleanup while the phone sleeps or limits background work. After a reboot or
+force-stop, expired entries can stay on disk until Voice Relay runs again. The app also checks for
+expired entries when it starts, when you return to Settings and when it updates history.
 
 ## Renaming timers (optional, off by default)
 
