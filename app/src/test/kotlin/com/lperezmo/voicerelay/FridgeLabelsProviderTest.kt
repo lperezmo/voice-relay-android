@@ -1,4 +1,4 @@
-package com.lperezmo.voicerelay.glyph
+package com.lperezmo.voicerelay
 
 import android.app.Activity
 import android.app.Application
@@ -9,9 +9,11 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
-import com.lperezmo.voicerelay.FridgeLabels
+import com.lperezmo.voicerelay.glyph.Action
+import com.lperezmo.voicerelay.glyph.Actions
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,18 +25,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.time.LocalDateTime
 import java.util.concurrent.Executor
 
-/** Glyph's date label action, through Fridge Labels' provider as the Print pill uses it. */
+/** Glyph's date label and Snap many's thumbnails and prints through the Android provider. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
-class DateLabelActionTest {
+class FridgeLabelsProviderTest {
 
-    /** Fridge Labels' LabelApiProvider as Voice Relay sees it: `call("print")` with a JSON spec. */
     class FakeLabels : ContentProvider() {
         override fun onCreate() = true
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
             calls += method to extras?.getString("json")
+            if (method == "preview") return preview
             return Bundle().apply { putString("json", answer) }
         }
         override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
@@ -45,6 +48,7 @@ class DateLabelActionTest {
 
         companion object {
             val calls = mutableListOf<Pair<String, String?>>()
+            lateinit var preview: Bundle
             var answer = """{"ok":true,"message":"Printed"}"""
         }
     }
@@ -53,6 +57,7 @@ class DateLabelActionTest {
 
     @Before fun setUp() {
         FakeLabels.calls.clear()
+        FakeLabels.preview = Bundle()
         FakeLabels.answer = """{"ok":true,"message":"Printed"}"""
         saved = FridgeLabels.worker
         FridgeLabels.worker = Executor { it.run() }
@@ -75,6 +80,48 @@ class DateLabelActionTest {
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Test fun `Many asks for just a PNG and prints the full label with either provider version`() =
+        withActivity(installed = true, allowed = true) { activity ->
+            val at = LocalDateTime.of(2026, 12, 20, 9, 30)
+            val row = ManyRow(1, "Salsa", opened = true, copies = 3, on = true, box = null)
+            val png = byteArrayOf(1, 2, 3)
+            // Before Fridge Labels 0.6.1, the provider ignored keep and returned an ID too.
+            for (reply in listOf("""{"kind":"template"}""", """{"kind":"template","preview_id":"abcdef01"}""")) {
+                FakeLabels.calls.clear()
+                FakeLabels.preview.putString("json", reply)
+                FakeLabels.preview.putByteArray("png", png)
+                val spec = ManyPlan.spec(row, at, copies = 1)!!
+                assertArrayEquals(png, FridgeLabels.preview(activity, spec).getOrThrow())
+                val (method, json) = FakeLabels.calls.single()
+                assertEquals("preview", method)
+                val sent = JSONObject(json!!)
+                assertEquals(false, sent.get("keep"))
+                assertFalse(sent.optBoolean("show_on_phone"))
+                assertFalse(sent.optBoolean("save"))
+                assertEquals(1, sent.getInt("copies"))
+                assertEquals("Salsa", sent.getString("title"))
+                assertEquals(spec.getJSONArray("lines").toString(), sent.getJSONArray("lines").toString())
+                assertFalse(spec.has("keep"))
+
+                val print = ManyPlan.spec(row, at)!!
+                val expected = print.toString()
+                assertEquals(LabelOutcome.Printed, FridgeLabels.print(activity, print))
+                assertEquals(listOf("preview", "print"), FakeLabels.calls.map { it.first })
+                assertEquals(expected, FakeLabels.calls.last().second)
+                assertEquals(3, print.getInt("copies"))
+                assertFalse(print.has("keep"))
+                assertFalse(print.has("preview_id"))
+            }
+        }
+
+    @Test fun `a missing PNG never triggers a retry or print`() =
+        withActivity(installed = true, allowed = true) { activity ->
+            FakeLabels.preview.putString("json", """{"preview_id":"abcdef01"}""")
+            val result = FridgeLabels.preview(activity, FridgeLabels.dateLabel())
+            assertEquals(FridgeLabels.NO_ANSWER, result.exceptionOrNull()?.message)
+            assertEquals("preview", FakeLabels.calls.single().first)
+        }
 
     @Test fun `missing Fridge Labels explains the failure and asks nothing`() = withActivity(installed = false, allowed = true) { activity ->
         assertFalse(Actions.run(activity, Action.PrintDateLabel))
