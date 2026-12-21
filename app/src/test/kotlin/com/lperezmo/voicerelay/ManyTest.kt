@@ -262,10 +262,25 @@ class ManyTest {
         assertEquals("Kept: Roll ran out, tap Retry in Fridge Labels", ManyPlan.result(LabelOutcome.Held(false, "Roll ran out")))
         assertEquals("Not printed: Busy", ManyPlan.result(LabelOutcome.Failed("Busy")))
         assertEquals(
-            "2 printed, 1 kept, 1 failed, 2 not sent",
+            "1 printed, 1 still printing, 1 kept, 1 failed, 2 not sent",
             ManyPlan.summary(listOf(LabelOutcome.Printed, LabelOutcome.Pending, LabelOutcome.Held(true, "x"), LabelOutcome.Failed("y")), 2),
         )
         assertEquals("Nothing printed", ManyPlan.summary(emptyList(), 0))
+    }
+
+    @Test fun `a print still going is not counted as printed`() {
+        assertEquals("Sent, still printing", ManyPlan.result(LabelOutcome.Pending))
+        assertEquals("2 still printing", ManyPlan.summary(listOf(LabelOutcome.Pending, LabelOutcome.Pending), 0))
+        assertEquals("1 printed, 1 still printing", ManyPlan.summary(listOf(LabelOutcome.Pending, LabelOutcome.Printed), 0))
+    }
+
+    @Test fun `previews ask Fridge Labels not to keep them, and leave the print spec alone`() {
+        val spec = ManyPlan.spec(ManyRow(1, "Salsa", opened = true, copies = 2, on = true, box = null), LocalDateTime.of(2026, 12, 20, 9, 30), copies = 1)!!
+        val asked = FridgeLabels.previewSpec(spec)
+        assertFalse(asked.getBoolean("keep"))
+        assertEquals("Salsa", asked.getString("title"))
+        assertEquals(1, asked.getInt("copies"))
+        assertFalse(spec.has("keep"))
     }
 
     @Test fun `Fridge Labels' status gives its paired printer and kept labels`() {

@@ -179,11 +179,19 @@ object FridgeLabels {
      */
     fun preview(context: Context, spec: JSONObject): Result<ByteArray> {
         notReady(context)?.let { return Result.failure(IllegalStateException(it)) }
-        val out = call(context, "preview", spec) ?: return Result.failure(IllegalStateException(NO_ANSWER))
+        val out = call(context, "preview", previewSpec(spec)) ?: return Result.failure(IllegalStateException(NO_ANSWER))
         out.getString("error")?.let { return Result.failure(IllegalStateException(reason(it))) }
         val png = out.getByteArray("png") ?: return Result.failure(IllegalStateException(NO_ANSWER))
         return Result.success(png)
     }
+
+    /**
+     * [spec] as a `preview` that Fridge Labels only draws ("keep": false): Voice Relay prints
+     * by full spec, so a stored preview would only push out the ones Phone Relay prints by
+     * preview_id (Fridge Labels keeps 30). An older Fridge Labels ignores the field. [spec] is
+     * left as it is.
+     */
+    fun previewSpec(spec: JSONObject): JSONObject = JSONObject(spec.toString()).put("keep", false)
 
     /** One call to Fridge Labels' provider; null when it could not be made. */
     private fun call(context: Context, method: String, json: JSONObject): Bundle? = try {
