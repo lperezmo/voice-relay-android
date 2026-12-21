@@ -53,6 +53,34 @@ class DishNamerTest {
         assertTrue(plain.has("format"))
     }
 
+    @Test fun `the prompt prefers the plainer name for cheese and cheesecake`() {
+        assertTrue(DishNamer.SYSTEM.contains(DishNamer.LITERAL_RULE))
+        assertTrue(DishNamer.LITERAL_RULE.contains("cheesecake"))
+        assertTrue(DishNamer.LITERAL_RULE.contains("tofu"))
+        assertTrue(DishNamer.LITERAL_RULE.contains("plainer, more literal name"))
+        for (cue in listOf("packaging", "wrapper", "rind", "crust", "plating", "cutlery")) {
+            assertTrue(cue, DishNamer.LITERAL_RULE.contains(cue))
+        }
+    }
+
+    @Test fun `notes go in their own labelled block before the question, only when there are some`() {
+        assertEquals(2, DishNamer.body(jpeg, "low", notes = null).getJSONArray("messages").getJSONObject(0).getJSONArray("content").length())
+        assertEquals(2, DishNamer.body(jpeg, "low", notes = "   ").getJSONArray("messages").getJSONObject(0).getJSONArray("content").length())
+        val body = DishNamer.body(jpeg, "low", notes = "I never buy cheesecake.\nThe white tub is always Greek yogurt.")
+        assertEquals(DishNamer.SYSTEM, body.getString("system"))
+        assertFalse(body.getString("system").contains("cheesecake."))
+        val content = body.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+        assertEquals(3, content.length())
+        assertEquals("image", content.getJSONObject(0).getString("type"))
+        assertEquals(
+            FoodNotes.LEAD + "\n<kitchen_notes>\nI never buy cheesecake.\nThe white tub is always Greek yogurt.\n</kitchen_notes>",
+            content.getJSONObject(1).getString("text"),
+        )
+        assertEquals(DishNamer.ASK, content.getJSONObject(2).getString("text"))
+        // The answer's shape stays forced, whatever the notes say.
+        assertEquals("json_schema", body.getJSONObject("output_config").getJSONObject("format").getString("type"))
+    }
+
     @Test fun `a named dish is read and tidied`() {
         assertEquals(DishNamer.Named("Chicken Tortilla Soup", opened = false), DishNamer.parse("""{"food": true, "dish": "Chicken Tortilla Soup", "kind": "food"}"""))
         assertEquals(DishNamer.Named("Chicken Tortilla Soup", opened = false), DishNamer.parse("""{"food":true,"dish":"  chicken tortilla soup. ","kind":"food"}"""))
@@ -108,7 +136,7 @@ class DishNamerTest {
                         """"stop_reason":"end_turn","usage":{"input_tokens":900,"output_tokens":12}}""",
                 ),
             )
-            val r = client.nameDish(jpeg)
+            val r = client.nameDish(jpeg, "I never buy cheesecake.")
             assertEquals("Pad Thai", DishNamer.parse(r.text)?.name)
             assertEquals(900, r.inputTokens)
             val first = JSONObject(server.takeRequest().body.readUtf8())
@@ -118,6 +146,10 @@ class DishNamerTest {
             val retry = JSONObject(second.body.readUtf8())
             assertFalse(retry.getJSONObject("output_config").has("effort"))
             assertTrue(retry.getJSONObject("output_config").has("format"))
+            for (sent in listOf(first, retry)) {
+                val content = sent.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+                assertTrue(content.getJSONObject(1).getString("text").contains("I never buy cheesecake."))
+            }
         } finally {
             server.shutdown()
         }

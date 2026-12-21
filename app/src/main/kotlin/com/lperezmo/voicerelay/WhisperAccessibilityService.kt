@@ -1004,8 +1004,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             if (!printGate.snapsLeft()) return PrintStops.UNLOCK_TO_FIND
             printGate.countSnap()
         }
+        val notes = settings.foodNotes
         manyWorker.execute {
-            val answer = AnthropicClient(key, http = MANY_HTTP).findItems(jpeg, width, height)
+            val answer = AnthropicClient(key, http = MANY_HTTP).findItems(jpeg, width, height, notes)
             handler.post {
                 // Tokens are paid for whether or not items came of them.
                 if (answer.inputTokens > 0) usage.recordText(ManyNamer.MODEL, answer.inputTokens, answer.outputTokens)
@@ -1024,8 +1025,8 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * The viewfinder took [jpeg] at [takenAt] for [shot]: Claude Haiku names the dish
-     * ([DishNamer]), and the label prints with that name and the photo's date and time, or,
-     * for a packaged product just opened, "Opened" and the day ([FridgeLabels.namedLabel]). With
+     * ([DishNamer]), and the label prints with that name and the photo's date and time, with
+     * "Opened" before them for a packaged product just opened ([FridgeLabels.namedLabel]). With
      * no name (no food seen, no answer) nothing prints and the label is given back (the photo
      * stays counted). Shots are named and printed one after another, in the order taken. The
      * photo is only in memory, and gone once this is done.
@@ -1038,8 +1039,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         snapLine(PrintStops.NAMING, PrintPill.WORKING_MS)
         val app = applicationContext
+        val notes = settings.foodNotes
         printWorker.execute {
-            val answer = AnthropicClient(key, http = DISH_HTTP).nameDish(jpeg)
+            val answer = AnthropicClient(key, http = DISH_HTTP).nameDish(jpeg, notes)
             // Tokens are paid for whether or not a dish came of them.
             if (answer.inputTokens > 0) handler.post { usage.recordText(DishNamer.MODEL, answer.inputTokens, answer.outputTokens) }
             val named = DishNamer.parse(answer.text)

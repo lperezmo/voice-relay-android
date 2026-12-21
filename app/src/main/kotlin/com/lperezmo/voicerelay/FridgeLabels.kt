@@ -82,6 +82,10 @@ object FridgeLabels {
     private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
     /** Fridge Labels' date line, as its LabelLayout.dateLines writes it. */
     private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE - MMM d", Locale.US)
+    /** Fridge Labels' time line, as its LabelLayout.dateLines writes it. */
+    private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+    /** Spaces some locale data puts before AM/PM (a narrow no-break space), made plain as Fridge Labels does. */
+    private val ODD_SPACES = Regex("[\\s\\u202F\\u00A0]")
 
     /** One print at a time, in the order asked; tests swap in a direct one. */
     @Volatile var worker: Executor = Executors.newSingleThreadExecutor()
@@ -117,19 +121,26 @@ object FridgeLabels {
         .put("copies", 1)
 
     /**
-     * A label titled [name] for a packaged product opened on [openedAt]'s day: its one line,
-     * "Opened Sun - Dec 20" (Fridge Labels' own date wording), takes the place of the date and
-     * time lines.
+     * A label titled [name] for a packaged product opened at [openedAt]: its lines, "Opened",
+     * "Sun - Dec 20" and "1:48 PM" (Fridge Labels' own date and time wording), take the place of
+     * its date and time lines. Three lines, not "Opened Sun - Dec 20" on one: Fridge Labels
+     * wraps that one as "Opened Sun" / "- Dec 20", and on its own row "Opened" leaves the day
+     * and time as large as on a dish label.
      */
     fun openedLabel(name: String, openedAt: LocalDateTime): JSONObject = JSONObject()
         .put("title", name)
-        .put("lines", JSONArray().put(openedLine(openedAt)))
+        .put("lines", JSONArray().put(OPENED).put(dayLine(openedAt)).put(timeLine(openedAt)))
         .put("copies", 1)
 
-    /** "Opened Sun - Dec 20": Fridge Labels' date line ("EEE - MMM d", in English) after "Opened". */
-    fun openedLine(at: LocalDateTime): String = "Opened ${at.format(DAY)}"
+    const val OPENED = "Opened"
 
-    /** The label for what Claude [named] in a photo taken at [takenAt]: a dish with its date and time, or a product with the day it was opened. */
+    /** "Sun - Dec 20": Fridge Labels' date line ("EEE - MMM d", in English). */
+    fun dayLine(at: LocalDateTime): String = at.format(DAY)
+
+    /** "1:48 PM": Fridge Labels' time line ("h:mm a", in English, plain spaces). */
+    fun timeLine(at: LocalDateTime): String = at.format(TIME).replace(ODD_SPACES, " ")
+
+    /** The label for what Claude [named] in a photo taken at [takenAt]: a dish with its date and time, or a product with the day and time it was opened. */
     fun namedLabel(named: DishNamer.Named, takenAt: LocalDateTime): JSONObject =
         if (named.opened) openedLabel(named.name, takenAt) else dishLabel(named.name, takenAt)
 

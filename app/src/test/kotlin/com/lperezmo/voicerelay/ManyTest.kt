@@ -40,6 +40,22 @@ class ManyTest {
         assertTrue(ManyNamer.SYSTEM.contains("pixel coordinates"))
         assertTrue(ManyNamer.SYSTEM.contains("count set to how many"))
         assertTrue(ManyNamer.SYSTEM.contains(DishNamer.KIND_RULE))
+        assertTrue(ManyNamer.SYSTEM.contains(DishNamer.LITERAL_RULE))
+    }
+
+    @Test fun `notes go between the photo and the question only when there are some, and never in the system prompt`() {
+        val plain = ManyNamer.body(jpeg, 1200, 900, "medium").getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+        assertEquals(2, plain.length())
+        val body = ManyNamer.body(jpeg, 1200, 900, "medium", notes = "  I never buy cheesecake.  ")
+        assertEquals(ManyNamer.SYSTEM, body.getString("system"))
+        val content = body.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+        assertEquals(3, content.length())
+        assertEquals("image", content.getJSONObject(0).getString("type"))
+        val notes = content.getJSONObject(1).getString("text")
+        assertTrue(notes, notes.startsWith(FoodNotes.LEAD))
+        assertTrue(notes, notes.contains("<kitchen_notes>\nI never buy cheesecake.\n</kitchen_notes>"))
+        assertTrue(content.getJSONObject(2).getString("text").contains("1200 by 900 pixels"))
+        assertEquals(2, ManyNamer.body(jpeg, 10, 10, null, notes = " \n ").getJSONArray("messages").getJSONObject(0).getJSONArray("content").length())
     }
 
     // --- the answer ---
@@ -218,12 +234,12 @@ class ManyTest {
         assertNull(ManyPlan.spec(rows[1], LocalDateTime.of(2026, 12, 20, 18, 0)))
     }
 
-    @Test fun `a label spec is the dish with the photo's time, or the product with its Opened line, and the copies`() {
+    @Test fun `a label spec is the dish with the photo's time, or the product with its Opened line and time, and the copies`() {
         val at = LocalDateTime.of(2026, 12, 20, 18, 5)
         val rows = ManyPlan.rows(items)
         val salsa = ManyPlan.spec(rows[0], at)!!
         assertEquals("Salsa Verde", salsa.getString("title"))
-        assertEquals("Opened Sun - Dec 20", salsa.getJSONArray("lines").getString(0))
+        assertEquals(listOf("Opened", "Sun - Dec 20", "6:05 PM"), (0 until 3).map { salsa.getJSONArray("lines").getString(it) })
         assertEquals(3, salsa.getInt("copies"))
         assertFalse(salsa.has("date"))
         val curry = ManyPlan.spec(rows[1], at)!!
@@ -231,6 +247,14 @@ class ManyTest {
         assertTrue(curry.getBoolean("show_time"))
         assertFalse(curry.has("lines"))
         assertEquals(1, ManyPlan.spec(rows[2], at, copies = 1)!!.getInt("copies"))
+        // The kind switch in the review: an opened label keeps the time too, preview included.
+        rows[1].opened = true
+        val opened = ManyPlan.spec(rows[1], at, copies = 1)!!
+        assertEquals(listOf("Opened", "Sun - Dec 20", "6:05 PM"), (0 until 3).map { opened.getJSONArray("lines").getString(it) })
+        assertEquals("Opened + time", ManyPlan.kindText(true))
+        assertEquals("Date + time", ManyPlan.kindText(false))
+        assertTrue(ManyPlan.KIND_SPOKEN.contains("Opened with the time"))
+        rows[1].opened = false
         rows[1].name = "  leftover \t  chili  "
         assertEquals("leftover chili", ManyPlan.spec(rows[1], at)!!.getString("title"))
         rows[1].name = "x".repeat(60)
