@@ -194,27 +194,54 @@ object ManyPlan {
     /**
      * Whether to ask Fridge Labels again how many labels it keeps before sending the [rest]
      * of the run, now that a label ended with [outcome] and [stillPrinting] of the run's
-     * labels came back still printing. A label kept just now, or one still printing earlier
-     * (which Fridge Labels may have kept since, without the run hearing of it), can have
-     * filled its queue.
+     * labels came back still printing. A label kept just now, or one still printing (which
+     * Fridge Labels may keep once it ends, without the run hearing of it), can fill its queue.
+     * A label that printed shows the printer is on, so the run goes on without asking.
      */
     fun recheck(outcome: LabelOutcome, stillPrinting: Int, rest: Int): Boolean =
-        rest > 0 && (outcome is LabelOutcome.Held || stillPrinting > 0)
+        rest > 0 && outcome != LabelOutcome.Printed && (outcome is LabelOutcome.Held || stillPrinting > 0)
 
     /**
-     * How many labels Fridge Labels keeps now: its own count when its status answered
-     * ([asked]), else the [counted] kept labels plus every one [stillPrinting], since any of
-     * those may have been kept.
+     * Labels sent since the last one Fridge Labels answered as printed or kept, after a reply
+     * of [outcome] with [inFlight] before it. Fridge Labels prints in order, so a printed or
+     * kept answer means every label sent before it has ended; one still printing is still in
+     * its hands, and so may be any before a failure (which may not have reached its queue).
      */
-    fun keptNow(asked: Int?, counted: Int, stillPrinting: Int): Int = asked ?: (counted + stillPrinting)
+    fun inFlight(outcome: LabelOutcome, inFlight: Int): Int = when (outcome) {
+        LabelOutcome.Printed, is LabelOutcome.Held -> 0
+        LabelOutcome.Pending -> inFlight + 1
+        is LabelOutcome.Failed -> inFlight
+    }
+
+    /**
+     * How many labels Fridge Labels keeps or may soon keep. Its status ([asked]) counts the
+     * labels it keeps, but not the [inFlight] ones it is still printing, any of which it may
+     * keep once it ends. Without an answer: the [counted] kept labels plus every one the run
+     * got back [stillPrinting]. Both lean to counting too many, the safe side.
+     */
+    fun keptNow(asked: Int?, counted: Int, stillPrinting: Int, inFlight: Int): Int =
+        if (asked != null) asked + inFlight else counted + stillPrinting
 
     /**
      * Whether the [rest] of the run goes on after a label ended with [outcome], with Fridge
-     * Labels keeping [heldNow]: null to go on, else why it stays unsent. Kept labels mean the
-     * printer is probably off, so the rest has to fit its queue ([fit]).
+     * Labels keeping (or about to keep) [heldNow]: null to go on, else why it stays unsent. A
+     * label kept just now goes by [afterHeld]. Otherwise the printer may be on, or held up by
+     * a lid or roll, so the line does not guess why: it says only that the rest would not fit.
      */
-    fun afterOutcome(outcome: LabelOutcome, rest: Int, heldNow: Int): String? =
-        if (outcome is LabelOutcome.Held) afterHeld(outcome, rest, heldNow) else fit(rest, heldNow, printerOff = heldNow > 0)
+    fun afterOutcome(outcome: LabelOutcome, rest: Int, heldNow: Int): String? = when {
+        outcome is LabelOutcome.Held -> afterHeld(outcome, rest, heldNow)
+        outcome == LabelOutcome.Printed || rest <= 0 -> null
+        else -> full(rest, heldNow)
+    }
+
+    /** Why [entries] more labels are not sent when Fridge Labels keeps [held]: null when they fit its queue. */
+    fun full(entries: Int, held: Int): String? {
+        val room = (MAX_HELD - held).coerceAtLeast(0)
+        if (entries <= room) return null
+        val kept = if (held == 1) "1 label" else "$held labels"
+        return if (room == 0) "Fridge Labels already keeps $kept, its most: print the rest once those are out"
+        else "Fridge Labels keeps $kept and has room for $room more: print the rest once those are out"
+    }
 
     /** A row's line once its print ended with [outcome]. */
     fun result(outcome: LabelOutcome): String = when (outcome) {

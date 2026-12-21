@@ -295,29 +295,44 @@ class ManyTest {
     @Test fun `after a label still printing, the run asks again how many labels Fridge Labels keeps`() {
         val kept = LabelOutcome.Held(true, "Printer not found")
         assertTrue(ManyPlan.recheck(kept, stillPrinting = 0, rest = 2))
-        assertTrue(ManyPlan.recheck(LabelOutcome.Printed, stillPrinting = 1, rest = 2))
-        assertFalse(ManyPlan.recheck(LabelOutcome.Printed, stillPrinting = 0, rest = 2))
+        assertTrue(ManyPlan.recheck(LabelOutcome.Pending, stillPrinting = 1, rest = 2))
+        assertTrue(ManyPlan.recheck(LabelOutcome.Failed("x"), stillPrinting = 1, rest = 2))
+        // A printed label shows the printer is on.
+        assertFalse(ManyPlan.recheck(LabelOutcome.Printed, stillPrinting = 1, rest = 2))
+        assertFalse(ManyPlan.recheck(LabelOutcome.Failed("x"), stillPrinting = 0, rest = 2))
         assertFalse(ManyPlan.recheck(kept, stillPrinting = 1, rest = 0))
-        // Fridge Labels' own count wins; without an answer, every label still printing may be kept.
-        assertEquals(9, ManyPlan.keptNow(asked = 9, counted = 1, stillPrinting = 1))
-        assertEquals(0, ManyPlan.keptNow(asked = 0, counted = 1, stillPrinting = 1))
-        assertEquals(3, ManyPlan.keptNow(asked = null, counted = 1, stillPrinting = 2))
     }
 
-    @Test fun `a label still printing that was kept counts toward the queue, so the run does not overfill it`() {
-        // 8 kept before, then a label came back still printing and the next one kept: the
-        // run counted 9, but Fridge Labels kept the one still printing too and holds 10.
+    @Test fun `labels still printing count until a printed or kept answer shows they ended`() {
+        assertEquals(1, ManyPlan.inFlight(LabelOutcome.Pending, 0))
+        assertEquals(2, ManyPlan.inFlight(LabelOutcome.Pending, 1))
+        assertEquals(2, ManyPlan.inFlight(LabelOutcome.Failed("Busy: 3 labels are already waiting"), 2))
+        assertEquals(0, ManyPlan.inFlight(LabelOutcome.Printed, 2))
+        assertEquals(0, ManyPlan.inFlight(LabelOutcome.Held(true, "x"), 2))
+        // Fridge Labels' count plus what it is still printing; without an answer, every label that came back still printing.
+        assertEquals(10, ManyPlan.keptNow(asked = 9, counted = 1, stillPrinting = 1, inFlight = 1))
+        assertEquals(0, ManyPlan.keptNow(asked = 0, counted = 1, stillPrinting = 1, inFlight = 0))
+        assertEquals(3, ManyPlan.keptNow(asked = null, counted = 1, stillPrinting = 2, inFlight = 1))
+    }
+
+    @Test fun `a label still printing that is kept later counts toward the queue, so the run does not overfill it`() {
+        // A run of 13, none kept at the start: labels 1 and 2 print, label 3 comes back still
+        // printing, the printer goes off and labels 4 to 11 are kept. The run alone counts 8,
+        // but Fridge Labels kept label 3 too: 9, with 2 labels left to send.
         val kept = LabelOutcome.Held(true, "Printer not found")
-        val heldNow = ManyPlan.keptNow(asked = 10, counted = 9, stillPrinting = 1)
-        assertEquals("Turn the printer on first: Fridge Labels already keeps 10 labels, its most", ManyPlan.afterOutcome(kept, rest = 1, heldNow = heldNow))
-        // With the count the run kept by itself, the last label would have been sent.
-        assertNull(ManyPlan.afterOutcome(kept, rest = 1, heldNow = 9))
-        // A label printed after one still printing: the rest must still fit what is kept.
+        val heldNow = ManyPlan.keptNow(asked = 9, counted = 8, stillPrinting = 1, inFlight = 0)
+        assertEquals("Turn the printer on first: Fridge Labels keeps 9 labels and has room for 1 more", ManyPlan.afterOutcome(kept, rest = 2, heldNow = heldNow))
+        // With the count the run kept by itself, both would have been sent: 11 for a queue of 10.
+        assertNull(ManyPlan.afterOutcome(kept, rest = 2, heldNow = 8))
+        // Still printing: what it may yet keep counts, and the line does not guess the printer is off.
         assertEquals(
-            "Turn the printer on first: Fridge Labels keeps 9 labels and has room for 1 more",
-            ManyPlan.afterOutcome(LabelOutcome.Printed, rest = 2, heldNow = 9),
+            "Fridge Labels keeps 9 labels and has room for 1 more: print the rest once those are out",
+            ManyPlan.afterOutcome(LabelOutcome.Pending, rest = 2, heldNow = ManyPlan.keptNow(asked = 8, counted = 7, stillPrinting = 1, inFlight = 1)),
         )
-        assertNull(ManyPlan.afterOutcome(LabelOutcome.Printed, rest = 2, heldNow = 0))
+        assertEquals("Fridge Labels already keeps 10 labels, its most: print the rest once those are out", ManyPlan.afterOutcome(LabelOutcome.Pending, rest = 1, heldNow = 10))
+        assertNull(ManyPlan.afterOutcome(LabelOutcome.Pending, rest = 1, heldNow = 9))
+        // A printed label: the printer is on, so the run goes on whatever is kept.
+        assertNull(ManyPlan.afterOutcome(LabelOutcome.Printed, rest = 5, heldNow = 9))
         assertEquals("The printer's lid is open: fix that, then print the rest", ManyPlan.afterOutcome(LabelOutcome.Held(false, "The printer's lid is open"), rest = 2, heldNow = 1))
     }
 

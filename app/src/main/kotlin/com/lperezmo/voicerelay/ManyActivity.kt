@@ -664,6 +664,7 @@ class ManyActivity : AppCompatActivity() {
         }
         var held = s.held
         var stillPrinting = 0
+        var inFlight = 0
         val outcomes = ArrayList<LabelOutcome>()
         var notSent = 0
         var stopLine: String? = null
@@ -686,10 +687,11 @@ class ManyActivity : AppCompatActivity() {
                 LabelOutcome.Pending -> stillPrinting++
                 else -> {}
             }
+            inFlight = ManyPlan.inFlight(outcome, inFlight)
             val rest = specs.size - i - 1
             if (ManyPlan.recheck(outcome, stillPrinting, rest)) {
-                // A label still printing may have been kept since: count what Fridge Labels keeps now.
-                held = ManyPlan.keptNow(FridgeLabels.status(app).getOrNull()?.held, held, stillPrinting)
+                // Labels that came back still printing may be kept without the run hearing of it.
+                held = ManyPlan.keptNow(FridgeLabels.status(app).getOrNull()?.held, held, stillPrinting, inFlight)
                 val stop = ManyPlan.afterOutcome(outcome, rest, held)
                 if (stop != null) {
                     notSent = rest
