@@ -191,6 +191,66 @@ object ManyPlan {
         else -> fit(rest, heldNow, printerOff = true)
     }
 
+    /**
+     * Whether to ask Fridge Labels again how many labels it keeps before sending the [rest]
+     * of the run, now that a label ended with [outcome] and [stillPrinting] of the run's
+     * labels came back still printing. A label kept just now, or one still printing (which
+     * Fridge Labels may keep once it ends, without the run hearing of it), can fill its queue.
+     * A label that printed shows the printer is on, so the run goes on without asking.
+     */
+    fun recheck(outcome: LabelOutcome, stillPrinting: Int, rest: Int): Boolean =
+        rest > 0 && outcome != LabelOutcome.Printed && (outcome is LabelOutcome.Held || stillPrinting > 0)
+
+    /**
+     * Labels sent since the last one Fridge Labels answered as printed or kept, after a reply
+     * of [outcome] with [inFlight] before it. Fridge Labels prints in order, so a printed or
+     * kept answer means every label sent before it has ended; one still printing is still in
+     * its hands, and so may be any before a failure (which may not have reached its queue).
+     */
+    fun inFlight(outcome: LabelOutcome, inFlight: Int): Int = when (outcome) {
+        LabelOutcome.Printed, is LabelOutcome.Held -> 0
+        LabelOutcome.Pending -> inFlight + 1
+        is LabelOutcome.Failed -> inFlight
+    }
+
+    /** Fridge Labels' queue as the run sees it: labels it [kept], and labels it is still [printing] (any of which it may yet keep). */
+    data class Queue(val kept: Int, val printing: Int)
+
+    /**
+     * Fridge Labels' queue now. Its status ([asked]) counts the labels it keeps, but not the
+     * [inFlight] ones it is still printing. Without an answer: the run's own [counted] kept
+     * labels plus every one it got back [stillPrinting], all as kept, to stay on the safe side.
+     */
+    fun queueNow(asked: Int?, counted: Int, stillPrinting: Int, inFlight: Int): Queue =
+        if (asked != null) Queue(asked, inFlight) else Queue(counted + stillPrinting, 0)
+
+    const val BUSY = "Fridge Labels is still printing earlier labels: print the rest once those are out"
+
+    /**
+     * Whether the [rest] of the run goes on after a label ended with [outcome], with Fridge
+     * Labels' queue at [queue]: null to go on, else why it stays unsent. A label kept just now
+     * means the printer is probably off, so the whole rest has to fit ([afterHeld]). A printed
+     * label shows the printer is on. Otherwise only the next label has to fit: the run asks
+     * again after it ([recheck]). A "Busy" refusal means earlier labels are still waiting, and
+     * every later label would be refused the same way.
+     */
+    fun afterOutcome(outcome: LabelOutcome, rest: Int, queue: Queue): String? = when {
+        rest <= 0 || outcome == LabelOutcome.Printed -> null
+        outcome is LabelOutcome.Held -> afterHeld(outcome, rest, queue.kept + queue.printing)
+        outcome is LabelOutcome.Failed && outcome.reason.startsWith("Busy") -> BUSY
+        else -> full(queue)
+    }
+
+    /** Why no more labels are sent while Fridge Labels' [queue] is full: null while one more fits. */
+    fun full(queue: Queue): String? {
+        if (queue.kept + queue.printing < MAX_HELD) return null
+        val parts = listOfNotNull(
+            if (queue.kept > 0) "keeps " + (if (queue.kept == 1) "1 label" else "${queue.kept} labels") else null,
+            if (queue.printing > 0) "is still printing ${queue.printing}" else null,
+        )
+        return "Fridge Labels ${parts.joinToString(" and ")}, as many as it holds: print the rest once those are out"
+    }
+
     /** A row's line once its print ended with [outcome]. */
     fun result(outcome: LabelOutcome): String = when (outcome) {
         LabelOutcome.Printed -> "Printed"
