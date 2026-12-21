@@ -67,8 +67,8 @@ class OutlineView(
         val w = right - left
         val mid = (bottom - top) / 2
         val band = (EXCLUDE_HALF_DP * dp).toInt()
-        val edge = (EXCLUDE_EDGE_DP * dp).toInt()
-        systemGestureExclusionRects = listOf(Rect(0, mid - band, edge, mid + band), Rect(w - edge, mid - band, w, mid + band))
+        val side = (EXCLUDE_EDGE_DP * dp).toInt()
+        systemGestureExclusionRects = listOf(Rect(0, mid - band, side, mid + band), Rect(w - side, mid - band, w, mid + band))
     }
 
     /** [points] as a path in view pixels, through [f]; closed when [close]. */

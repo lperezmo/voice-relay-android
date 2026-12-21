@@ -209,7 +209,11 @@ class ManyActivity : AppCompatActivity() {
         val bitmap = photo ?: return close(null)
         stage = Stage.CROP
         frame.removeAllViews()
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // One finger at a time: a second one tapping Find items or the switch mid-stroke would act on the old outline.
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isMotionEventSplittingEnabled = false
+        }
         column.addView(topBar(message ?: if (drawMode) HINT_DRAW else HINT_CROP), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap()))
         val view = if (drawMode) {
             OutlineView(this, bitmap, outline, { outline = it; status?.text = HINT_DRAW }) { status?.text = DRAW_BIGGER }
@@ -266,7 +270,6 @@ class ManyActivity : AppCompatActivity() {
                 setTextColor(if (on) PillSkin.COLOR_ON_GOLD else PillSkin.COLOR_TEXT)
                 setPadding(dp(14f), dp(9f), dp(14f), dp(9f))
                 contentDescription = if (draw) "Draw around what to label" else "Drag a box around what to label"
-                isSelected = on
                 if (on) {
                     background = GradientDrawable().apply {
                         cornerRadius = dp(19f).toFloat()
@@ -351,10 +354,10 @@ class ManyActivity : AppCompatActivity() {
             Log.w(TAG, "crop too big")
             null
         }
-        main.post { cropped(token, made) }
+        main.post { cropped(token, made, shape != null) }
     }
 
-    private fun cropped(token: Int, made: Pair<Bitmap, ByteArray>?) {
+    private fun cropped(token: Int, made: Pair<Bitmap, ByteArray>?, outlined: Boolean) {
         if (closed || token != findToken || stage != Stage.FINDING) {
             made?.first?.recycle()
             return
@@ -366,7 +369,7 @@ class ManyActivity : AppCompatActivity() {
             image.recycle()
             return showCrop(BUTTON_OFF)
         }
-        val refused = service.manyFind(jpeg, image.width, image.height) { answer -> answered(token, image, answer) }
+        val refused = service.manyFind(jpeg, image.width, image.height, outlined) { answer -> answered(token, image, answer) }
         if (refused != null) {
             image.recycle()
             showCrop(refused)

@@ -66,6 +66,13 @@ class CropOutlineTest {
     @Test fun `a line out and back, or a loop too small to hold anything, is too small`() {
         val line = (0..20).map { p(0.1f + it * 0.04f, 0.5f) } + (20 downTo 0).map { p(0.1f + it * 0.04f, 0.502f) }
         assertEquals(CropOutline.Verdict.TOO_SMALL, CropOutline.verdict(line, 1000f, 1000f, 56f, 1600f))
+        // A diagonal out and back: its bounds are big, so only the area inside it says it is too small.
+        val diagonal = (0..20).map { p(0.1f + it * 0.04f, 0.1f + it * 0.04f) } + (20 downTo 0).map { p(0.102f + it * 0.04f, 0.1f + it * 0.04f) }
+        // The minimum is set far above what a 1 px strip could ever sample to, whichever lattice points it grazes.
+        assertEquals(CropOutline.Verdict.TOO_SMALL, CropOutline.verdict(diagonal, 1000f, 1000f, 56f, 100_000f))
+        // A long thin loop (a row of cups) with plenty inside is kept with a small side minimum.
+        val thin = listOf(p(0.1f, 0.45f), p(0.5f, 0.45f), p(0.9f, 0.45f), p(0.9f, 0.5f), p(0.9f, 0.55f), p(0.5f, 0.55f), p(0.1f, 0.55f), p(0.1f, 0.5f))
+        assertEquals(CropOutline.Verdict.OK, CropOutline.verdict(thin, 1000f, 1000f, 24f, 1600f))
         // 30 px across on screen: under the 56 px smallest.
         val tiny = circle(0.5f, 0.5f, 0.015f)
         assertEquals(CropOutline.Verdict.TOO_SMALL, CropOutline.verdict(tiny, 1000f, 1000f, 56f, 1600f))

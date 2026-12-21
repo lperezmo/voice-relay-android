@@ -996,7 +996,7 @@ class WhisperAccessibilityService : AccessibilityService() {
      * it counts as one of the photos allowed before an unlock, and is refused once they are used
      * up. Returns why it was not sent, or null. The photo is only in memory, and gone once this is done.
      */
-    fun manyFind(jpeg: ByteArray, width: Int, height: Int, done: (OpenAiClient.Result) -> Unit): String? {
+    fun manyFind(jpeg: ByteArray, width: Int, height: Int, outlined: Boolean, done: (OpenAiClient.Result) -> Unit): String? {
         if (destroyed) return ManyActivity.BUTTON_OFF
         val key = secrets.getAnthropicKey()
         if (key.isBlank()) return PrintStops.NO_KEY_MANY
@@ -1006,7 +1006,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         val notes = settings.foodNotes
         manyWorker.execute {
-            val answer = AnthropicClient(key, http = MANY_HTTP).findItems(jpeg, width, height, notes)
+            val answer = AnthropicClient(key, http = MANY_HTTP).findItems(jpeg, width, height, notes, outlined)
             handler.post {
                 // Tokens are paid for whether or not items came of them.
                 if (answer.inputTokens > 0) usage.recordText(ManyNamer.MODEL, answer.inputTokens, answer.outputTokens)

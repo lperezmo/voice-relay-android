@@ -119,10 +119,10 @@ class AnthropicClient(
      * JSON answer, for [ManyNamer.parse]. A 400 about the effort setting gets one retry without
      * it. Blocking; run off the main thread.
      */
-    fun findItems(jpeg: ByteArray, width: Int, height: Int, notes: String? = null): OpenAiClient.Result {
-        val first = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT, notes = notes), false)
+    fun findItems(jpeg: ByteArray, width: Int, height: Int, notes: String? = null, outlined: Boolean = false): OpenAiClient.Result {
+        val first = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT, notes = notes, outlined = outlined), false)
         if (first.httpCode == 400 && "effort" in first.error.orEmpty().lowercase()) {
-            return post(ManyNamer.body(jpeg, width, height, null, notes = notes), false)
+            return post(ManyNamer.body(jpeg, width, height, null, notes = notes, outlined = outlined), false)
         }
         return first
     }
