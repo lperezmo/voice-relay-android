@@ -213,34 +213,42 @@ object ManyPlan {
         is LabelOutcome.Failed -> inFlight
     }
 
+    /** Fridge Labels' queue as the run sees it: labels it [kept], and labels it is still [printing] (any of which it may yet keep). */
+    data class Queue(val kept: Int, val printing: Int)
+
     /**
-     * How many labels Fridge Labels keeps or may soon keep. Its status ([asked]) counts the
-     * labels it keeps, but not the [inFlight] ones it is still printing, any of which it may
-     * keep once it ends. Without an answer: the [counted] kept labels plus every one the run
-     * got back [stillPrinting]. Both lean to counting too many, the safe side.
+     * Fridge Labels' queue now. Its status ([asked]) counts the labels it keeps, but not the
+     * [inFlight] ones it is still printing. Without an answer: the run's own [counted] kept
+     * labels plus every one it got back [stillPrinting], all as kept, to stay on the safe side.
      */
-    fun keptNow(asked: Int?, counted: Int, stillPrinting: Int, inFlight: Int): Int =
-        if (asked != null) asked + inFlight else counted + stillPrinting
+    fun queueNow(asked: Int?, counted: Int, stillPrinting: Int, inFlight: Int): Queue =
+        if (asked != null) Queue(asked, inFlight) else Queue(counted + stillPrinting, 0)
+
+    const val BUSY = "Fridge Labels is still printing earlier labels: print the rest once those are out"
 
     /**
      * Whether the [rest] of the run goes on after a label ended with [outcome], with Fridge
-     * Labels keeping (or about to keep) [heldNow]: null to go on, else why it stays unsent. A
-     * label kept just now goes by [afterHeld]. Otherwise the printer may be on, or held up by
-     * a lid or roll, so the line does not guess why: it says only that the rest would not fit.
+     * Labels' queue at [queue]: null to go on, else why it stays unsent. A label kept just now
+     * means the printer is probably off, so the whole rest has to fit ([afterHeld]). A printed
+     * label shows the printer is on. Otherwise only the next label has to fit: the run asks
+     * again after it ([recheck]). A "Busy" refusal means earlier labels are still waiting, and
+     * every later label would be refused the same way.
      */
-    fun afterOutcome(outcome: LabelOutcome, rest: Int, heldNow: Int): String? = when {
-        outcome is LabelOutcome.Held -> afterHeld(outcome, rest, heldNow)
-        outcome == LabelOutcome.Printed || rest <= 0 -> null
-        else -> full(rest, heldNow)
+    fun afterOutcome(outcome: LabelOutcome, rest: Int, queue: Queue): String? = when {
+        rest <= 0 || outcome == LabelOutcome.Printed -> null
+        outcome is LabelOutcome.Held -> afterHeld(outcome, rest, queue.kept + queue.printing)
+        outcome is LabelOutcome.Failed && outcome.reason.startsWith("Busy") -> BUSY
+        else -> full(queue)
     }
 
-    /** Why [entries] more labels are not sent when Fridge Labels keeps [held]: null when they fit its queue. */
-    fun full(entries: Int, held: Int): String? {
-        val room = (MAX_HELD - held).coerceAtLeast(0)
-        if (entries <= room) return null
-        val kept = if (held == 1) "1 label" else "$held labels"
-        return if (room == 0) "Fridge Labels already keeps $kept, its most: print the rest once those are out"
-        else "Fridge Labels keeps $kept and has room for $room more: print the rest once those are out"
+    /** Why no more labels are sent while Fridge Labels' [queue] is full: null while one more fits. */
+    fun full(queue: Queue): String? {
+        if (queue.kept + queue.printing < MAX_HELD) return null
+        val parts = listOfNotNull(
+            if (queue.kept > 0) "keeps " + (if (queue.kept == 1) "1 label" else "${queue.kept} labels") else null,
+            if (queue.printing > 0) "is still printing ${queue.printing}" else null,
+        )
+        return "Fridge Labels ${parts.joinToString(" and ")}, as many as it holds: print the rest once those are out"
     }
 
     /** A row's line once its print ended with [outcome]. */

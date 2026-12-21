@@ -662,7 +662,8 @@ class ManyActivity : AppCompatActivity() {
             main.post { backToReview(refusal ?: FridgeLabels.NO_ANSWER) }
             return
         }
-        var held = s.held
+        // Labels Fridge Labels keeps, as the run counts them: those before it and those it got back kept.
+        var counted = s.held
         var stillPrinting = 0
         var inFlight = 0
         val outcomes = ArrayList<LabelOutcome>()
@@ -683,7 +684,7 @@ class ManyActivity : AppCompatActivity() {
             outcomes.add(outcome)
             main.post { line(row, ManyPlan.result(outcome)) }
             when (outcome) {
-                is LabelOutcome.Held -> held++
+                is LabelOutcome.Held -> counted++
                 LabelOutcome.Pending -> stillPrinting++
                 else -> {}
             }
@@ -691,8 +692,8 @@ class ManyActivity : AppCompatActivity() {
             val rest = specs.size - i - 1
             if (ManyPlan.recheck(outcome, stillPrinting, rest)) {
                 // Labels that came back still printing may be kept without the run hearing of it.
-                held = ManyPlan.keptNow(FridgeLabels.status(app).getOrNull()?.held, held, stillPrinting, inFlight)
-                val stop = ManyPlan.afterOutcome(outcome, rest, held)
+                val queue = ManyPlan.queueNow(FridgeLabels.status(app).getOrNull()?.held, counted, stillPrinting, inFlight)
+                val stop = ManyPlan.afterOutcome(outcome, rest, queue)
                 if (stop != null) {
                     notSent = rest
                     stopLine = stop
