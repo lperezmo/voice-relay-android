@@ -112,7 +112,10 @@ are off until you turn them on:
   copies, and marks a product just opened ("Opened", the day and the time) apart from cooked
   food. The review shows the photo with numbered boxes and a row per item: switch it off, fix its name, set
   its copies (Fridge Labels prints at most 5 of one), see a real preview of the label from Fridge
-  Labels (previews never print), and tap a row to see its box. "Print N labels" asks you to unlock
+  Labels (previews never print), and tap a row to see its box. With Voice Relay 0.48.0 or later
+  and Fridge Labels 0.6.1 or later, reviewing and editing rows leaves Phone Relay's printable
+  previews alone. With an older version of either app, each thumbnail can take one of the 30
+  preview slots and push out an older label. "Print N labels" asks you to unlock
   first, then sends them in order and says how each went; ✕ prints nothing. With the printer off,
   Fridge Labels keeps at most 10 labels, so a run that would not fit says "Turn the printer on
   first" instead of sending. Many's photo counts toward the 10 photos before an unlock, but not
