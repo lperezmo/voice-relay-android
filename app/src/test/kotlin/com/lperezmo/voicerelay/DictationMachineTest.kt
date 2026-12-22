@@ -1310,6 +1310,33 @@ class DictationMachineTest {
         assertEquals(44 + pcm(4.0).size, saved.bytes.size)
     }
 
+    @Test fun `destroy while recording on the locked phone marks it locked, whatever the last one was`() {
+        dictate()
+        assertFalse(fx.onDiskLocked)
+        record()
+        fx.locked = true
+        machine.destroy()
+        assertTrue(fx.onDiskLocked)
+    }
+
+    @Test fun `destroy while recording on the unlocked phone does not keep the last one's locked mark`() {
+        fx.locked = true
+        dictate()
+        assertTrue(fx.onDiskLocked)
+        fx.locked = false
+        record()
+        machine.destroy()
+        assertFalse(fx.onDiskLocked)
+    }
+
+    @Test fun `destroy while a recording started on the lock screen runs marks it locked, even if unlocked since`() {
+        fx.locked = true
+        record()
+        fx.locked = false
+        machine.destroy()
+        assertTrue(fx.onDiskLocked)
+    }
+
     @Test fun `destroy while recording in live mode saves the audio and drops the session`() {
         fx.liveOn = true
         record(4.0)
