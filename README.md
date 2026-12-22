@@ -738,6 +738,7 @@ OpenAI always does the speech to text. To have Claude do the cleanup and the gra
    later on Home, under **API keys**).
 3. Optionally tap **Cleanup model** to switch between Haiku 5.5 (fastest and cheapest), Sonnet 5.6
    (the default) and Opus 5.6 (most careful, costs the most), or pick any other Claude model your key can use.
+   Opus 5.6 needs an Anthropic organization with 30-day data retention.
 
 The same prompts and vocabulary are used. If the Claude call fails, is refused, or no Anthropic
 key is set, dictation inserts the raw transcript with a note, as it does when OpenAI cleanup fails;

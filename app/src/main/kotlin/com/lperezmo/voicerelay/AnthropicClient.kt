@@ -117,8 +117,8 @@ class AnthropicClient(
      * Snap many: lists the items in [jpeg] ([width] x [height] px, sized by [ClaudeImage.fit])
      * ([ManyNamer]), with Luis's [notes] as hints ([FoodNotes]). The result's text is Claude's
      * JSON answer, for [ManyNamer.parse]. A 400 about the effort setting gets one retry without
-     * it, and so does an answer that broke the schema, as asking again can work; the tokens of
-     * both are counted. Blocking; run off the main thread.
+     * it. An answer that broke the schema is asked for once more, unchanged, as that can work;
+     * the tokens of both are counted. Blocking; run off the main thread.
      */
     fun findItems(jpeg: ByteArray, width: Int, height: Int, notes: String? = null, outlined: Boolean = false): OpenAiClient.Result {
         val first = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT, notes = notes, outlined = outlined), false)
@@ -293,21 +293,18 @@ class AnthropicClient(
         fun parseMessageText(json: String, structured: Boolean = false): OpenAiClient.Result = try {
             val obj = JSONObject(json)
             val content = obj.optJSONArray("content")
+            val usage = obj.optJSONObject("usage")
+            // An answer that cannot be used is billed too, so its tokens are kept with the error.
+            fun failed(why: String) = OpenAiClient.Result(
+                null, why, inputTokens = usage?.optInt("input_tokens") ?: 0, outputTokens = usage?.optInt("output_tokens") ?: 0,
+            )
             when {
                 content == null -> OpenAiClient.Result(
                     null, obj.optJSONObject("error")?.optString("message", "Unknown error") ?: "Unknown response",
                 )
-                obj.optString("stop_reason") == "refusal" -> OpenAiClient.Result(null, "Refused by Claude")
-                obj.optString("stop_reason") in CUT_OFF -> OpenAiClient.Result(null, "Claude's answer was cut off")
-                obj.optString("stop_reason") == SCHEMA_FAILED -> {
-                    val usage = obj.optJSONObject("usage")
-                    OpenAiClient.Result(
-                        null,
-                        SCHEMA_ERROR,
-                        inputTokens = usage?.optInt("input_tokens") ?: 0,
-                        outputTokens = usage?.optInt("output_tokens") ?: 0,
-                    )
-                }
+                obj.optString("stop_reason") == "refusal" -> failed("Refused by Claude")
+                obj.optString("stop_reason") in CUT_OFF -> failed("Claude's answer was cut off")
+                obj.optString("stop_reason") == SCHEMA_FAILED -> failed(SCHEMA_ERROR)
                 else -> {
                     var start = 0
                     for (i in 0 until content.length()) {
@@ -318,7 +315,6 @@ class AnthropicClient(
                         .filter { it.optString("type") == "text" }
                         .map { it.optString("text") }
                     val text = if (structured) texts.lastOrNull().orEmpty() else texts.joinToString("")
-                    val usage = obj.optJSONObject("usage")
                     OpenAiClient.Result(
                         text.trim().ifEmpty { null },
                         if (text.isBlank()) "Empty response" else null,
@@ -434,8 +430,12 @@ class AnthropicClient(
             Tier("claude-opus-5-6", "Opus 5.6", "most careful, costs the most"),
         )
 
-        /** "Sonnet 5.6 (claude-sonnet-5-6)" for a listed tier, else the id itself. */
-        fun displayName(model: String): String = TIERS.firstOrNull { it.id == model }?.let { "${it.name} ($model)" } ?: model
+        /** Names of models the picker offered before, for someone who still has one saved. */
+        private val EARLIER = mapOf("claude-sonnet-5-5" to "Sonnet 5.5", "claude-opus-5-5" to "Opus 5.5")
+
+        /** "Sonnet 5.6 (claude-sonnet-5-6)" for a listed or earlier tier, else the id itself. */
+        fun displayName(model: String): String =
+            (TIERS.firstOrNull { it.id == model }?.name ?: EARLIER[model])?.let { "$it ($model)" } ?: model
     }
 
     data class Tier(val id: String, val name: String, val note: String) {

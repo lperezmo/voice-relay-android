@@ -82,6 +82,23 @@ class AnthropicClientTest {
         assertTrue(broken.error != null)
         assertEquals(240, broken.inputTokens)
         assertEquals(4, server.requestCount)
+
+        // The second answer is billed too when it is cut off; one that never comes keeps the first one's tokens.
+        server.enqueue(MockResponse().setBody(reply("{}", stop = "schema_enforcement_failed")))
+        server.enqueue(MockResponse().setBody(reply("{", stop = "max_tokens")))
+        assertEquals(18, client.findItems(byteArrayOf(1), 100, 100).outputTokens)
+        server.enqueue(MockResponse().setBody(reply("{}", stop = "schema_enforcement_failed")))
+        server.enqueue(MockResponse().setResponseCode(529).setBody("overloaded"))
+        val busy = client.findItems(byteArrayOf(1), 100, 100)
+        assertFalse(busy.ok)
+        assertEquals(529, busy.httpCode)
+        assertEquals(9, busy.outputTokens)
+    }
+
+    @Test fun `Snap many reads only the last text block`() {
+        server.enqueue(MockResponse().setBody(
+            """{"content":[{"type":"text","text":"Here:"},{"type":"text","text":"{}"}],"stop_reason":"end_turn"}"""))
+        assertEquals("{}", client.findItems(byteArrayOf(1), 100, 100).text)
     }
 
     @Test fun `a JSON answer is the last text block alone`() {
@@ -152,6 +169,7 @@ class AnthropicClientTest {
         assertEquals(listOf("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"), AnthropicClient.TIERS.map { it.id })
         assertEquals("claude-sonnet-5-6", AppSettings.DEFAULT_CLAUDE_MODEL)
         assertEquals("Sonnet 5.6 (claude-sonnet-5-6)", AnthropicClient.displayName("claude-sonnet-5-6"))
+        assertEquals("Sonnet 5.5 (claude-sonnet-5-5)", AnthropicClient.displayName("claude-sonnet-5-5"))
         assertEquals("claude-fable-5-1", AnthropicClient.displayName("claude-fable-5-1"))
     }
 

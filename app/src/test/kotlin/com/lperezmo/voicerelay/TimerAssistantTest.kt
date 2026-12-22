@@ -453,12 +453,13 @@ class TimerAssistantTest {
         assertTrue(tools2.timers.isEmpty())
         assertEquals(1, cut.sent.size)
 
-        val broken = Script(turn("schema_enforcement_failed", thinking(), setTimer("toolu_1", 600)))
-        val tools3 = FakeTools()
-        val out3 = assistant(broken, tools3).run("x")
-        assertEquals(TimerAssistant.SAY_PROBLEM, out3.spoken)
-        assertTrue(out3.failed)
-        assertTrue(tools3.timers.isEmpty())
+        for (stop in listOf("schema_enforcement_failed", "model_context_window_exceeded")) {
+            val tools3 = FakeTools()
+            val out3 = assistant(Script(turn(stop, thinking(), setTimer("toolu_1", 600))), tools3).run("x")
+            assertEquals(stop, TimerAssistant.SAY_PROBLEM, out3.spoken)
+            assertTrue(out3.failed)
+            assertTrue(tools3.timers.isEmpty())
+        }
     }
 
     @Test fun `a tool_use block in a turn that ended normally is not run`() {
