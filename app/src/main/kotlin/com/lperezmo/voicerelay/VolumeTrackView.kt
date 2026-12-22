@@ -3,7 +3,7 @@ package com.lperezmo.voicerelay
 import android.content.Context
 
 /**
- * The four-stop volume track, opened from [VolumePillView]. Taps do nothing:
+ * The five-stop volume track, opened from [VolumePillView]. Taps do nothing:
  * a preset is picked with a V drawn on the track; the gesture and the drawing
  * are [VTrackView]'s.
  */

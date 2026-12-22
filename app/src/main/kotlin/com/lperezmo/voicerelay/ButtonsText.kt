@@ -105,7 +105,7 @@ object ButtonsText {
     }
 
     fun volumePill(on: Boolean, full: Boolean = false): String = when {
-        !on -> "Off. Four one-gesture presets: Silent + DND for an hour, Mute, Medium, Loud."
+        !on -> "Off. Five one-gesture presets: Silent + DND for an hour, Silent, Mute, Medium, Loud."
         full -> "Tap the pill above the mic, then draw a V on the track: dip down, slide to a preset, rise to apply. " +
             "With Modify system settings allowed, Silent + DND also puts the screen at its lowest."
         else -> "Tap the pill above the mic, then draw a V on its track."

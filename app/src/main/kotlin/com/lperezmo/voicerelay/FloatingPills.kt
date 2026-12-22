@@ -77,6 +77,15 @@ class FloatingPills(
     private var trackView: VolumeTrackView? = null
     private var trackParams: WindowManager.LayoutParams? = null
     private val closeTrack = Runnable { hideTrack() }
+    /** A moment after Silent: see [VolumeController.settleSilent]. */
+    private val settleSilent = Runnable {
+        val error = volume.settleSilent()
+        pillView?.update(volume.current())
+        if (error != null) {
+            trackView?.showOn(volume.current().preset?.ordinal ?: -1)
+            showFeedback(error, 3000)
+        }
+    }
     private var glyphView: GlyphPillView? = null
     private var glyphParams: WindowManager.LayoutParams? = null
     /** Glyph installed, updated or removed: show or hide its pill to match. */
@@ -202,6 +211,7 @@ class FloatingPills(
         // Nothing left to redraw: the views go with hide().
         service.contentResolver.unregisterContentObserver(brightnessObserver)
         try { service.unregisterReceiver(dndReceiver) } catch (_: IllegalArgumentException) {}
+        handler.removeCallbacks(settleSilent)
         handler.removeCallbacks(refreshBright)
     }
 
@@ -459,9 +469,12 @@ class FloatingPills(
     }
 
     private fun applyPreset(preset: VolumePreset) {
+        handler.removeCallbacks(settleSilent)
         val error = volume.apply(preset)
         pillView?.update(volume.current())
+        if (preset == VolumePreset.SILENT && error == null) handler.postDelayed(settleSilent, SETTLE_MS)
         if (error != null) {
+            trackView?.showOn(volume.current().preset?.ordinal ?: -1)
             showFeedback(error, 3000)
         } else {
             val note = if (preset.dnd && !volume.exactTimer) " (ends within 10 min of the hour)" else ""
@@ -1021,6 +1034,8 @@ class FloatingPills(
         /** An open track closes itself after this long untouched, so it cannot linger under a pocket. */
         const val TRACK_IDLE_MS = 6000L
         const val TRACK_CLOSE_AFTER_APPLY_MS = 700L
+        /** How long after picking Silent it is checked once more. */
+        private const val SETTLE_MS = 600L
         const val PILL_REFRESH_MS = 150L
         const val REOPEN_GUARD_MS = 800L
         /** How far the other pills fade while the rotate dot is held. */

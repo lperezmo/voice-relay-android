@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.os.SystemClock
 import android.util.Log
 
 /**
@@ -23,6 +24,8 @@ class VolumeController(private val context: Context) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val settings = AppSettings(context)
+    /** When this controller last turned DND off, in uptime ms. */
+    private var leftDndAt = -LATE_RESTORE_MS
 
     val hasDndAccess: Boolean get() = notifications.isNotificationPolicyAccessGranted
 
@@ -55,29 +58,56 @@ class VolumeController(private val context: Context) {
         val levels = VolumeMath.levelsFor(preset, maxes)
         return try {
             if (!preset.dnd) endDnd()
-            // Out of silent first, or Android pins the ringtone and notification streams at 0.
-            if (preset.ringer == VolumePreset.Ringer.NORMAL) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+            if (VolumeMath.startsFromNormal(preset)) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
             for (i in STREAMS.indices) {
-                if (levels[i] < 0) continue
+                if (levels[i] < 0 || !VolumeMath.setsStream(preset, i)) continue
                 try {
                     audio.setStreamVolume(STREAMS[i], levels[i], 0)
                 } catch (e: RuntimeException) {
                     Log.w(TAG, "${VolumeMath.STREAM_NAMES[i]} refused: ${e.javaClass.simpleName}")
                 }
             }
-            // A ringtone at 0 already means vibrate; silent is set on top of that.
+            val dndBefore = dndOn
+            // A ringtone at 0 already means vibrate; DND's silent is set on top of that.
             when (preset.ringer) {
                 VolumePreset.Ringer.SILENT -> audio.ringerMode = AudioManager.RINGER_MODE_SILENT
                 VolumePreset.Ringer.VIBRATE -> audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
                 VolumePreset.Ringer.NORMAL -> {}
             }
             if (preset.dnd) startDnd()
+            if (preset == VolumePreset.SILENT && !dndBefore && dndOn) return silentFallback()
+            if (preset == VolumePreset.SILENT && dndOn) return "Silent is on, but Do Not Disturb was turned on elsewhere and is still on"
             Log.i(TAG, "Applied ${preset.label}: ${levels().joinToString("/")} of ${maxes.joinToString("/")}, ringer ${ringer()}, dnd $dndOn")
             null
         } catch (e: SecurityException) {
             Log.w(TAG, "Preset refused", e)
             "Android refused the change. Check Do Not Disturb access."
         }
+    }
+
+    /**
+     * Run a moment after Silent was picked. Android can finish ending DND late and put the old ringer
+     * back, so after DND the ringer alone is set again; the media volume and a DND turned on since are
+     * left as they are, and nothing is touched while a call rings. Returns null, or what went wrong.
+     */
+    fun settleSilent(): String? {
+        if (dndOn) return "Silent is on, but Do Not Disturb is on too"
+        if (SystemClock.uptimeMillis() - leftDndAt > LATE_RESTORE_MS || audio.mode == AudioManager.MODE_RINGTONE) return null
+        return try {
+            audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+            audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+            if (dndOn) silentFallback() else null
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Silent refused", e)
+            "Android refused the change. Check Do Not Disturb access."
+        }
+    }
+
+    /** Stock Android turns DND on with a silent ringer. Silent promises no DND, so use Mute there. */
+    private fun silentFallback(): String {
+        Log.w(TAG, "Silent turned DND on; using Mute")
+        endDnd()
+        return apply(VolumePreset.MUTE) ?: "This phone can't be silent without Do Not Disturb. Mute applied."
     }
 
     /** DND that lets alarms through, for [DND_MS]. */
@@ -92,7 +122,10 @@ class VolumeController(private val context: Context) {
     fun endDnd() {
         alarms.cancel(expiryIntent())
         settings.dndUntil = 0L
-        if (hasDndAccess && dndOn) notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        if (hasDndAccess && dndOn) {
+            notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+            leftDndAt = SystemClock.uptimeMillis()
+        }
     }
 
     /**
@@ -125,6 +158,8 @@ class VolumeController(private val context: Context) {
     companion object {
         private const val TAG = "VoiceRelay"
         const val DND_MS = 60 * 60 * 1000L
+        /** How long after DND ends Android may still put the old ringer back. */
+        private const val LATE_RESTORE_MS = 2000L
         private const val INEXACT_WINDOW_MS = 10 * 60 * 1000L
         /** Same order as [VolumeMath.STREAM_NAMES] and [VolumePreset.percents]. */
         val STREAMS = intArrayOf(

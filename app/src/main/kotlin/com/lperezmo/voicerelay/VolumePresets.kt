@@ -5,7 +5,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * The four stops on the volume track above the dictate button. Levels are
+ * The five stops on the volume track above the dictate button. Levels are
  * percentages of each stream's maximum, in [VolumeMath.STREAM_NAMES] order:
  * system, notifications, ringtone, media. Alarms and calls are never touched,
  * so a zero preset cannot swallow an alarm. The assistant stream is left out
@@ -20,6 +20,11 @@ enum class VolumePreset(
     val dnd: Boolean,
 ) {
     DND("DND", "Silent + DND", 0xFF8B80F0.toInt(), intArrayOf(0, 0, 0, 0), Ringer.SILENT, dnd = true),
+    /**
+     * No sound and no vibration, with DND off and the screen left alone. Only media is really put
+     * at 0; the silent ringer mutes the rest (see [VolumeMath.setsStream]).
+     */
+    SILENT("Sil", "Silent", 0xFF5E5A86.toInt(), intArrayOf(0, 0, 0, 0), Ringer.SILENT, dnd = false),
     MUTE("Mute", "Mute", 0xFFA3A3AB.toInt(), intArrayOf(0, 0, 0, 0), Ringer.VIBRATE, dnd = false),
     MEDIUM("Med", "Medium", 0xFF3FB68B.toInt(), intArrayOf(40, 40, 40, 5), Ringer.NORMAL, dnd = false),
     LOUD("Loud", "Loud", 0xFFF2994A.toInt(), intArrayOf(100, 100, 100, 20), Ringer.NORMAL, dnd = false);
@@ -27,11 +32,11 @@ enum class VolumePreset(
     enum class Ringer { NORMAL, VIBRATE, SILENT }
 }
 
-/** What the pill shows: a preset, or one of the two states no preset sets directly. */
+/** What the pill shows: a preset, or custom, which no preset sets. */
 enum class PillState(val short: String, val label: String, val color: Int, val preset: VolumePreset?) {
     DND("DND", "Silent + DND", VolumePreset.DND.color, VolumePreset.DND),
-    /** The DND hour ran out: DND is off and the volumes stayed at 0. */
-    SILENT("Sil", "Silent, DND ended", 0xFF5E5A86.toInt(), null),
+    /** Picked, or what is left when the DND hour runs out: DND is off and the volumes stay at 0. */
+    SILENT("Sil", "Silent", VolumePreset.SILENT.color, VolumePreset.SILENT),
     MUTE("Mute", "Mute", VolumePreset.MUTE.color, VolumePreset.MUTE),
     MEDIUM("Med", "Medium", VolumePreset.MEDIUM.color, VolumePreset.MEDIUM),
     LOUD("Loud", "Loud", VolumePreset.LOUD.color, VolumePreset.LOUD),
@@ -69,6 +74,20 @@ object VolumeMath {
         else -> (percent * max / 100.0).roundToInt().coerceIn(1, max)
     }
 
+    /**
+     * Whether [preset] sets stream [i] itself. Silent sets only media: the silent ringer mutes
+     * the rest, and putting the ringtone at 0 first would make the phone buzz and leave it on vibrate.
+     */
+    fun setsStream(preset: VolumePreset, i: Int): Boolean = preset != VolumePreset.SILENT || i == MEDIA
+
+    /**
+     * Whether the ringer goes to normal before anything else. Medium and Loud need it, or Android
+     * pins the ringtone and notification streams at 0. Silent needs it because Android keeps a second,
+     * hidden ringer mode: going from vibrate straight to silent can leave that one on vibrate.
+     */
+    fun startsFromNormal(preset: VolumePreset): Boolean =
+        preset.ringer == VolumePreset.Ringer.NORMAL || preset == VolumePreset.SILENT
+
     /** Target level per stream. A stream the phone does not have ([maxes] below 0) gets -1. */
     fun levelsFor(preset: VolumePreset, maxes: IntArray): IntArray =
         IntArray(maxes.size) { i -> if (maxes[i] < 0) -1 else steps(preset.percents[i], maxes[i]) }
@@ -79,6 +98,7 @@ object VolumeMath {
      * volume keys change it all the time; DND and Mute count it, so they only
      * show when the phone is fully silent. DND on with anything but silence is
      * someone else's DND, so it reads as custom rather than claiming a preset.
+     * Silent only needs media at 0: a silent ringer already mutes the other streams.
      */
     fun classify(levels: IntArray, maxes: IntArray, dndOn: Boolean, ringer: VolumePreset.Ringer): PillState {
         val known = levels.indices.filter { maxes[it] >= 0 }
@@ -88,6 +108,8 @@ object VolumeMath {
             else -> PillState.MUTE
         }
         if (dndOn) return PillState.CUSTOM
+        if (ringer == VolumePreset.Ringer.SILENT && levels[MEDIA] <= 0) return PillState.SILENT
+        if (ringer != VolumePreset.Ringer.NORMAL) return PillState.CUSTOM
         for (state in listOf(PillState.MEDIUM, PillState.LOUD)) {
             val want = levelsFor(state.preset!!, maxes)
             if (known.all { it == MEDIA || levels[it] == want[it] }) return state
@@ -110,8 +132,8 @@ class TrackStops(val count: Int, val firstDp: Float, val stepDp: Float, val rail
     fun at(xDp: Float): Int = ((xDp - firstDp) / stepDp).roundToInt().coerceIn(0, count - 1)
 
     companion object {
-        /** DND, Mute, Med, Loud on the 262 dp track. */
-        val VOLUME = TrackStops(4, 41f, 60f, 10f)
+        /** DND, Sil, Mute, Med, Loud on the 262 dp track; a tick every 12 dp lands on each stop. */
+        val VOLUME = TrackStops(5, 35f, 48f, 12f)
         /** 5m, 10m, 15m, 30m, Own on the same 262 dp track; a tick every 12 dp lands on each stop. */
         val TIMER = TrackStops(5, 35f, 48f, 12f)
         /** The same with a sixth stop, Say, when [AppSettings.timerSayStop] is on; a tick every 10 dp lands on each stop. */

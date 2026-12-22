@@ -32,7 +32,7 @@ are off until you turn them on:
   in the wrong place can be copied again or typed on a paired computer. Turning it off deletes them.
 - **An arrow pad** for remote desktop sessions and terminals, where a phone keyboard has no
   arrow keys.
-- **Volume presets** (Silent + Do Not Disturb for an hour, Mute, Medium, Loud) on one gesture.
+- **Volume presets** (Silent + Do Not Disturb for an hour, Silent, Mute, Medium, Loud) on one gesture.
 - **"Hey timer"**, a second wake phrase, for timers with your hands busy. Say it, wait for the
   tone, then ask any way you like ("for 10:50 AM", "the pasta, 9 minutes"). OpenAI writes down
   what you said, Claude (with your own Anthropic key) works out the timer, and the phone answers
@@ -485,12 +485,13 @@ That warning is generic and applies to every keyboard; this one has no code that
 ## Volume presets
 
 Off by default. Turn on **Volume pill** (Buttons tab) and a small oval rides on top of the dictate
-button, showing which preset is on with its short name and four level bars (none lit for DND, one
-for Mute, two for Medium, all four for Loud). Tap it to open a four-stop track:
+button, showing which preset is on with its short name and four level bars (none lit for DND and
+Silent, one for Mute, two for Medium, all four for Loud). Tap it to open a five-stop track:
 
 | Stop | System, notifications, ringtone | Media | Ringer | Do Not Disturb |
 |---|---|---|---|---|
 | **DND** | 0 | 0 | Silent, no vibration | On for 1 hour (alarms still ring) |
+| **Sil** | Muted | 0 | Silent, no vibration | Off |
 | **Mute** | 0 | 0 | Vibrate | Off |
 | **Med** | 40% | 5% | Normal | Off |
 | **Loud** | 100% | 20% | Normal | Off |
@@ -500,9 +501,12 @@ lights up in the target's color), slide sideways to a stop, then come back up ab
 it. Releasing while still low cancels, and taps on the track do nothing. The track closes itself
 6 seconds after it was last touched, on a tap outside, and when the screen turns off.
 
-When the DND hour ends, only DND turns off; the volumes stay at 0 and the pill reads **Sil**. It
-reads **Cust** when a volume was changed by hand and no preset matches. Percentages are rounded
-to the stream's steps (15 on a Galaxy S25), and anything above 0% gets at least one step.
+When the DND hour ends, only DND turns off; the volumes stay at 0 and the pill reads **Sil**, as it
+does when you pick Silent. Silent mutes the ringtone, notifications and system sounds without setting
+them to 0, and does not touch the screen's brightness. Some phones cannot be silent without Do Not
+Disturb; there, picking Silent applies Mute and says so. The pill reads **Cust** when a volume was
+changed by hand and no preset matches. Percentages are rounded to the stream's steps (15 on a Galaxy
+S25), and anything above 0% gets at least one step.
 
 The presets need **Do Not Disturb access**. The **End the DND hour on time** row allows exact
 alarms; without it Android may end the hour up to 10 minutes late. Alarm and call volume are never
@@ -870,9 +874,9 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `FixGrammarActivity.kt`, `RateLimiter.kt` | **Fix grammar** in the text-selection menu (`ACTION_PROCESS_TEXT`), at most 10 a minute |
 | `JoystickView.kt` | The arrow pad: drag to move, one arrow per push of the knob, double-tap for Enter |
 | `KeysInputMethodService.kt` | A keyboard that draws and types nothing; relays the pad's arrows and Enter |
-| `VolumePresets.kt`, `VolumeController.kt` | The four presets, the V gesture, and applying them (streams, ringer, DND) |
+| `VolumePresets.kt`, `VolumeController.kt` | The five presets, the V gesture, and applying them (streams, ringer, DND) |
 | `Brightness.kt` | The brightness stops and slider curve, setting them through system settings, the brightness pill and its track |
-| `VolumePillView.kt`, `VolumeTrackView.kt`, `VTrackView.kt` | The pill above the button and the four-stop track; the V track drawing and touch it shares with the timer track |
+| `VolumePillView.kt`, `VolumeTrackView.kt`, `VTrackView.kt` | The pill above the button and the five-stop track; the V track drawing and touch it shares with the timer track |
 | `TimerAssistant.kt`, `TimerVoice.kt`, `TimerVoiceFlow.kt` | "Hey timer": Claude's tools and the loop that runs them, when the speaker has stopped, the daily limit, and the glue to the mic, the network and the speaker |
 | `Timers.kt`, `TimerController.kt` | The timers Voice Relay runs itself: the list and its rules, saving, alarms, ringing |
 | `PowerPress.kt`, `TimerPowerButton.kt` | Power button stops the ring: telling a press from the screen timing out, and the screen watch and hold while a timer rings |

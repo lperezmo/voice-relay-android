@@ -436,6 +436,71 @@ class TrackControllerTest {
         val feedback = mutableListOf<String>()
     }
 
+    private fun withSilentPicked(check: (Track, android.media.AudioManager) -> Unit) {
+        val track = volume()
+        try {
+            VolumeController(service).apply(VolumePreset.DND)
+            drawV(track.copy(pickX = TrackStops.VOLUME.xDp(VolumePreset.SILENT.ordinal)))
+            check(track, service.getSystemService(android.media.AudioManager::class.java))
+        } finally {
+            track.dispose()
+        }
+    }
+
+    @Test fun `silent picked over DND puts the ringer right again and does not dim`() = withSilentPicked { track, audio ->
+        // Dimming, or trying to, would add a note to this text.
+        assertTrue(track.feedback.toString(), "Silent applied" in track.feedback)
+        assertFalse(VolumeController(service).dndOn)
+        // Android puts the old ringer back late, as it finishes ending DND.
+        audio.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+        advance(600)
+        assertEquals(PillState.SILENT, VolumeController(service).current())
+    }
+
+    @Test fun `a second silent pick still gets the ringer put right`() = withSilentPicked { track, audio ->
+        advance(200)
+        drawV(track.copy(pickX = TrackStops.VOLUME.xDp(VolumePreset.SILENT.ordinal)))
+        audio.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+        advance(600)
+        assertEquals(PillState.SILENT, VolumeController(service).current())
+    }
+
+    @Test fun `a media change or DND right after silent is kept`() = withSilentPicked { track, audio ->
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 4, 0)
+        service.getSystemService(NotificationManager::class.java)
+            .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        advance(600)
+        assertEquals(4, audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+        assertTrue(VolumeController(service).dndOn)
+        assertTrue(track.feedback.toString(), track.feedback.last().contains("Do Not Disturb is on too"))
+    }
+
+    @Test fun `a pick right after silent is not undone by it`() = withSilentPicked { track, _ ->
+        advance(200)
+        drawV(track)
+        advance(1000)
+        assertEquals(PillState.LOUD, VolumeController(service).current())
+    }
+
+    @Test fun `stopping the pills drops the check after silent`() = withSilentPicked { track, audio ->
+        track.stop()
+        audio.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+        advance(1000)
+        assertEquals(android.media.AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
+    }
+
+    @Test fun `a pick that fails lights the stop the phone is really on`() {
+        val track = volume()
+        try {
+            VolumeController(service).apply(VolumePreset.MUTE)
+            shadowOf(service.getSystemService(NotificationManager::class.java)).setNotificationPolicyAccessGranted(false)
+            drawV(track)
+            assertEquals(VolumePreset.MUTE.ordinal, track.view.current)
+        } finally {
+            track.dispose()
+        }
+    }
+
     /** A target controller whose pick rebuilds the track, as the service's does. */
     private fun withTarget(check: (TargetHarness) -> Unit) {
         val phone = TargetOption(null)
@@ -479,7 +544,7 @@ class TrackControllerTest {
         main.idle()
         return Track("volume", pill, window<VolumeTrackView>(), handler,
             openedAt, controller::popupsOpen, controller::hideTrack, controller::hide, feedback,
-            { feedback.count { it == "Loud applied" } }, TrackStops.VOLUME.xDp(VolumePreset.LOUD.ordinal))
+            { feedback.count { it == "Loud applied" } }, TrackStops.VOLUME.xDp(VolumePreset.LOUD.ordinal), controller::stop)
     }
 
     private data class Track(
@@ -494,6 +559,7 @@ class TrackControllerTest {
         val feedback: MutableList<String>,
         val commits: () -> Int,
         val pickX: Float,
+        val stop: () -> Unit = {},
     ) {
         fun assertOpen() = assertTrue("$name track should be open", isOpen())
         fun assertClosed() = assertFalse("$name track should be closed", isOpen())
