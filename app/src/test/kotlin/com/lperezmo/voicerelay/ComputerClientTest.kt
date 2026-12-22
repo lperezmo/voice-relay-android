@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 
-/** [ComputerClient] against a small stand-in for the receiver, with its real limits on connections. */
+/** [ComputerClient] against a small stand-in for the receiver, with its real limit on connections from one phone. */
 class ComputerClientTest {
     private val receiver = Receiver()
 

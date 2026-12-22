@@ -308,7 +308,8 @@ class DictationMachine(
         workSession?.cancel()
         // Nobody sent this one, so it counts as a lock screen recording if the phone is locked now or
         // was when it started. Without this it would keep the mark of the recording before it.
-        if (recorded != null) sentLocked = countedLocked || fx.isLocked()
+        // If Android cannot say, it counts as locked: the recording must be saved either way.
+        if (recorded != null) sentLocked = countedLocked || try { fx.isLocked() } catch (_: RuntimeException) { true }
         // The newest recording, saved now unless it is already on disk: saves that were
         // launched but have not run yet are dropped with the scope below.
         val keep = recorded ?: keepWorkRecording() ?: pendingAudio?.takeIf { state == State.RETRY }

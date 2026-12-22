@@ -132,7 +132,8 @@ class DictationMachineTest {
         var haptics = 0
 
         override fun apiKey() = key
-        override fun isLocked() = locked
+        var lockUnknown = false
+        override fun isLocked() = if (lockUnknown) throw IllegalStateException("no keyguard") else locked
         override fun liveTranscriptionEnabled() = liveOn
 
         override fun startLiveSession(apiKey: String) = FakeLive(liveResult, events).also { lives += it; events += "live start" }
@@ -1316,6 +1317,14 @@ class DictationMachineTest {
         record()
         fx.locked = true
         machine.destroy()
+        assertTrue(fx.onDiskLocked)
+    }
+
+    @Test fun `destroy while recording still saves it, as locked, when the lock state cannot be read`() {
+        record()
+        fx.lockUnknown = true
+        machine.destroy()
+        assertEquals(1, fx.saves.size)
         assertTrue(fx.onDiskLocked)
     }
 

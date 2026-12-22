@@ -41,7 +41,8 @@ class ComputerClient(private val computer: Computer) {
     private inline fun closing(use: () -> String?): String? = try {
         use()
     } finally {
-        client.connectionPool.evictAll()
+        // A socket that fails to close must not replace the answer.
+        try { client.connectionPool.evictAll() } catch (_: RuntimeException) {}
     }
 
     private var lastError: String? = null
