@@ -23,7 +23,7 @@ class AppSettingsDefaultsTest {
 
     @Test fun `timers by voice use Sonnet by default`() {
         // Luis picked Sonnet over Opus: the answer is spoken, so it should come quickly
-        org.junit.Assert.assertEquals("claude-sonnet-5-5", AppSettings.DEFAULT_TIMER_MODEL)
+        org.junit.Assert.assertEquals("claude-sonnet-5-6", AppSettings.DEFAULT_TIMER_MODEL)
     }
 
     @Test fun `dim when idle stays off by default`() {

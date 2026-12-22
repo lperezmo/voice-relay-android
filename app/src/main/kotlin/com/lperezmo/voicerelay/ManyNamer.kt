@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  */
 object ManyNamer {
     /** Finding and counting many things in one photo needs more than Haiku. */
-    const val MODEL = "claude-sonnet-5-5"
+    const val MODEL = "claude-sonnet-5-6"
     const val EFFORT = "medium"
     /** The most items a photo gives; more than a label run wants anyway. */
     const val MAX_ITEMS = 20
@@ -187,7 +187,7 @@ object ManyNamer {
  * size is not resized, so the pixel coordinates Claude gives back are the image's own.
  */
 object ClaudeImage {
-    /** Claude 4.7 and later (Sonnet 5.5 included) are on the high-resolution tier. */
+    /** Claude 4.7 and later (Sonnet 5.6 included) are on the high-resolution tier. */
     const val HIGH_RES_EDGE = 2576
     const val HIGH_RES_TOKENS = 4784
     private const val PATCH = 28

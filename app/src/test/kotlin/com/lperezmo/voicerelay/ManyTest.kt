@@ -18,7 +18,7 @@ class ManyTest {
 
     @Test fun `the request sends the cropped photo with its size to Sonnet, held to a schema of items`() {
         val body = ManyNamer.body(jpeg, 1200, 900, "medium")
-        assertEquals("claude-sonnet-5-5", body.getString("model"))
+        assertEquals("claude-sonnet-5-6", body.getString("model"))
         assertEquals(ManyNamer.SYSTEM, body.getString("system"))
         val content = body.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
         val source = content.getJSONObject(0).getJSONObject("source")

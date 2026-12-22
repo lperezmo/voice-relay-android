@@ -378,7 +378,7 @@ locked.
    about a second and a half (15 seconds at most). Music pauses while it works.
 2. The recording goes to OpenAI's transcription, the same one dictation uses, with your speech
    model.
-3. The text goes to Claude (**Timer model**, Sonnet 5.5 unless you change it) together with the
+3. The text goes to Claude (**Timer model**, Sonnet 5.6 unless you change it) together with the
    phone's date, time and time zone. Claude works out how long the timer must run and sets it;
    the app itself never reads times. So any wording works: "10 minutes", "an hour and a half",
    "until quarter past", "the pasta, 9 minutes" (which names the timer Pasta).
@@ -676,7 +676,7 @@ canvas and its screen title, such as `The reader is in the app "Modes and Routin
 that app, so you can see it is shared. Only the app's name, package and window title are read,
 never anything written in the app; they are kept in memory with the picture and dropped with it.
 Opened from the Quick Settings tile, the canvas takes no picture and names no app, since the shade
-could still be in the way. Each question is one request to Claude Sonnet 5.5 with a few small images,
+could still be in the way. Each question is one request to Claude Sonnet 5.6 with a few small images,
 billed to your Anthropic account.
 
 ## Settings
@@ -698,7 +698,7 @@ its own page.
 | Keep recent dictations | off | Keeps the final text of the last 20 dictations on the phone, encrypted like the API keys. **Show recent dictations** lists them, newest first: tap one to read it, copy it, or type it on a paired computer. Grammar fixes, timer requests and anything said into a password field are never kept. One dictated on the lock screen is marked, and cannot be typed on a computer from the list. The list is kept out of screenshots. Turning it off, or **Delete all**, deletes the list. |
 | Cleanup service | OpenAI | **Claude, by Anthropic** sends cleanup and grammar fixes to Claude instead. Speech to text always stays on OpenAI. See [Claude for cleanup](#claude-for-cleanup). |
 | Anthropic API key | none | Set on Home, under API keys. Used by Claude cleanup, Ask the Page and timers by voice; one key for all. Stored encrypted like the OpenAI key. |
-| Cleanup model | `gpt-6-luna`, or `claude-sonnet-5-5` for Claude | Also used for grammar fixes, with the lowest reasoning effort for speed. The picker lists the models the selected service's key can use. |
+| Cleanup model | `gpt-6-luna`, or `claude-sonnet-5-6` for Claude | Also used for grammar fixes, with the lowest reasoning effort for speed. The picker lists the models the selected service's key can use. |
 | Clean up transcript | on | Fixes grammar, punctuation, and filler words after transcription. |
 | Cleanup prompt | Simple | **Dev** also turns spoken commands into shell commands; **Custom** is your own text. |
 | Grammar fix prompt | built-in | Used by the long-press fix and the **Fix grammar** selection menu. "Use default" puts the built-in one back. |
@@ -707,7 +707,7 @@ its own page.
 | Sensitivity | 5 of 7 | Wake word detection threshold, 0.40 (1) to 0.10 (7). |
 | Timers by voice | off | The second wake phrase, "hey timer": sets or cancels a timer by voice. Needs both API keys. See [Timers by voice](#timers-by-voice). |
 | Timer phrase | hey timer | Same editor and checks as the wake phrase. |
-| Timer model | Sonnet 5.5 | The Claude model that works out how long the timer runs. |
+| Timer model | Sonnet 5.6 | The Claude model that works out how long the timer runs. |
 | Resume music after Claude | on | Presses play once Claude is done, if music was playing when the wake word fired. |
 | Allow other apps to control Voice Relay | on | Whether Tasker, adb and other apps may send the [control intents](#turning-it-on-and-off-from-tasker). |
 | Dim when idle | off | Fades the button and its pills while nothing is going on. See [The ring](#the-ring). |
@@ -736,8 +736,8 @@ OpenAI always does the speech to text. To have Claude do the cleanup and the gra
 2. On the **Dictation** tab, under **Cleanup**, tap **Edit** next to **Service and model**, then
    **Cleanup service**, and choose **Claude, by Anthropic**. Paste the key when it asks (or set it
    later on Home, under **API keys**).
-3. Optionally tap **Cleanup model** to switch between Haiku 5.5 (fastest and cheapest), Sonnet 5.5
-   (the default) and Opus 5.5 (most careful, costs the most), or pick any other Claude model your key can use.
+3. Optionally tap **Cleanup model** to switch between Haiku 5.5 (fastest and cheapest), Sonnet 5.6
+   (the default) and Opus 5.6 (most careful, costs the most), or pick any other Claude model your key can use.
 
 The same prompts and vocabulary are used. If the Claude call fails, is refused, or no Anthropic
 key is set, dictation inserts the raw transcript with a note, as it does when OpenAI cleanup fails;

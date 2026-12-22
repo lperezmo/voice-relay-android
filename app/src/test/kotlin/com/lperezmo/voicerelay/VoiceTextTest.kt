@@ -108,8 +108,8 @@ class VoiceTextTest {
     @Test
     fun timerModelAndSensitivityTexts() {
         assertEquals(
-            "Opus 5.5 (claude-opus-5-5). Claude works out how long the timer runs.",
-            VoiceText.timerModel("Opus 5.5 (claude-opus-5-5)"),
+            "Opus 5.6 (claude-opus-5-6). Claude works out how long the timer runs.",
+            VoiceText.timerModel("Opus 5.6 (claude-opus-5-6)"),
         )
         assertEquals(
             "Level 5 of 7 (threshold ${"%.2f".format(0.2f)}). Higher catches more, and triggers by mistake more.",
