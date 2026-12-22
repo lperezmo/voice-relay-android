@@ -36,6 +36,7 @@ class TextService(
     }
 
     private fun record(model: String, result: OpenAiClient.Result) {
-        if (result.ok) usage.recordText(model, result.inputTokens, result.outputTokens)
+        // An answer that could not be used is billed too.
+        if (result.ok || result.inputTokens > 0) usage.recordText(model, result.inputTokens, result.outputTokens)
     }
 }

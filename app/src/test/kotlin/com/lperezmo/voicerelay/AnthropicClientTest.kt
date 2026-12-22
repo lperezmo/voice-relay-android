@@ -135,6 +135,13 @@ class AnthropicClientTest {
         val refused = AnthropicClient.parseMessageText("""{"content":[],"stop_reason":"refusal","stop_details":{"type":"refusal"}}""")
         assertFalse(refused.ok)
         assertEquals("Refused by Claude", refused.error)
+        // Stopped before any output: not billed. Stopped partway: billed.
+        val usage = """"stop_reason":"refusal","usage":{"input_tokens":120,"output_tokens":9}}"""
+        assertEquals(0, AnthropicClient.parseMessageText("""{"content":[],$usage""").inputTokens)
+        val partway = AnthropicClient.parseMessageText("""{"content":[{"type":"text","text":"Half"}],$usage""")
+        assertFalse(partway.ok)
+        assertEquals(120, partway.inputTokens)
+        assertEquals(9, partway.outputTokens)
         for (stop in listOf("max_tokens", "model_context_window_exceeded", "schema_enforcement_failed")) {
             assertFalse(stop, AnthropicClient.parseMessageText(reply("Half a sent", stop = stop)).ok)
         }

@@ -302,7 +302,9 @@ class AnthropicClient(
                 content == null -> OpenAiClient.Result(
                     null, obj.optJSONObject("error")?.optString("message", "Unknown error") ?: "Unknown response",
                 )
-                obj.optString("stop_reason") == "refusal" -> failed("Refused by Claude")
+                obj.optString("stop_reason") == "refusal" ->
+                    // Most refusals before any output are not billed.
+                    if (content.length() == 0) OpenAiClient.Result(null, "Refused by Claude") else failed("Refused by Claude")
                 obj.optString("stop_reason") in CUT_OFF -> failed("Claude's answer was cut off")
                 obj.optString("stop_reason") == SCHEMA_FAILED -> failed(SCHEMA_ERROR)
                 else -> {

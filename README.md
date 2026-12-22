@@ -707,7 +707,7 @@ its own page.
 | Sensitivity | 5 of 7 | Wake word detection threshold, 0.40 (1) to 0.10 (7). |
 | Timers by voice | off | The second wake phrase, "hey timer": sets or cancels a timer by voice. Needs both API keys. See [Timers by voice](#timers-by-voice). |
 | Timer phrase | hey timer | Same editor and checks as the wake phrase. |
-| Timer model | Sonnet 5.6 | The Claude model that works out how long the timer runs. |
+| Timer model | Sonnet 5.6 | The Claude model that works out how long the timer runs. Opus 5.6 needs an Anthropic organization with 30-day data retention. |
 | Resume music after Claude | on | Presses play once Claude is done, if music was playing when the wake word fired. |
 | Allow other apps to control Voice Relay | on | Whether Tasker, adb and other apps may send the [control intents](#turning-it-on-and-off-from-tasker). |
 | Dim when idle | off | Fades the button and its pills while nothing is going on. See [The ring](#the-ring). |
