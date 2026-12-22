@@ -1319,6 +1319,24 @@ class DictationMachineTest {
         assertTrue(fx.onDiskLocked)
     }
 
+    @Test fun `a recording cut short on the lock screen is not typed on the computer after a restart`() {
+        fx.computerOn = true
+        dictate()
+        assertEquals(1, fx.sentToComputer.size)
+        record()
+        fx.locked = true
+        machine.destroy()
+        fx.locked = false
+        val restarted = DictationMachine(fx, DOUBLE_TAP, main, io, cpu, limits)
+        restarted.restorePending()
+        settle()
+        assertEquals(State.RETRY, restarted.state)
+        restarted.onTap(clock, clock + 50)
+        settle()
+        assertEquals(1, fx.sentToComputer.size)
+        assertEquals(listOf("hello"), fx.clipboard)
+    }
+
     @Test fun `destroy while recording on the unlocked phone does not keep the last one's locked mark`() {
         fx.locked = true
         dictate()

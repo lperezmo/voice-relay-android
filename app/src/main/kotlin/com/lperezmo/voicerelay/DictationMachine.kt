@@ -216,8 +216,8 @@ class DictationMachine(
     @Volatile private var pendingAudio: OpenAiClient.Audio? = null
     /**
      * The tap that sent the dictation now in [work] or waiting for a retry was on the lock
-     * screen ([destroy] decides for one that was never sent). Kept with the recording, on disk too, so unlocking and retrying it does not
-     * type it on a computer.
+     * screen ([destroy] decides for one that was never sent). Kept with the recording, on disk
+     * too, so unlocking and retrying it does not type it on a computer.
      */
     @Volatile private var sentLocked = false
     /** The recording last written to disk, so [destroy] can tell what still needs saving. */

@@ -82,7 +82,13 @@ class ComputerClientTest {
             while (true) {
                 val request = reader.readLine() ?: return
                 val length = bodyLength(reader)
-                val body = CharArray(length).also { var at = 0; while (at < length) at += reader.read(it, at, length - at) }
+                val body = CharArray(length)
+                var at = 0
+                while (at < length) {
+                    val n = reader.read(body, at, length - at)
+                    if (n < 0) return
+                    at += n
+                }
                 val typing = request.startsWith("POST")
                 if (typing && typeStatus == 200) typed += String(body)
                 val status = if (typing) typeStatus else 200
