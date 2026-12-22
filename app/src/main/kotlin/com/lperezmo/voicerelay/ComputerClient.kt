@@ -20,19 +20,30 @@ import javax.net.ssl.X509TrustManager
  * only certificate accepted is the one whose fingerprint came with the pairing
  * link, so nothing else on the network can pose as the computer or read the text.
  * Blocking; call off the main thread. Never throws.
+ *
+ * Every [type] and [ping] closes its connection when it is done. The receiver keeps an idle one
+ * for 15 seconds and serves only four at a time from one phone, so left open they would make a
+ * fifth use within that time fail.
  */
 class ComputerClient(private val computer: Computer) {
 
     /** Null when the computer typed [text], else what went wrong, ready to show. */
-    fun type(text: String): String? {
-        val base = reach() ?: return lastError ?: Computers.unreachable(computer.name)
+    fun type(text: String): String? = closing {
+        val base = reach() ?: return@closing lastError ?: Computers.unreachable(computer.name)
         val answer = call(base, "/type", Computers.typeBody(text), Computers.typeTimeoutMs(text.length))
-            ?: return Computers.unreachable(computer.name)
-        return if (answer == OK) null else answer
+            ?: return@closing Computers.unreachable(computer.name)
+        if (answer == OK) null else answer
     }
 
     /** Null when the computer answers, else what went wrong. Types nothing. */
-    fun ping(): String? = if (reach() != null) null else lastError ?: Computers.unreachable(computer.name)
+    fun ping(): String? = closing { if (reach() != null) null else lastError ?: Computers.unreachable(computer.name) }
+
+    private inline fun closing(use: () -> String?): String? = try {
+        use()
+    } finally {
+        // A socket that fails to close must not replace the answer.
+        try { client.connectionPool.evictAll() } catch (_: RuntimeException) {}
+    }
 
     private var lastError: String? = null
 

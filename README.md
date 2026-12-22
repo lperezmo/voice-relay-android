@@ -294,7 +294,8 @@ from recording for hours:
   resets the count.
 - Dictation stopped on the lock screen never goes to a paired computer: it goes to the clipboard,
   and the button says so. The ring drops its computer color, the target pill hides, and the Quick
-  Settings tile asks you to unlock before it switches the target.
+  Settings tile asks you to unlock before it switches the target. A recording cut short because the
+  service stopped counts as one too if the phone was locked then or when it started.
 
 ### Fix grammar from the selection menu
 

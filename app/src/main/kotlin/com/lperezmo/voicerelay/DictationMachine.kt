@@ -216,8 +216,8 @@ class DictationMachine(
     @Volatile private var pendingAudio: OpenAiClient.Audio? = null
     /**
      * The tap that sent the dictation now in [work] or waiting for a retry was on the lock
-     * screen. Kept with the recording, on disk too, so unlocking and retrying it does not
-     * type it on a computer.
+     * screen ([destroy] decides for one that was never sent). Kept with the recording, on disk
+     * too, so unlocking and retrying it does not type it on a computer.
      */
     @Volatile private var sentLocked = false
     /** The recording last written to disk, so [destroy] can tell what still needs saving. */
@@ -306,6 +306,10 @@ class DictationMachine(
         recorder = null
         live?.cancel()
         workSession?.cancel()
+        // Nobody sent this one, so it counts as a lock screen recording if the phone is locked now or
+        // was when it started. Without this it would keep the mark of the recording before it.
+        // If Android cannot say, it counts as locked: the recording must be saved either way.
+        if (recorded != null) sentLocked = countedLocked || try { fx.isLocked() } catch (_: RuntimeException) { true }
         // The newest recording, saved now unless it is already on disk: saves that were
         // launched but have not run yet are dropped with the scope below.
         val keep = recorded ?: keepWorkRecording() ?: pendingAudio?.takeIf { state == State.RETRY }

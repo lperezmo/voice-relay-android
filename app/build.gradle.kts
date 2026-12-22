@@ -155,4 +155,6 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // Certificates for a stand-in computer in ComputerClientTest.
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }

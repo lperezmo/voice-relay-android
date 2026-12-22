@@ -132,7 +132,8 @@ class DictationMachineTest {
         var haptics = 0
 
         override fun apiKey() = key
-        override fun isLocked() = locked
+        var lockUnknown = false
+        override fun isLocked() = if (lockUnknown) throw IllegalStateException("no keyguard") else locked
         override fun liveTranscriptionEnabled() = liveOn
 
         override fun startLiveSession(apiKey: String) = FakeLive(liveResult, events).also { lives += it; events += "live start" }
@@ -1308,6 +1309,59 @@ class DictationMachineTest {
         assertEquals("audio.wav", saved.filename)
         assertEquals(4.0, saved.seconds, 0.001)
         assertEquals(44 + pcm(4.0).size, saved.bytes.size)
+    }
+
+    @Test fun `destroy while recording on the locked phone marks it locked, whatever the last one was`() {
+        dictate()
+        assertFalse(fx.onDiskLocked)
+        record()
+        fx.locked = true
+        machine.destroy()
+        assertTrue(fx.onDiskLocked)
+    }
+
+    @Test fun `destroy while recording still saves it, as locked, when the lock state cannot be read`() {
+        record()
+        fx.lockUnknown = true
+        machine.destroy()
+        assertEquals(1, fx.saves.size)
+        assertTrue(fx.onDiskLocked)
+    }
+
+    @Test fun `a recording cut short on the lock screen is not typed on the computer after a restart`() {
+        fx.computerOn = true
+        dictate()
+        assertEquals(1, fx.sentToComputer.size)
+        record()
+        fx.locked = true
+        machine.destroy()
+        fx.locked = false
+        val restarted = DictationMachine(fx, DOUBLE_TAP, main, io, cpu, limits)
+        restarted.restorePending()
+        settle()
+        assertEquals(State.RETRY, restarted.state)
+        restarted.onTap(clock, clock + 50)
+        settle()
+        assertEquals(1, fx.sentToComputer.size)
+        assertEquals(listOf("hello"), fx.clipboard)
+    }
+
+    @Test fun `destroy while recording on the unlocked phone does not keep the last one's locked mark`() {
+        fx.locked = true
+        dictate()
+        assertTrue(fx.onDiskLocked)
+        fx.locked = false
+        record()
+        machine.destroy()
+        assertFalse(fx.onDiskLocked)
+    }
+
+    @Test fun `destroy while a recording started on the lock screen runs marks it locked, even if unlocked since`() {
+        fx.locked = true
+        record()
+        fx.locked = false
+        machine.destroy()
+        assertTrue(fx.onDiskLocked)
     }
 
     @Test fun `destroy while recording in live mode saves the audio and drops the session`() {
