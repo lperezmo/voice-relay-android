@@ -65,7 +65,7 @@ class VolumeController(private val context: Context) {
                 }
             }
             val dndBefore = dndOn
-            // A ringtone at 0 already means vibrate; silent is set on top of that.
+            // A ringtone at 0 already means vibrate; DND's silent is set on top of that.
             when (preset.ringer) {
                 VolumePreset.Ringer.SILENT -> audio.ringerMode = AudioManager.RINGER_MODE_SILENT
                 VolumePreset.Ringer.VIBRATE -> audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
@@ -78,6 +78,7 @@ class VolumeController(private val context: Context) {
                 endDnd()
                 return apply(VolumePreset.MUTE) ?: "This phone can't be silent without Do Not Disturb. Mute applied."
             }
+            if (preset == VolumePreset.SILENT && dndOn) return "Silent is on, but Do Not Disturb was turned on elsewhere and is still on"
             Log.i(TAG, "Applied ${preset.label}: ${levels().joinToString("/")} of ${maxes.joinToString("/")}, ringer ${ringer()}, dnd $dndOn")
             null
         } catch (e: SecurityException) {

@@ -437,6 +437,40 @@ class TrackControllerTest {
     }
 
     /** A target controller whose pick rebuilds the track, as the service's does. */
+    @Test fun `silent picked over DND is set again a moment later, and leaves the brightness alone`() {
+        val track = volume()
+        val audio = service.getSystemService(android.media.AudioManager::class.java)
+        val resolver = service.contentResolver
+        android.provider.Settings.System.putInt(resolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 123)
+        try {
+            VolumeController(service).apply(VolumePreset.DND)
+            drawV(track.copy(pickX = TrackStops.VOLUME.xDp(VolumePreset.SILENT.ordinal)))
+            assertTrue(track.feedback.toString(), "Silent applied" in track.feedback)
+            assertFalse(VolumeController(service).dndOn)
+            // Android puts the old ringer back late, as it finishes ending DND.
+            audio.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+            advance(600)
+            assertEquals(PillState.SILENT, VolumeController(service).current())
+            assertEquals(123, android.provider.Settings.System.getInt(resolver, android.provider.Settings.System.SCREEN_BRIGHTNESS))
+        } finally {
+            track.dispose()
+        }
+    }
+
+    @Test fun `a pick right after silent is not undone by it`() {
+        val track = volume()
+        try {
+            VolumeController(service).apply(VolumePreset.DND)
+            drawV(track.copy(pickX = TrackStops.VOLUME.xDp(VolumePreset.SILENT.ordinal)))
+            advance(200)
+            drawV(track)
+            advance(1000)
+            assertEquals(PillState.LOUD, VolumeController(service).current())
+        } finally {
+            track.dispose()
+        }
+    }
+
     private fun withTarget(check: (TargetHarness) -> Unit) {
         val phone = TargetOption(null)
         val laptop = TargetOption(Computer("Laptop", "laptop", "", 7443, "test-token", "test-fingerprint"))

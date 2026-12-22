@@ -47,6 +47,9 @@ class VolumePresetsTest {
         assertEquals(PillState.SILENT, VolumeMath.classify(intArrayOf(6, 6, 6, 0), s25, false, silent))
         assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(0, 0, 0, 1), s25, false, silent))
         assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(6, 6, 6, 0), s25, true, silent))
+        // Turning a video up on a silent phone is not Medium or Loud.
+        assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(6, 6, 6, 1), s25, false, silent))
+        assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(15, 15, 15, 1), s25, false, silent))
     }
 
     @Test fun `silent goes through normal and leaves the ringtone alone, so it never lands on vibrate`() {

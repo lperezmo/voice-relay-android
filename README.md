@@ -502,7 +502,7 @@ it. Releasing while still low cancels, and taps on the track do nothing. The tra
 6 seconds after it was last touched, on a tap outside, and when the screen turns off.
 
 When the DND hour ends, only DND turns off; the volumes stay at 0 and the pill reads **Sil**,
-the same as picking Silent. Silent does not touch the screen's brightness. Some phones cannot be
+as it does when you pick Silent. Silent leaves the other volumes where they were, muted, and does not touch the screen's brightness. Some phones cannot be
 silent without Do Not Disturb; there, picking Silent applies Mute and says so. The pill
 reads **Cust** when a volume was changed by hand and no preset matches. Percentages are rounded
 to the stream's steps (15 on a Galaxy S25), and anything above 0% gets at least one step.

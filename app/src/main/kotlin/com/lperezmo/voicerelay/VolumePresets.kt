@@ -20,7 +20,10 @@ enum class VolumePreset(
     val dnd: Boolean,
 ) {
     DND("DND", "Silent + DND", 0xFF8B80F0.toInt(), intArrayOf(0, 0, 0, 0), Ringer.SILENT, dnd = true),
-    /** No sound and no vibration, with DND off and the screen left alone. */
+    /**
+     * No sound and no vibration, with DND off and the screen left alone. Only media is really put
+     * at 0; the silent ringer mutes the rest (see [VolumeMath.setsStream]).
+     */
     SILENT("Sil", "Silent", 0xFF5E5A86.toInt(), intArrayOf(0, 0, 0, 0), Ringer.SILENT, dnd = false),
     MUTE("Mute", "Mute", 0xFFA3A3AB.toInt(), intArrayOf(0, 0, 0, 0), Ringer.VIBRATE, dnd = false),
     MEDIUM("Med", "Medium", 0xFF3FB68B.toInt(), intArrayOf(40, 40, 40, 5), Ringer.NORMAL, dnd = false),
@@ -106,6 +109,7 @@ object VolumeMath {
         }
         if (dndOn) return PillState.CUSTOM
         if (ringer == VolumePreset.Ringer.SILENT && levels[MEDIA] <= 0) return PillState.SILENT
+        if (ringer != VolumePreset.Ringer.NORMAL) return PillState.CUSTOM
         for (state in listOf(PillState.MEDIUM, PillState.LOUD)) {
             val want = levelsFor(state.preset!!, maxes)
             if (known.all { it == MEDIA || levels[it] == want[it] }) return state

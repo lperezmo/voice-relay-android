@@ -39,6 +39,12 @@ abstract class VTrackView(context: Context, private val stops: TrackStops) : Vie
     /** Stop [i]'s colour: its fill when on, and the edge while the V aims at it. */
     protected abstract fun color(i: Int): Int
 
+    /** Lights stop [i] in place of the one just picked, when the pick ended somewhere else. */
+    fun showOn(i: Int) {
+        applied = -1
+        current = i
+    }
+
     /** A V was completed on stop [i]. */
     protected abstract fun picked(i: Int)
 
