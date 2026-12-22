@@ -42,6 +42,22 @@ class VolumePresetsTest {
         assertEquals(PillState.LOUD, VolumeMath.classify(intArrayOf(15, 15, 15, 1), s25, false, normal))
     }
 
+    @Test fun `silent only needs media at 0, since a silent ringer mutes the rest`() {
+        val silent = VolumePreset.Ringer.SILENT
+        assertEquals(PillState.SILENT, VolumeMath.classify(intArrayOf(6, 6, 6, 0), s25, false, silent))
+        assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(0, 0, 0, 1), s25, false, silent))
+        assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(6, 6, 6, 0), s25, true, silent))
+    }
+
+    @Test fun `silent goes through normal and leaves the ringtone alone, so it never lands on vibrate`() {
+        assertEquals(
+            listOf(VolumePreset.SILENT, VolumePreset.MEDIUM, VolumePreset.LOUD),
+            VolumePreset.entries.filter { VolumeMath.startsFromNormal(it) },
+        )
+        assertEquals(listOf(false, false, false, true), (0..3).map { VolumeMath.setsStream(VolumePreset.SILENT, it) })
+        for (p in VolumePreset.entries - VolumePreset.SILENT) assert((0..3).all { VolumeMath.setsStream(p, it) })
+    }
+
     @Test fun `mute and DND need media at 0 too`() {
         assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(0, 0, 0, 7), s25, false, VolumePreset.Ringer.VIBRATE))
         assertEquals(PillState.CUSTOM, VolumeMath.classify(intArrayOf(0, 0, 0, 7), s25, true, VolumePreset.Ringer.SILENT))
@@ -110,6 +126,7 @@ class VolumePresetsTest {
 
     @Test fun `the volume pill's bars read without colour`() {
         assertEquals(0, PillState.DND.bars)
+        assertEquals(0, PillState.SILENT.bars)
         assertEquals(1, PillState.MUTE.bars)
         assertEquals(2, PillState.MEDIUM.bars)
         assertEquals(PillState.BARS, PillState.LOUD.bars)
@@ -118,12 +135,12 @@ class VolumePresetsTest {
 
     // --- Track stops ---
 
-    @Test fun `the volume track's stops sit where they always did`() {
+    @Test fun `the volume track has a stop per preset, centred, with silent between DND and mute`() {
         val v = TrackStops.VOLUME
         assertEquals(VolumePreset.entries.size, v.count)
-        assertEquals(listOf(41f, 101f, 161f, 221f), (0 until v.count).map { v.xDp(it) })
-        // The same stop as the old ((x - 41) / 60) rounded and clamped, everywhere on the track.
-        for (x in 0..262) assertEquals("x $x", Math.round((x - 41f) / 60f).coerceIn(0, 3), v.at(x.toFloat()))
+        assertEquals(listOf(35f, 83f, 131f, 179f, 227f), (0 until v.count).map { v.xDp(it) })
+        assertEquals(listOf("DND", "Sil", "Mute", "Med", "Loud"), VolumePreset.entries.map { it.short })
+        for (p in VolumePreset.entries) assertEquals(p.ordinal, v.at(v.xDp(p.ordinal)))
     }
 
     @Test fun `the timer track's five stops are centred on the 262 dp track`() {

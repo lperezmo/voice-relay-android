@@ -55,16 +55,16 @@ class VolumeController(private val context: Context) {
         val levels = VolumeMath.levelsFor(preset, maxes)
         return try {
             if (!preset.dnd) endDnd()
-            // Out of silent first, or Android pins the ringtone and notification streams at 0.
-            if (preset.ringer == VolumePreset.Ringer.NORMAL) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+            if (VolumeMath.startsFromNormal(preset)) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
             for (i in STREAMS.indices) {
-                if (levels[i] < 0) continue
+                if (levels[i] < 0 || !VolumeMath.setsStream(preset, i)) continue
                 try {
                     audio.setStreamVolume(STREAMS[i], levels[i], 0)
                 } catch (e: RuntimeException) {
                     Log.w(TAG, "${VolumeMath.STREAM_NAMES[i]} refused: ${e.javaClass.simpleName}")
                 }
             }
+            val dndBefore = dndOn
             // A ringtone at 0 already means vibrate; silent is set on top of that.
             when (preset.ringer) {
                 VolumePreset.Ringer.SILENT -> audio.ringerMode = AudioManager.RINGER_MODE_SILENT
@@ -72,6 +72,12 @@ class VolumeController(private val context: Context) {
                 VolumePreset.Ringer.NORMAL -> {}
             }
             if (preset.dnd) startDnd()
+            // Stock Android turns DND on with a silent ringer. Silent promises no DND, so use Mute there.
+            if (preset == VolumePreset.SILENT && !dndBefore && dndOn) {
+                Log.w(TAG, "Silent turned DND on; using Mute")
+                endDnd()
+                return apply(VolumePreset.MUTE) ?: "This phone can't be silent without Do Not Disturb. Mute applied."
+            }
             Log.i(TAG, "Applied ${preset.label}: ${levels().joinToString("/")} of ${maxes.joinToString("/")}, ringer ${ringer()}, dnd $dndOn")
             null
         } catch (e: SecurityException) {
