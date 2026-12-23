@@ -32,14 +32,14 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
 
 /**
- * Snap, from the Print pill's track: a plain viewfinder that opens over the lock screen, with
+ * Snap, from the Print pill's track: a plain viewfinder that opens over the lock screen too, with
  * one big shutter (or either volume key), a cancel X and Done. It keeps shooting: each photo is
  * taken into memory only, shrunk to [SnapImage.LONG_EDGE] px and handed to the floating
  * button's service ([WhisperAccessibilityService.snapTaken]), which asks Claude for the dish's
  * name and prints its label, one label per photo, in order. A counter says how many were sent,
  * and the line at the top how the last one went. Nothing is written to storage.
  *
- * Each shot counts against the lock screen's labels and photos ([PrintGate.shoot]); with either
+ * While the phone is locked each shot counts against the lock screen's labels and photos ([PrintGate.shoot]); with either
  * used up the shutter dims and says to unlock. ✕, back, Done, a minute without a shot, or the
  * screen going off close it. The system camera app cannot hand a photo to another app while the
  * phone is locked, so the camera is opened here ([SnapCamera]). The camera permission is asked

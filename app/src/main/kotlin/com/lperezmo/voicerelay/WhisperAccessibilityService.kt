@@ -154,9 +154,9 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var screenshotPill: ScreenshotPill
     private val screenshots = ScreenshotSaver(this)
     private lateinit var targetPill: TargetPill
-    /** The Print pill under the Glyph pill, on the lock screen only ([PrintPill]). */
+    /** The Print pill: under the Glyph pill on the lock screen, under the Screenshot pill once unlocked ([PrintPill]). */
     private lateinit var printPill: PrintPill
-    /** The Print pill's prints, one at a time and counted with Glyph's locked prints. */
+    /** The Print pill's prints, one at a time, and while locked counted with Glyph's locked prints. */
     private val printGate = PrintGate(LockedCanvas.shared)
     /** The Print pill's own prints, apart from Glyph's (FridgeLabels.worker), so they never wait behind those; and Snap's naming. */
     private val printWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -165,7 +165,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     /**
      * Set by an unlock and cleared once the keyguard reads unlocked or the screen goes off.
      * The keyguard can still read locked for a moment after an unlock, and the Print pill
-     * must not print then.
+     * must not print then ([PrintPill.lock]).
      */
     private var unlockSeen = false
     /** Whether Fridge Labels is installed, looked up at start, as the screen goes off and when the setting changes. */
@@ -288,7 +288,10 @@ class WhisperAccessibilityService : AccessibilityService() {
             },
             onOpen = { screenshotTrackOpening() },
             onPick = { stop -> screenshotPicked(stop) },
-            onTrackChanged = { showTargetPill() },
+            onTrackChanged = {
+                showPrintPill()
+                showTargetPill()
+            },
             onActivity = { touched() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
         )
@@ -296,7 +299,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
             slide = { railDx() },
-            linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)) },
+            linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0) + (if (printPillOn()) 1 else 0)) },
             options = { Computers.options(computers, reachable, settings.typeOn).map { TargetOption(it) } },
             current = { settings.typeOn },
             onOpen = {
@@ -314,9 +317,11 @@ class WhisperAccessibilityService : AccessibilityService() {
             bubble = { layoutParams },
             slide = { railDx() },
             drawnBelow = { pills.drawnBelow() },
+            linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0)) },
             stops = { printStops() },
             onOpen = { printOpening() },
             onPick = { stop -> printPicked(stop) },
+            onTrackChanged = { showTargetPill() },
             onActivity = { touched() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
         )
@@ -425,7 +430,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::settingsPill.isInitialized) layoutParams?.let { settingsPill.place(it) }
         if (::screenshotPill.isInitialized) layoutParams?.let { screenshotPill.place(it) }
         if (::targetPill.isInitialized) layoutParams?.let { targetPill.place(it) }
-        // The Print pill sits under the Glyph pill too. A Glyph pill added again raises the
+        // The Print pill sits under it too. A Glyph pill added again raises the
         // Print pill back over it through onPillAdded.
         if (::printPill.isInitialized) layoutParams?.let { printPill.place(it) }
     }
@@ -850,12 +855,18 @@ class WhisperAccessibilityService : AccessibilityService() {
         showScreenshotPill()
     }
 
-    // --- Print pill: a date label, or a label naming a photographed dish, from the lock screen ---
+    // --- Print pill: a date label, or a label naming a photographed dish, locked or not ---
 
-    /** Shows the Print pill under the Glyph pill while the phone is locked and the cluster is open, and dims it once no prints are left. */
+    /** Whether the Print pill has a place under the button: its setting is on and Fridge Labels is installed. */
+    private fun printPillOn() = settings.printPillEnabled && fridgeLabels
+
+    /**
+     * Shows the Print pill while the cluster is open: under the Glyph pill when the phone is
+     * locked, dimmed once no prints are left, and under the Screenshot pill when it is not.
+     */
     private fun showPrintPill() {
         if (!::printPill.isInitialized || destroyed) return
-        val locked = printLocked()
+        val locked = printLock()
         val shown = PrintPill.shows(
             enabled = settings.printPillEnabled,
             installed = fridgeLabels,
@@ -865,7 +876,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             locked = locked,
         )
         printPill.spent(printGate.spent)
-        if (shown) printPill.show() else printPill.hide()
+        // The open screenshot track lies where this pill would be, unless it had to open upward.
+        val covered = ::screenshotPill.isInitialized && screenshotPill.trackOpen
+        if (shown && !covered) printPill.show(linked = locked == false) else printPill.hide()
     }
 
     /**
@@ -883,13 +896,13 @@ class WhisperAccessibilityService : AccessibilityService() {
     /**
      * The Print pill was tapped with its track shut: the track opens, and nothing prints yet.
      * Not while the drain from the last label still runs or a print is under way, nor with no
-     * prints left before an unlock (that says so instead), nor if the phone turned out to be
-     * unlocked. What else is open closes first.
+     * prints left before an unlock (that says so instead), nor in the moment after an unlock
+     * while the keyguard still reads locked. What else is open closes first.
      */
     private fun printOpening(): Boolean {
         if (destroyed) return false
         val now = SystemClock.uptimeMillis()
-        if (!printLocked() || printPill.busy(now)) return false
+        if (printLock() == null || printPill.busy(now)) return false
         if (printGate.busy(now)) return false.also { showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS) }
         if (printGate.spent && printStops().isEmpty()) return false.also { showFeedback(LockedCanvas.capMessage(), PrintPill.FEEDBACK_MS) }
         pills.hidePopups()
@@ -898,18 +911,19 @@ class WhisperAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * A V picked [stop] on the Print pill's track: Date is counted with Glyph's locked prints
-     * ([PrintGate]) so the lock screen allows the same few before an unlock, and goes to Fridge
+     * A V picked [stop] on the Print pill's track: while locked, Date is counted with Glyph's
+     * locked prints ([PrintGate]) so the lock screen allows the same few before an unlock, and goes to Fridge
      * Labels; Snap opens its viewfinder, where each shot is counted. A print that does not go
-     * out is given back. Nothing happens if the phone turned out to be unlocked.
+     * out is given back. Unlocked, nothing is counted. Nothing happens in the moment after an
+     * unlock while the keyguard still reads locked.
      */
     private fun printPicked(stop: PrintStop) {
         if (destroyed) return
         touched()
         val now = SystemClock.uptimeMillis()
-        if (!printLocked()) return
+        val locked = printLock() ?: return
         when (stop) {
-            PrintStop.DATE -> when (val start = printGate.start(now)) {
+            PrintStop.DATE -> when (val start = printGate.start(now, locked)) {
                 PrintGate.Start.Busy -> showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS)
                 is PrintGate.Start.Refuse -> showFeedback(start.message, PrintPill.FEEDBACK_MS)
                 is PrintGate.Start.Go -> {
@@ -917,7 +931,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     FridgeLabels.printAsync(this, FridgeLabels.dateLabel(), printWorker) { outcome -> printEnded(start.ticket, outcome) }
                 }
             }
-            PrintStop.SNAP -> when (val start = printGate.openSnap(now)) {
+            PrintStop.SNAP -> when (val start = printGate.openSnap(now, locked)) {
                 PrintGate.Start.Busy -> showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS)
                 is PrintGate.Start.Refuse -> showFeedback(start.message, PrintPill.FEEDBACK_MS)
                 is PrintGate.Start.Go -> openSnap(start.ticket)
@@ -934,10 +948,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (destroyed) return
         if (outcome.went) printPill.printed(SystemClock.uptimeMillis())
         printPill.spent(printGate.spent)
-        showFeedback(PrintStops.result(outcome, null, printGate.printsLeft), PrintPill.RESULT_MS)
+        showFeedback(PrintStops.result(outcome, null, printsLeftToSay()), PrintPill.RESULT_MS)
     }
 
-    /** Snap was picked: the viewfinder opens over the lock screen and keeps shooting until it tells [snapClosed]. */
+    /** The labels left before an unlock, for the line about a print, or null when the phone is not locked. */
+    private fun printsLeftToSay(): Int? = if (printLocked()) printGate.printsLeft else null
+
+    /** Snap was picked: the viewfinder opens, over the lock screen too, and keeps shooting until it tells [snapClosed]. */
     private fun openSnap(ticket: Int) {
         try {
             startActivity(SnapActivity.intent(this, ticket))
@@ -947,15 +964,19 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** The viewfinder's shutter was pressed: one more label and photo are counted, or it is told why not. */
+    /** The viewfinder's shutter was pressed: while locked one more label and photo are counted, or it is told why not. */
     fun snapShoot(ticket: Int): PrintGate.Shot {
-        val shot = if (destroyed) PrintGate.Shot.Refuse(PrintStops.SNAP_CLOSED) else printGate.shoot(ticket, SystemClock.uptimeMillis())
+        val shot = if (destroyed) PrintGate.Shot.Refuse(PrintStops.SNAP_CLOSED) else printGate.shoot(ticket, SystemClock.uptimeMillis(), phoneLocked())
         if (!destroyed) printPill.spent(printGate.spent)
         return shot
     }
 
-    /** Shots the open viewfinder may still take before an unlock. */
-    fun snapShotsLeft(): Int = if (destroyed) 0 else printGate.shotsLeft()
+    /** Shots the open viewfinder may still take before an unlock. Unlocked it never runs out: the look at the lock starts the count over. */
+    fun snapShotsLeft(): Int {
+        if (destroyed) return 0
+        printLock()
+        return printGate.shotsLeft()
+    }
 
     /** The photo of [shot] did not come out: its label and its photo are given back. */
     fun snapShotFailed(shot: PrintGate.Shot.Go) {
@@ -974,7 +995,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (shots == 0) showFeedback(message, PrintPill.RESULT_MS)
     }
 
-    /** Many was picked: its viewfinder opens over the lock screen. It counts nothing until its photo goes to Claude ([manyFind]). */
+    /** Many was picked: its viewfinder opens, over the lock screen too. It counts nothing until its photo goes to Claude ([manyFind]). */
     private fun openMany() {
         if (!printGate.snapsLeft()) return showFeedback(PrintStops.UNLOCK_TO_FIND, PrintPill.FEEDBACK_MS)
         try {
@@ -1064,18 +1085,21 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (destroyed) return
         if (outcome.went) printPill.printed(SystemClock.uptimeMillis())
         printPill.spent(printGate.spent)
-        snapLine(message ?: PrintStops.result(outcome, dish, printGate.printsLeft), PrintPill.RESULT_MS)
+        snapLine(message ?: PrintStops.result(outcome, dish, printsLeftToSay()), PrintPill.RESULT_MS)
     }
 
     /** True while the phone is locked and no unlock has been seen since the screen went off. */
-    private fun printLocked(): Boolean {
-        val locked = phoneLocked()
-        if (!locked) {
+    private fun printLocked(): Boolean = printLock() == true
+
+    /** How the phone stands for the Print pill ([PrintPill.lock]); seen unlocked, the lock screen's count starts over. */
+    private fun printLock(): Boolean? {
+        val lock = PrintPill.lock(phoneLocked(), unlockSeen)
+        if (lock == false) {
             unlockSeen = false
             // A missed unlock broadcast must not leave the count, and the pill, used up.
             LockedCanvas.shared.onUnlock()
         }
-        return locked && !unlockSeen
+        return lock
     }
 
     /** Looks Fridge Labels up again; the button makes or gives back room for the Print pill if that changed. */
@@ -1122,7 +1146,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun phoneLocked(): Boolean = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
     /**
-     * Where the link pill [index] places down in the link group (Settings, Screenshot, target)
+     * Where the link pill [index] places down in the link group (Settings, Screenshot, Print, target)
      * starts, below the button's window. No link pill shows while the phone is locked, so this
      * is always their unlocked place.
      */
@@ -1148,6 +1172,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         if (phoneLocked()) return false
         pills.hidePopups()
+        printPill.hideTrack()
         return true
     }
 
@@ -1264,8 +1289,8 @@ class WhisperAccessibilityService : AccessibilityService() {
             popupsOpen = pills.popupsOpen(),
             locked = phoneLocked(),
         )
-        // The open screenshot track lies where this pill would be, unless it had to open upward.
-        val covered = ::screenshotPill.isInitialized && screenshotPill.trackOpen
+        // The open screenshot or print track lies where this pill would be, unless it had to open upward.
+        val covered = (::screenshotPill.isInitialized && screenshotPill.trackOpen) || (::printPill.isInitialized && printPill.trackOpen)
         if (open && !covered) targetPill.show() else targetPill.hide()
     }
 
@@ -1559,6 +1584,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         pills.concealDot(true)
         pills.hidePopups()
         screenshotPill.hideTrack()
+        printPill.hideTrack()
         targetPill.hideTrack()
         handler.removeCallbacks(hideFeedback)
         feedbackView?.visibility = View.GONE
@@ -1892,7 +1918,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val screenshotBelow = if (settings.screenshotPillEnabled && ::screenshotPill.isInitialized) screenshotPill.below() else 0
         val targetBelow = if (::targetPill.isInitialized && Computers.pillShown(computers, reachable, settings.typeOn)) targetPill.below() else 0
         // Kept whenever the pill could show, so it has room the moment the phone locks.
-        val printBelow = if (settings.printPillEnabled && fridgeLabels && ::printPill.isInitialized) printPill.below() else 0
+        val printBelow = if (printPillOn() && ::printPill.isInitialized) printPill.below() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
             ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, screenshotBelow, targetBelow, printBelow),

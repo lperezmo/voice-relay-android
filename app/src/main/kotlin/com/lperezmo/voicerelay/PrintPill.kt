@@ -21,13 +21,14 @@ import androidx.core.view.ViewCompat
 import kotlin.math.abs
 
 /**
- * The Print pill under the Glyph pill, shown only on the lock screen: a gold printer and
- * "Print". A tap opens its track ([PrintTrackView]) and prints nothing by itself. After a label
+ * The Print pill: a gold printer and "Print". On the lock screen it sits under the Glyph pill,
+ * as narrow as it; unlocked it is one of the link pills under the button ([linked]), as wide as
+ * the Settings and Screenshot pills and lined up like them. A tap opens its track ([PrintTrackView]) and prints nothing by itself. After a label
  * went out the pill shows a check and a gold edge while a gold line drains for
  * [PrintPill.LOCKOUT_MS], and takes no tap until it has drained. With no prints left before an
  * unlock it shows dim.
  */
-class PrintPillView(context: Context) : View(context) {
+class PrintPillView(context: Context, private val linked: Boolean = false) : View(context) {
 
     var onTap: (() -> Unit)? = null
 
@@ -61,7 +62,7 @@ class PrintPillView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val w = minOf(PillLayout.PRINT_PILL_W_DP * dp, width - 2f * dp)
+        val w = minOf((if (linked) PillLayout.LINK_PILL_W_DP else PillLayout.PRINT_PILL_W_DP) * dp, width - 2f * dp)
         val h = PillLayout.PRINT_PILL_H_DP * dp
         body.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
         val left = PrintPill.drainLeft(SystemClock.uptimeMillis(), printedAt)
@@ -72,11 +73,12 @@ class PrintPillView(context: Context) : View(context) {
 
         val colour = if (spent && !printing) PillSkin.COLOR_TEXT_DIM else PillSkin.COLOR_GOLD
         val box = PillSkin.ICON_DP * dp
-        val gap = PillSkin.ICON_GAP_DP * dp
+        val gap = (if (linked) PillSkin.LINK_ICON_GAP_DP else PillSkin.ICON_GAP_DP) * dp
         val label = skin.text
         label.color = if (spent && !printing) PillSkin.COLOR_TEXT_DIM else PillSkin.COLOR_TEXT
         val textW = label.measureText(LABEL)
-        val startX = body.centerX() - (box + gap + textW) / 2f
+        // Among the link pills the icons share a column at the left end; alone it is centred.
+        val startX = if (linked) body.left + PillSkin.LINK_PAD_DP * dp else body.centerX() - (box + gap + textW) / 2f
         val cy = body.centerY()
         skin.icon.color = colour
         if (printing) drawCheck(canvas, startX, cy - box / 2f) else drawPrinter(canvas, startX, cy - box / 2f)
@@ -141,6 +143,8 @@ class PrintPillView(context: Context) : View(context) {
         /** The window: the drawn pill with room around it for a finger. */
         const val WINDOW_W_DP = 64
         const val WINDOW_H_DP = 36
+        /** The window's width among the link pills, like theirs. */
+        const val LINKED_WINDOW_W_DP = ScreenshotPillView.WINDOW_W_DP
     }
 }
 
@@ -221,6 +225,8 @@ class PrintTrackView(context: Context, private val options: List<PrintStop>) :
  * button's window as it is now, [drawnBelow] how far what is drawn under the button (the Glyph
  * pill) reaches past the bottom of its window ([PillLayout.printPill]). Its window goes over
  * the lower part of the Glyph pill's touch window, so it is added after it and raised with it.
+ * Unlocked it goes among the link pills instead, its drawn top [linkTop] past the bottom of the
+ * button's window ([PillLayout.linkTop]).
  * A tap opens the track with [stops] as they stand then, unless [onOpen] says no; the track
  * goes the way the screenshot track does ([ScreenshotPill]). Everything runs on the main thread.
  */
@@ -233,11 +239,14 @@ class PrintPill(
     /** How far the open rail is slid sideways now, in px: the pill goes with it. */
     private val slide: () -> Int = { 0 },
     private val drawnBelow: () -> Int,
+    private val linkTop: () -> Int,
     private val stops: () -> List<PrintStop>,
     /** The pill was tapped with the track shut: close what else is open. False keeps the track shut. */
     private val onOpen: () -> Boolean,
     /** A V was completed on a stop. The track's window is gone by now. */
     private val onPick: (PrintStop) -> Unit,
+    /** The track opened or closed. */
+    private val onTrackChanged: () -> Unit,
     private val onActivity: () -> Unit,
     private val showFeedback: (String, Long) -> Unit,
 ) {
@@ -253,6 +262,8 @@ class PrintPill(
     private var alpha = 1f
     private var printedAt = 0L
     private var spent = false
+    /** The pill that is up is the unlocked one, among the link pills. */
+    private var linked = false
 
     private val dp get() = service.resources.displayMetrics.density
     private val screenW get() = service.resources.displayMetrics.widthPixels
@@ -260,18 +271,24 @@ class PrintPill(
     private val wm get() = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private fun layout() = PillLayout(dp, ringDp, buttonDp, marginDp)
 
-    /** Shows it under the Glyph pill, adding the window if it is not up, or moves it there. */
-    fun show() {
+    /**
+     * Shows it under the Glyph pill, or among the link pills when [linked] (the phone is
+     * unlocked), adding the window if it is not up, or moves it there.
+     */
+    fun show(linked: Boolean) {
         val bubble = bubble() ?: return
+        // The two differ in width and place: the other one goes first, with its track.
+        if (this.linked != linked) hide()
+        this.linked = linked
         if (view != null) return place(bubble)
         val p = WindowManager.LayoutParams(
-            (PrintPillView.WINDOW_W_DP * dp).toInt(), (PrintPillView.WINDOW_H_DP * dp).toInt(),
+            ((if (linked) PrintPillView.LINKED_WINDOW_W_DP else PrintPillView.WINDOW_W_DP) * dp).toInt(), (PrintPillView.WINDOW_H_DP * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
-        val v = PrintPillView(service).also {
+        val v = PrintPillView(service, linked).also {
             it.onTap = { pillTapped() }
             it.alpha = alpha
             it.printedAt = printedAt
@@ -292,7 +309,7 @@ class PrintPill(
         params = null
     }
 
-    /** Keeps it under the Glyph pill as the button moves, or as the Glyph pill comes or goes, and its open track with it. */
+    /** Keeps it in its place as the button moves, or as a pill above it comes or goes, and its open track with it. */
     fun place(bubble: WindowManager.LayoutParams) {
         val v = view ?: return
         val p = params ?: return
@@ -379,6 +396,7 @@ class PrintPill(
         track = t
         trackParams = p
         scheduleClose(IDLE_MS)
+        onTrackChanged()
     }
 
     /** Closes the track if it is open. Safe to call at any time. */
@@ -391,6 +409,7 @@ class PrintPill(
         if (immediate) wm.removeViewImmediate(t) else wm.removeView(t)
         track = null
         trackParams = null
+        onTrackChanged()
     }
 
     /**
@@ -426,12 +445,19 @@ class PrintPill(
     /** True while the drain after the last print still runs: a tap then does nothing. */
     fun busy(now: Long): Boolean = drainLeft(now, printedAt) > 0f
 
-    /** How far its window reaches past the bottom of the button's window, for the button's bounds. */
-    fun below(): Int = layout().printBelow(drawnBelow(), (PrintPillView.WINDOW_H_DP * dp).toInt())
+    /**
+     * How far its window reaches past the bottom of the button's window, for the button's bounds:
+     * the lower of its two places, so the button does not move as the phone locks or unlocks.
+     */
+    fun below(): Int {
+        val h = (PrintPillView.WINDOW_H_DP * dp).toInt()
+        return maxOf(layout().printBelow(drawnBelow(), h), layout().linkBelow(linkTop(), h))
+    }
 
     /** True when [p] moved. */
     private fun position(p: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
-        val spot = layout().printPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
+        val spot = if (linked) layout().linkPill(bubble.x, bubble.y, p.width, p.height, linkTop(), screenW, screenH)
+        else layout().printPill(bubble.x, bubble.y, p.width, p.height, drawnBelow(), screenW, screenH)
         val x = spot.x + slide()
         if (x == p.x && spot.y == p.y) return false
         p.x = x
@@ -453,14 +479,25 @@ class PrintPill(
         const val REOPEN_GUARD_MS = 800L
 
         /**
-         * Whether the Print pill shows: with its setting on and Fridge Labels installed, only
-         * while the phone is locked, and only when the cluster is open the way the Hide pill is
-         * (not hidden, not tucked away, no popup open over it).
+         * How the phone stands for the Print pill: true locked (prints are counted), false
+         * unlocked (they are not), and null just after an unlock ([unlockSeen]) while the
+         * keyguard still reads locked, when the pill is away and nothing prints.
+         */
+        fun lock(keyguardLocked: Boolean, unlockSeen: Boolean): Boolean? = when {
+            !keyguardLocked -> false
+            unlockSeen -> null
+            else -> true
+        }
+
+        /**
+         * Whether the Print pill shows: with its setting on and Fridge Labels installed, when
+         * the cluster is open the way the Hide pill is (not hidden, not tucked away, no popup
+         * open over it), locked or not, but not in between ([lock] null).
          */
         fun shows(
             enabled: Boolean, installed: Boolean, clusterHidden: Boolean, tucked: Boolean,
-            popupsOpen: Boolean, locked: Boolean,
-        ): Boolean = enabled && installed && locked && !clusterHidden && !tucked && !popupsOpen
+            popupsOpen: Boolean, locked: Boolean?,
+        ): Boolean = enabled && installed && locked != null && !clusterHidden && !tucked && !popupsOpen
 
         /**
          * The part of the drain line left at [now] after a print at [printedAt]: 1 right after

@@ -217,7 +217,7 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     }
 
     /**
-     * Where the drawn top of the link pill in place [index] (Settings, Screenshot, target, in that
+     * Where the drawn top of the link pill in place [index] (Settings, Screenshot, Print, target, in that
      * order, counting only the ones shown) is, past the bottom of the ring window, when what is
      * drawn under the button reaches [drawnBelow] px past it: the first [GROUP_GAP_DP] under that,
      * the rest [LINK_GAP_DP] apart.
@@ -226,7 +226,8 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         drawnBelow + (GROUP_GAP_DP * dp).toInt() + index * ((LINK_PILL_H_DP + LINK_GAP_DP) * dp).toInt()
 
     /**
-     * A link pill's touch window ([SettingsPillView], [ScreenshotPillView], [TargetPillView]),
+     * A link pill's touch window ([SettingsPillView], [ScreenshotPillView], [TargetPillView],
+     * and [PrintPillView] with the phone unlocked),
      * [width] x [height], for a drawn pill whose top is [linkTop] px past the ring window's
      * bottom. The drawn pill, [LINK_PILL_W_DP] wide in the middle of the window, ends where the
      * ring window ends on the screen edge side, so every pill of the cluster shares that edge.
@@ -258,7 +259,7 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
     fun linkBelow(linkTop: Int, height: Int): Int = linkTop + ((LINK_PILL_H_DP * dp).toInt() + height) / 2
 
     /**
-     * The Print pill's touch window ([PrintPillView]), [width] x [height]: centred under the
+     * The Print pill's touch window on the lock screen ([PrintPillView]), [width] x [height]: centred under the
      * button like the Glyph pill, its drawn pill [PILL_GAP_DP] below whatever reaches
      * [drawnBelow] px past the ring window's bottom. Kept on the screen.
      */
@@ -289,10 +290,10 @@ class PillLayout(private val dp: Float, ringDp: Int, buttonDp: Int, marginDp: In
         /** The drawn Hide pill, in the middle of its touch window. */
         const val HIDE_PILL_W_DP = PILL_W_DP
         const val HIDE_PILL_H_DP = PillSkin.PILL_H_DP
-        /** The drawn Print pill under the Glyph pill, shown only on the lock screen. */
+        /** The drawn Print pill under the Glyph pill, on the lock screen. Unlocked it is a link pill. */
         const val PRINT_PILL_W_DP = PILL_W_DP
         const val PRINT_PILL_H_DP = PillSkin.PILL_H_DP
-        /** The link pills under the button (Settings, Screenshot, the target): wider, for their words. */
+        /** The link pills under the button (Settings, Screenshot, Print, the target): wider, for their words. */
         const val LINK_PILL_W_DP = 88f
         const val LINK_PILL_H_DP = PillSkin.PILL_H_DP
         /** Space between one link pill and the next. */

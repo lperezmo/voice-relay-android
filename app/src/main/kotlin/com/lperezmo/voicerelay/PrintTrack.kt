@@ -81,12 +81,16 @@ object PrintStops {
     /**
      * The line for a print that ended with [outcome]: [dish] for a Snap label, null for a date
      * label, and [remaining] the prints still allowed before an unlock (not said for a failure,
-     * which gives its print back).
+     * which gives its print back), or null with the phone unlocked, where there is no limit.
      */
-    fun result(outcome: LabelOutcome, dish: String?, remaining: Int): String {
+    fun result(outcome: LabelOutcome, dish: String?, remaining: Int?): String {
         val what = if (dish == null) "a date label" else "“$dish”"
         val kept = if (dish == null) "the label" else what
-        val tail = if (remaining > 0) ". $remaining more before you must unlock" else ". Unlock to print more"
+        val tail = when {
+            remaining == null -> ""
+            remaining > 0 -> ". $remaining more before you must unlock"
+            else -> ". Unlock to print more"
+        }
         return when (outcome) {
             LabelOutcome.Printed -> "Printed $what$tail"
             is LabelOutcome.Held -> outcome.line(kept) + tail
@@ -97,10 +101,11 @@ object PrintStops {
 }
 
 /**
- * The Print pill's prints on the lock screen: one stop at a time, each label counted with
+ * The Print pill's prints: one stop at a time, each label counted with
  * Glyph's locked prints in [allowance] ([LockedCanvas.shared]), so the lock screen allows the
  * same few before an unlock, whichever stop they come from. A print that does not go out
- * (failed, cancelled, no dish named) is given back. Main thread only, like the allowance. No
+ * (failed, cancelled, no dish named) is given back. With the phone unlocked nothing is counted
+ * and there is no limit; not being told counts as locked. Main thread only, like the allowance. No
  * Android in here.
  *
  * Date is one print ([start], [finish]). Snap is a viewfinder that keeps shooting ([openSnap]):
@@ -111,8 +116,8 @@ object PrintStops {
 class PrintGate(private val allowance: LockedCanvas) {
 
     sealed class Start {
-        /** Go ahead; [remaining] more may print before an unlock. Hand [ticket] back to [finish] (or [closeSnap]). */
-        data class Go(val ticket: Int, val remaining: Int) : Start()
+        /** Go ahead; [remaining] more may print before an unlock, null when unlocked. Hand [ticket] back to [finish] (or [closeSnap]). */
+        data class Go(val ticket: Int, val remaining: Int?) : Start()
 
         /** No prints left before an unlock: [message] says so. */
         data class Refuse(val message: String) : Start()
@@ -122,8 +127,11 @@ class PrintGate(private val allowance: LockedCanvas) {
     }
 
     sealed class Shot {
-        /** One photo of an open viewfinder, counted in the allowance's [epoch]; [remaining] more may print before an unlock. */
-        data class Go(val id: Int, val epoch: Int, val remaining: Int) : Shot()
+        /**
+         * One photo of an open viewfinder, counted in the allowance's [epoch]; [remaining] more
+         * may print before an unlock. Unlocked it is not counted: [NOT_COUNTED] and null.
+         */
+        data class Go(val id: Int, val epoch: Int, val remaining: Int?) : Shot()
 
         /** Not taken: [message] says why (no prints or photos left, or the viewfinder is not the open one). */
         data class Refuse(val message: String) : Shot()
@@ -133,7 +141,7 @@ class PrintGate(private val allowance: LockedCanvas) {
     /** The Date print or Snap viewfinder going on now, 0 for none, and when it last did anything ([start]'s or [shoot]'s now). */
     private var open = 0
     private var since = 0L
-    /** The allowance's epoch when the Date print [open] was counted. */
+    /** The allowance's epoch when the Date print [open] was counted, or [NOT_COUNTED]. */
     private var openEpoch = 0
     /** [open] is a Snap viewfinder, not a Date print. */
     private var snapOpen = false
@@ -158,23 +166,24 @@ class PrintGate(private val allowance: LockedCanvas) {
      */
     fun busy(now: Long): Boolean = (open != 0 || pending.isNotEmpty()) && now - since in 0 until STALE_MS
 
-    /** Date was picked at [now] on the locked phone: counts it and lets it go, or says why not. */
-    fun start(now: Long): Start {
+    /** Date was picked at [now]: counts it when [locked] and lets it go, or says why not. */
+    fun start(now: Long, locked: Boolean = true): Start {
         if (busy(now)) return Start.Busy
         // A stale one is given up on: its late end changes nothing.
         pending.clear()
-        return when (val decision = allowance.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
-            is LockedCanvas.Decision.Run -> {
-                open = nextTicket()
-                snapOpen = false
-                since = now
-                openEpoch = allowance.epoch
-                Start.Go(open, decision.remaining)
-            }
+        return when (val decision = allowance.onMatch(enabled = true, locked = locked, action = Action.PrintDateLabel)) {
+            is LockedCanvas.Decision.Run -> startDate(now, allowance.epoch, decision.remaining)
             is LockedCanvas.Decision.Refuse -> Start.Refuse(decision.message)
-            // Never for a locked phone; the caller only starts prints while locked.
-            LockedCanvas.Decision.Unlocked -> Start.Refuse(LockedCanvas.UNLOCK_FIRST)
+            LockedCanvas.Decision.Unlocked -> startDate(now, NOT_COUNTED, null)
         }
+    }
+
+    private fun startDate(now: Long, epoch: Int, remaining: Int?): Start.Go {
+        open = nextTicket()
+        snapOpen = false
+        since = now
+        openEpoch = epoch
+        return Start.Go(open, remaining)
     }
 
     /**
@@ -191,37 +200,42 @@ class PrintGate(private val allowance: LockedCanvas) {
 
     /**
      * Snap was picked at [now]: its viewfinder may open. Nothing is counted yet; each shot is.
-     * Refused with no prints or no photos left before an unlock.
+     * When [locked], refused with no prints or no photos left before an unlock.
      */
-    fun openSnap(now: Long): Start {
+    fun openSnap(now: Long, locked: Boolean = true): Start {
         if (busy(now)) return Start.Busy
         pending.clear()
+        if (!locked) allowance.onUnlock()
         if (spent) return Start.Refuse(LockedCanvas.capMessage(allowance.maxPrints))
         if (!snapsLeft()) return Start.Refuse(PrintStops.UNLOCK_FOR_MORE)
         open = nextTicket()
         snapOpen = true
         since = now
-        return Start.Go(open, printsLeft)
+        return Start.Go(open, if (locked) printsLeft else null)
     }
 
     /**
-     * The shutter of viewfinder [ticket] was pressed at [now]: counts one label and one photo,
-     * or says why not. Hand the shot to [shotEnded] once its label has ended (or the photo failed).
+     * The shutter of viewfinder [ticket] was pressed at [now]: counts one label and one photo
+     * when the phone is [locked] at this moment, or says why not. Hand the shot to [shotEnded] once its label has ended (or the photo failed).
      */
-    fun shoot(ticket: Int, now: Long): Shot {
+    fun shoot(ticket: Int, now: Long, locked: Boolean = true): Shot {
         if (ticket == 0 || ticket != open || !snapOpen) return Shot.Refuse(PrintStops.SNAP_CLOSED)
-        if (!snapsLeft()) return Shot.Refuse(PrintStops.UNLOCK_FOR_MORE)
-        return when (val decision = allowance.onMatch(enabled = true, locked = true, action = Action.PrintDateLabel)) {
+        if (locked && !snapsLeft()) return Shot.Refuse(PrintStops.UNLOCK_FOR_MORE)
+        return when (val decision = allowance.onMatch(enabled = true, locked = locked, action = Action.PrintDateLabel)) {
             is LockedCanvas.Decision.Run -> {
                 countSnap()
-                since = now
-                shotId = if (shotId == Int.MAX_VALUE) 1 else shotId + 1
-                pending.add(shotId)
-                Shot.Go(shotId, allowance.epoch, decision.remaining)
+                addShot(now, allowance.epoch, decision.remaining)
             }
             is LockedCanvas.Decision.Refuse -> Shot.Refuse(PrintStops.UNLOCK_FOR_MORE)
-            LockedCanvas.Decision.Unlocked -> Shot.Refuse(LockedCanvas.UNLOCK_FIRST)
+            LockedCanvas.Decision.Unlocked -> addShot(now, NOT_COUNTED, null)
         }
+    }
+
+    private fun addShot(now: Long, epoch: Int, remaining: Int?): Shot.Go {
+        since = now
+        shotId = if (shotId == Int.MAX_VALUE) 1 else shotId + 1
+        pending.add(shotId)
+        return Shot.Go(shotId, epoch, remaining)
     }
 
     /**
@@ -276,5 +290,7 @@ class PrintGate(private val allowance: LockedCanvas) {
         const val STALE_MS = 3 * 60_000L
         /** Photos sent to Claude before an unlock, whether or not they printed. */
         const val MAX_SNAPS = 10
+        /** The epoch of a print made with the phone unlocked: never the allowance's, so nothing is given back for it. */
+        const val NOT_COUNTED = -1
     }
 }
