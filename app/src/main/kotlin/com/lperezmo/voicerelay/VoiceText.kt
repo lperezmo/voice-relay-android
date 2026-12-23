@@ -84,6 +84,24 @@ object VoiceText {
     /** The listening card shows while either phrase is on: one listener hears both. */
     fun listeningShown(wakeOn: Boolean, timerVoiceOn: Boolean) = wakeOn || timerVoiceOn
 
+    /**
+     * [allowed]: Android gave Voice Relay the permission to send whistles. [listening]: a wake
+     * phrase is on, so the microphone is open; whistles never open it by themselves.
+     */
+    fun whistlesSubtitle(on: Boolean, allowed: Boolean, listening: Boolean, running: Boolean): String = when {
+        !on -> "Off. Whistle and Signs & Whistle does what you picked there. " +
+            "Works while Voice Relay listens for a wake phrase; no audio leaves the phone."
+        !allowed -> "On, but Signs & Whistle does not accept whistles from Voice Relay yet. " +
+            "Install Voice Relay over itself (don't uninstall: that deletes its API keys)."
+        !listening -> "On, but nothing is listening. Turn on the wake word or timers by voice above."
+        running -> "On: rising, falling, long and short whistles go to Signs & Whistle. " +
+            "Beeps and single notes in music can count as a whistle."
+        else -> NOT_LISTENING_WHISTLES
+    }
+
+    private const val NOT_LISTENING_WHISTLES =
+        "On, but not listening right now. Turn the wake word or timers by voice off and on again to restart."
+
     /** The pointer opens the timer pill's page when it has something to show, else just the Buttons tab. */
     fun pointerOpensTimerPage(timerPillOn: Boolean, timerVoiceOn: Boolean) = timerPillOn || timerVoiceOn
 }

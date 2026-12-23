@@ -28,6 +28,9 @@
          release key (signature|knownSigner); granted only at install, so Voice Relay installed
          before such a Fridge Labels gets it when updated or installed over (not uninstalled). -->
     <uses-permission android:name="com.lperezmo.fridgelabels.permission.API" />
+    <!-- Whistles: Signs & Whistle takes them only from apps it trusts, Voice Relay's release key among
+         them (signature|knownSigner). Granted at install, like the one above. -->
+    <uses-permission android:name="com.lperezmo.signs.permission.SIGNAL" />
     <!-- Print pill's Snap: the in-app viewfinder over the lock screen. Asked for in the app;
          photos stay in memory. Phones without a camera simply get no Snap. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -54,6 +57,8 @@
         </intent>
         <package android:name="com.lperezmo.phonerelay" />
         <package android:name="com.lperezmo.fridgelabels" />
+        <!-- Whistles: the setting shows only when Signs & Whistle is installed. -->
+        <package android:name="com.lperezmo.signs" />
         <!-- Screenshot track: the PC stop shows when Tidy Files' "Send to Desktop" answers
              (the Claude stop asks Phone Relay, above). -->
         <package android:name="com.lperezmo.tidyfiles" />

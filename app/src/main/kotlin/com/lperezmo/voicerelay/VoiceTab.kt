@@ -7,7 +7,7 @@ import com.google.android.material.slider.Slider
 
 /**
  * The Voice tab: the wake word and what goes with it, timers by voice, and the listening
- * sensitivity both share. The two switches ask for permissions first, so the host owns them.
+ * sensitivity both share, and whistles for Signs & Whistle when that app is installed. The two switches ask for permissions first, so the host owns them.
  */
 class VoiceTab(host: SettingsHost) : TabPage(host, Tab.VOICE, "Voice") {
     private val activity = host.activity
@@ -31,6 +31,10 @@ class VoiceTab(host: SettingsHost) : TabPage(host, Tab.VOICE, "Voice") {
     private val listeningCard: SettingsUi.Card
     private val sensitivityRow: SettingsUi.Row
     private val slider: Slider
+
+    // V4: whistles
+    private val whistlesCard: SettingsUi.Card
+    private val whistlesRow: SettingsUi.SwitchRow
 
     init {
         val wakeCard = ui.card(column, kind = CardKind.ROWS)
@@ -87,6 +91,15 @@ class VoiceTab(host: SettingsHost) : TabPage(host, Tab.VOICE, "Voice") {
         val group = ui.group(sensitivityRow.view)
         group.addView(slider, matchWrap())
         listeningCard.add(group)
+
+        whistlesCard = ui.card(column, kind = CardKind.ROWS)
+        whistlesRow = ui.switchRow("Whistles") {
+            settings.whistlesEnabled = !settings.whistlesEnabled
+            // The mic reads the setting when it starts.
+            WakeWordService.reload(activity)
+            host.refresh()
+        }
+        whistlesCard.add(whistlesRow.view)
     }
 
     /**
@@ -159,6 +172,17 @@ class VoiceTab(host: SettingsHost) : TabPage(host, Tab.VOICE, "Voice") {
         val level = settings.wakeSensitivity
         sensitivityRow.sub(VoiceText.sensitivity(level, WakeWord.MAX_SENSITIVITY, WakeWord.threshold(level)))
         if (slider.value.toInt() != level) slider.value = level.toFloat()
+
+        whistlesCard.visible = SignsWhistle.installed(activity)
+        whistlesRow.switch.isChecked = settings.whistlesEnabled
+        whistlesRow.sub(
+            VoiceText.whistlesSubtitle(
+                on = settings.whistlesEnabled,
+                allowed = SignsWhistle.allowed(activity),
+                listening = on || timerOn,
+                running = WakeWordService.running,
+            ),
+        )
     }
 
     private fun matchWrap() =

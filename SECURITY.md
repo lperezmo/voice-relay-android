@@ -31,6 +31,8 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   never stored, logged or sent anywhere. When it hears "hey claude" (or the wake phrase you chose)
   it opens the Claude app's voice assistant, and from then on the Claude app handles your speech.
   A phrase you type is turned into phones on the phone, with a bundled dictionary.
+  With **Whistles** on (off by default), the same audio is checked for whistles the same way, and
+  only the whistle's kind goes to the Signs & Whistle app, by its exact package name.
 - **Ask the Page sends only what you circle, or the whole screen when you ask for it.** Its images
   are your handwriting on black and, for each lit loop, the screen inside the loop with everything
   outside it black, or, when you tap the whole-screen button for that question, one picture of the

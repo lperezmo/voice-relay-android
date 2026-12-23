@@ -36,6 +36,10 @@ class AppSettingsDefaultsTest {
         assertFalse(AppSettings.DEFAULT_TIMER_RENAME)
     }
 
+    @Test fun `whistles stay off by default`() {
+        assertFalse(AppSettings.DEFAULT_WHISTLES)
+    }
+
     @Test fun `power button stops the ring is on by default`() {
         // an exception to off by default: Luis asked for the power button to stop a ringing timer,
         // and it only does anything while one rings

@@ -399,6 +399,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("external_control", true)
         set(v) = prefs.edit().putBoolean("external_control", v).apply()
 
+    /** Tell Signs & Whistle about whistles heard while the wake word listener is running. */
+    var whistlesEnabled: Boolean
+        get() = prefs.getBoolean("whistles", DEFAULT_WHISTLES)
+        set(v) = prefs.edit().putBoolean("whistles", v).apply()
+
     /** 1 (strict) to 7 (loose); see [WakeWord.threshold]. */
     var wakeSensitivity: Int
         get() = prefs.getInt("wake_sensitivity", WakeWord.DEFAULT_SENSITIVITY)
@@ -457,6 +462,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_GLYPH_BUILT_IN = true
         const val DEFAULT_ASK_PAGE = false
         const val DEFAULT_TIMER_RENAME = false
+        const val DEFAULT_WHISTLES = false
         const val DEFAULT_KEEP_TIMER_HISTORY = false
         const val DEFAULT_POWER_BUTTON_STOPS_RING = true
         const val DEFAULT_ROTATE_DOT = false

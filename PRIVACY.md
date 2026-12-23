@@ -94,6 +94,15 @@ note only whether that worked and how many suggestions were kept. Beyond that, t
 wake phrase, which keyword fired, and the detection settings. When the keyword is heard, the app
 opens the Claude app in voice mode (the Claude app then handles your speech under Anthropic's terms).
 
+## Whistles (optional, off by default)
+
+With **Whistles** on, the same audio the wake word listener already hears is also checked for a
+whistle, in memory on the phone, and discarded as it goes. It opens no second recording, and it
+never opens the microphone by itself. When a whistle is heard, Voice Relay sends the Signs & Whistle
+app on the phone one word for its kind (rising, falling, long or short), never any audio. Nothing
+leaves the phone, and the logs note only that word. The setting shows only when Signs & Whistle is
+installed.
+
 ## Timers by voice (optional, off by default)
 
 The timer phrase ("hey timer", or the one you chose) is heard the same way as the wake word: on
@@ -231,7 +240,7 @@ collect screen content for analytics, or perform background automation.
 The built-in Glyph canvas lets a shape open any app, so the app can see the list of installed apps
 that have a launcher icon (a package-visibility query for launcher activities), and checks whether
 a few specific apps its actions and the screenshot track hand off to are installed (Glyph, Phone
-Relay, Tidy Files, Fridge Labels and the Claude app). The list is read on the phone, when you pick an app for a shape or a shape opens
+Relay, Tidy Files, Fridge Labels and the Claude app, and Signs & Whistle for its setting). The list is read on the phone, when you pick an app for a shape or a shape opens
 one, and is never sent anywhere or logged.
 
 ## Input Method (the arrows keyboard)

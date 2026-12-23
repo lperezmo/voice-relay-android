@@ -638,7 +638,8 @@ class WakeWordService : Service() {
             stopEverything()
             return
         }
-        mic = MicThread(rec, WakeWord.threshold(settings.wakeSensitivity), WakeWord.streamKeywords(keywords), lastStartedMic.get()).also {
+        val whistles = settings.whistlesEnabled && SignsWhistle.installed(this)
+        mic = MicThread(rec, WakeWord.threshold(settings.wakeSensitivity), WakeWord.streamKeywords(keywords), whistles, lastStartedMic.get()).also {
             lastStartedMic.set(it)
             liveThreads.incrementAndGet()
             it.start()
@@ -686,6 +687,11 @@ class WakeWordService : Service() {
         }
     }
 
+    /** A whistle ended. One still on its way when whistles, or this mic, were turned off is dropped. */
+    private fun onWhistle(thread: MicThread, signal: WhistleSignal) {
+        if (mic === thread && settings.whistlesEnabled) SignsWhistle.send(this, signal)
+    }
+
     /** The mic thread ended on its own (read error, model failure). Back off and retry. */
     private fun micDied(thread: MicThread) {
         if (mic !== thread) return
@@ -722,6 +728,7 @@ class WakeWordService : Service() {
 
     /**
      * [keywords] is [WakeWord.streamKeywords] of the phrase to listen for.
+     * [whistles]: also listen for whistles, for Signs & Whistle.
      * [previous] is the mic thread before this one, which may still be winding
      * down after stopMic(); this one waits for it before touching the mic.
      */
@@ -729,6 +736,7 @@ class WakeWordService : Service() {
         private val rec: AudioRecord,
         private val threshold: Float,
         private val keywords: String,
+        private val whistles: Boolean,
         private var previous: Thread?,
     ) : Thread("VoiceRelay-wake") {
         @Volatile var running = true
@@ -808,6 +816,7 @@ class WakeWordService : Service() {
             val pcm = ShortArray(CHUNK)
             val samples = FloatArray(CHUNK)
             val zeroRun = ZeroRun(ZERO_CHUNKS)
+            val whistle = if (whistles) whistleGuard() else null
             try {
                 while (running) {
                     val n = rec.read(pcm, 0, CHUNK)
@@ -836,10 +845,18 @@ class WakeWordService : Service() {
                             handler.post { onKeyword(label, seconds) }
                         }
                     }
+                    // Last, so the wake word never waits for it; it cannot throw (see WhistleGuard).
+                    whistle?.feed(samples, n)
                 }
             } finally {
                 stream.release()
             }
         }
+
+        private fun whistleGuard() = WhistleGuard(
+            make = { WhistleListener(SAMPLE_RATE)::feed },
+            onSignal = { signal -> handler.post { onWhistle(this, signal) } },
+            onFailed = { e -> Log.w(TAG, "Whistle: off until the mic starts again: ${e.javaClass.simpleName}") },
+        )
     }
 }

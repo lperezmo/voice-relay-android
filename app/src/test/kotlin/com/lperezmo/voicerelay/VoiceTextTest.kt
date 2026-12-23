@@ -125,6 +125,17 @@ class VoiceTextTest {
     }
 
     @Test
+    fun whistlesSayWhatIsMissing() {
+        fun text(on: Boolean = true, allowed: Boolean = true, listening: Boolean = true, running: Boolean = true) =
+            VoiceText.whistlesSubtitle(on, allowed, listening, running)
+        assertTrue(text(on = false, allowed = false).startsWith("Off."))
+        assertTrue(text(allowed = false, listening = false).contains("does not accept whistles"))
+        assertTrue(text(listening = false, running = false).contains("nothing is listening"))
+        assertTrue(text(running = false).contains("not listening right now"))
+        assertTrue(text().startsWith("On: rising"))
+    }
+
+    @Test
     fun pointerOpensTheTimerPageOnlyWhenItHasSomethingToShow() {
         assertEquals("The timer pill and its ring options are on the Buttons tab.", VoiceText.POINTER)
         assertFalse(VoiceText.pointerOpensTimerPage(timerPillOn = false, timerVoiceOn = false))

@@ -203,6 +203,7 @@ repository's releases (see [Signing](#signing-and-forks)).
 | Modify system settings | Setting the screen's brightness from the Brightness pill, and the Do Not Disturb preset putting the screen at its lowest | Tapping the row in the Brightness or Volume presets section, or on Home |
 | Alarms and reminders | Ending the one-hour Do Not Disturb preset on time, and ringing timers on time | Granted at install on Android 13 and up. On Android 12, tapping the row in the Volume presets or Timers section (optional) |
 | Input method (Voice Relay arrows) | Sending arrow keys and Enter for the arrow pad (optional) | Enabled by hand in the system keyboard settings |
+| Send whistles to Signs & Whistle | Telling that app which whistle was heard, for **Whistles** | Granted at install if Signs & Whistle was there first. If the setting says it is not accepted yet, install Voice Relay over itself |
 | Keep the screen on | Holding the screen on while a timer rings, for **Power button stops the ring** | Granted at install |
 | Internet | Requests to OpenAI, and to Anthropic for Claude cleanup, Ask the Page and the timer phrase | Granted at install |
 
@@ -358,6 +359,13 @@ How it works:
   phrase ("hey clown", "okay cloudy" for "hey claude") can trigger it at any setting.
 - **Display over other apps** is what Android requires before an app may open another app from
   the background. Grant it when asked; Voice Relay draws nothing with it.
+
+**Whistles** (off by default, shown on the Voice tab only when the Signs & Whistle app is installed)
+lets the same listener notice a whistle: rising, falling, long (over 0.7 seconds) or short. Voice
+Relay tells Signs & Whistle which one it was, and that app does what you picked there. It works
+only while the wake word or timers by voice is listening, and never opens the microphone by itself.
+Talking does not normally count, but anything close to one pure tone can: a beep, a bell, or a
+single high note in music. A tone longer than 4 seconds is ignored.
 
 After a reboot or an app update it comes back on its own when Android reconnects the
 accessibility service. If Android refuses to start it at that moment, a notification says so, and
@@ -708,6 +716,7 @@ its own page.
 | Timers by voice | off | The second wake phrase, "hey timer": sets or cancels a timer by voice. Needs both API keys. See [Timers by voice](#timers-by-voice). |
 | Timer phrase | hey timer | Same editor and checks as the wake phrase. |
 | Timer model | Sonnet 5.6 | The Claude model that works out how long the timer runs. Opus 5.6 needs an Anthropic organization with 30-day data retention. |
+| Whistles | off | Shown only when Signs & Whistle is installed. Tells it about rising, falling, long and short whistles. See [Wake word](#wake-word). |
 | Resume music after Claude | on | Presses play once Claude is done, if music was playing when the wake word fired. |
 | Allow other apps to control Voice Relay | on | Whether Tasker, adb and other apps may send the [control intents](#turning-it-on-and-off-from-tasker). |
 | Dim when idle | off | Fades the button and its pills while nothing is going on. See [The ring](#the-ring). |
@@ -760,7 +769,7 @@ at the bottom of Home, shows the app's license and the notices for the software 
 - **Ask the Page:** your handwriting or the question you typed, the circled parts of the screen
   (or the whole screen, when you tap the whole-screen button for that question), and the name and screen title of the app under the canvas (as text) go to Anthropic. The one picture of the screen it
   takes when the canvas opens stays in memory and is gone when the canvas closes.
-- **The wake word and the arrows keyboard send nothing anywhere.**
+- **The wake word, whistles and the arrows keyboard send nothing off the phone.**
 - **Logs** contain sizes, timings and error messages only, never your audio or text.
 
 Full details: [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md). Please report
@@ -889,6 +898,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `WakeWordAi.kt` | Generate with AI: the prompt and schema for suggested pronunciations, and the checks on the answer |
 | `WakeWordService.kt` | Wake word foreground service: mic, keyword spotter, opening Claude, resuming music |
 | `MicHearing.kt` | Whether the wake word's mic hears anything (silenced by Android, or only zeros), for its notification |
+| `Whistle.kt` | Hearing a whistle in the wake word's audio: pitch, then rising, falling, long or short; and the guard that keeps a fault in it away from the wake word |
+| `SignsWhistle.kt` | Sends the whistle to the Signs & Whistle app |
 | `WakeControlActivity.kt` | Invisible activity behind the Tasker `WAKE_ON` / `WAKE_OFF` / `WAKE_TOGGLE` / `TIMER_ON` / `TIMER_OFF` / `TIMER_TOGGLE` / `CLAUDE_VOICE` / `BUTTONS_*` intents, off when other apps may not control Voice Relay |
 | `assets/wake/cmudict.txt.gzip` | CMUdict, to spell a typed wake phrase as the model's phones (`HH EY1 K L AO1 D`); built by `scripts/build_cmudict.py` |
 | `MainActivity.kt`, `LicensesActivity.kt` | Settings screen (the four tabs, the bottom bar, permission requests and the wake word switches), and the open-source licenses screen |
