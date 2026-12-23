@@ -62,6 +62,8 @@ class FloatingPills(
     private val onFinger: (down: Boolean) -> Unit = {},
     /** How far the open rail is slid sideways now, in px, while it is shoved into its edge or drawn out of it. */
     private val slide: () -> Int = { 0 },
+    /** Fridge Labels was installed, updated or removed: the Print pill comes or goes with it. */
+    private val onFridgeLabelsChanged: () -> Unit = {},
 ) {
     /** Reports a finger on [view] going down and coming up through [onFinger]; the view still handles the touch. */
     private fun watchFinger(view: View) = view.setOnTouchListener { _, e ->
@@ -92,6 +94,7 @@ class FloatingPills(
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.data?.schemeSpecificPart == GlyphPillView.GLYPH_PACKAGE) refreshGlyph()
+            if (intent.data?.schemeSpecificPart == FridgeLabels.PKG) onFridgeLabelsChanged()
         }
     }
     private var timerView: TimerPillView? = null

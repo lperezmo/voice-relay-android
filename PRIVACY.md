@@ -168,10 +168,10 @@ the phone with the timer. Nothing is recorded unless you tap the microphone.
 
 ## Print pill: Snap and Many (need the camera and your Anthropic key)
 
-The Print pill on the lock screen prints fridge labels through the Fridge Labels app on the phone.
+The Print pill, on the lock screen and with the phone unlocked, prints fridge labels through the Fridge Labels app on the phone.
 Its **Date** stop sends Fridge Labels only a request for a date label. Its **Snap** and **Many**
 stops, offered only after you allow the camera in the app and set an Anthropic key, open a
-viewfinder over the lock screen. Voice Relay uses the camera only while a viewfinder is open, and
+viewfinder (over the lock screen when the phone is locked). Voice Relay uses the camera only while a viewfinder is open, and
 takes a photo only when you press its shutter (or a volume key):
 
 - Photos are kept in the app's memory only: never written to storage or the gallery, and never
@@ -187,7 +187,7 @@ takes a photo only when you press its shutter (or a volume key):
   name, a count, the kind of label and roughly where each one is. Nothing outside the box or the
   outline leaves the phone. While you check the
   list, Fridge Labels draws a preview of each label on the phone; nothing prints until you tap
-  Print and unlock the phone.
+  Print, with the phone unlocked.
 - **Notes for naming food** (optional, empty by default): what you type there in Settings (at most
   500 characters) is kept in the app's settings on the phone and sent to Anthropic with every Snap
   and Many photo, as hints for the name. Leave it empty to send none; clearing it deletes it.

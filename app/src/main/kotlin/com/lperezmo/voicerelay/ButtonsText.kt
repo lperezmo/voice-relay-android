@@ -68,10 +68,10 @@ object ButtonsText {
         else "Off. A pill that takes a screenshot with a drawn V, with no sound and no side buttons."
 
     fun printPill(on: Boolean, installed: Boolean): String = when {
-        !on -> "Off. A pill on the lock screen that prints fridge labels: today's date, dishes named from photos, or many things from one photo."
+        !on -> "Off. A pill that prints fridge labels: today's date, dishes named from photos, or many things from one photo."
         !installed -> "On, but Fridge Labels is not installed, so it does not show."
-        else -> "Only on the lock screen, under the button. Tap it, then draw a V to Date, Snap or Many. " +
-            "${LockedCanvas.MAX_PRINTS} at most until you unlock; Many prints after you unlock."
+        else -> "Under the button, on the lock screen too. Tap it, then draw a V to Date, Snap or Many. " +
+            "While locked, ${LockedCanvas.MAX_PRINTS} at most until you unlock, and Many prints after you unlock."
     }
 
     const val FOOD_NOTES = "Notes for naming food"

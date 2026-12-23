@@ -74,6 +74,10 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   tap the whole-screen button over anything you would not.
 - **Anyone holding your locked phone, if you turn on Draw on the lock screen.** They can print a
   date label on your printer, up to 5 until the phone is unlocked, and nothing else.
+- **Anyone holding your locked phone, while the Print pill is on** (the default, with Fridge Labels
+  installed). They can print labels, from the same 5, and with an Anthropic key set and the camera
+  allowed send up to 10 photos to Claude until the phone is unlocked. Turn the Print pill off in
+  the Buttons tab to stop that. Unlocked, neither limit applies.
 - **Other apps on the phone, for these exported entry points:**
   - **Fix grammar** in the text-selection menu (`FixGrammarActivity`, the `PROCESS_TEXT` intent)
     has to be reachable by every app, so any installed app can send it text and spend your OpenAI

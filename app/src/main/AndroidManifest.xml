@@ -31,7 +31,7 @@
     <!-- Whistles: Signs & Whistle takes them only from apps it trusts, Voice Relay's release key among
          them (signature|knownSigner). Granted at install, like the one above. -->
     <uses-permission android:name="com.lperezmo.signs.permission.SIGNAL" />
-    <!-- Print pill's Snap: the in-app viewfinder over the lock screen. Asked for in the app;
+    <!-- Print pill's Snap: the in-app viewfinder, over the lock screen too. Asked for in the app;
          photos stay in memory. Phones without a camera simply get no Snap. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
@@ -133,7 +133,7 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Snap, on the Print pill's track: a viewfinder that opens over the lock screen, takes one
+        <!-- Snap, on the Print pill's track: a viewfinder, over the lock screen too, that takes one
              photo into memory for Claude to name the dish, and closes. Not exported. -->
         <activity
             android:name=".SnapActivity"

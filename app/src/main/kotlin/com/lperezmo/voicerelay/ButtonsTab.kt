@@ -94,12 +94,12 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             WhisperAccessibilityService.instance?.refreshScreenshotPill()
             host.refresh()
         }
-        printPillRow = ui.switchRow("Print pill on the lock screen") {
+        printPillRow = ui.switchRow("Print pill") {
             settings.printPillEnabled = !settings.printPillEnabled
             WhisperAccessibilityService.instance?.refreshPrintPill()
             host.refresh()
         }
-        // Snap's camera can only be allowed here: the lock screen, where the pill is, cannot ask.
+        // Snap's camera can only be allowed here: the lock screen, where the pill also is, cannot ask.
         printLine = ui.summaryLine {
             when (printFix) {
                 ButtonsText.PrintFix.CAMERA -> host.requestPermission(Manifest.permission.CAMERA)

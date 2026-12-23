@@ -298,7 +298,8 @@ class PillLayoutTest {
     }
 
     @Test fun `the link pills stay on the screen`() {
-        val top = layout.linkTop(layout.drawnBelow(glyphShown = true), 2)
+        // Settings, Screenshot, Print and the target: the fourth is the last.
+        val top = layout.linkTop(layout.drawnBelow(glyphShown = true), 3)
         assertEquals(600 - linkH, layout.linkPill(300, 560, linkW, linkH, top, 400, 600).y)
         assertEquals(0, layout.linkPill(0, 300, linkW, linkH, top, 400, 600).x)
         assertEquals(400 - linkW, layout.linkPill(400 - 40, 300, linkW, linkH, top, 400, 600).x)

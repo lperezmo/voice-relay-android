@@ -65,7 +65,7 @@ class ButtonsTextTest {
 
     @Test fun `the Print pill line says where it shows, the V, the cap, and when Fridge Labels is missing`() {
         val on = ButtonsText.printPill(true, installed = true)
-        assertTrue(on, on.startsWith("Only on the lock screen"))
+        assertTrue(on, on.startsWith("Under the button, on the lock screen too."))
         assertTrue(on, on.contains("draw a V to Date, Snap or Many"))
         assertTrue(on, on.contains("Many prints after you unlock"))
         assertTrue(on, on.contains("5 at most until you unlock"))
