@@ -117,16 +117,20 @@ class AnthropicClient(
      * Snap many: lists the items in [jpeg] ([width] x [height] px, sized by [ClaudeImage.fit])
      * ([ManyNamer]), with Luis's [notes] as hints ([FoodNotes]). The result's text is Claude's
      * JSON answer, for [ManyNamer.parse]. A 400 about the effort setting gets one retry without
-     * it. An answer that broke the schema is asked for once more, unchanged, as that can work;
-     * the tokens of both are counted. Blocking; run off the main thread.
+     * it. An answer that broke the schema, that retry's included, is asked for once more,
+     * unchanged, as that can work; the tokens of both are counted. So three requests at most.
+     * Blocking; run off the main thread.
      */
     fun findItems(jpeg: ByteArray, width: Int, height: Int, notes: String? = null, outlined: Boolean = false): OpenAiClient.Result {
-        val first = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT, notes = notes, outlined = outlined), false)
+        fun send(effort: String?) = post(ManyNamer.body(jpeg, width, height, effort, notes = notes, outlined = outlined), false)
+        var effort: String? = ManyNamer.EFFORT
+        var first = send(effort)
         if (first.httpCode == 400 && "effort" in first.error.orEmpty().lowercase()) {
-            return post(ManyNamer.body(jpeg, width, height, null, notes = notes, outlined = outlined), false)
+            effort = null
+            first = send(effort)
         }
         if (first.error == SCHEMA_ERROR) {
-            val again = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT, notes = notes, outlined = outlined), false)
+            val again = send(effort)
             return again.copy(
                 inputTokens = first.inputTokens + again.inputTokens,
                 outputTokens = first.outputTokens + again.outputTokens,
