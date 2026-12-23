@@ -475,6 +475,26 @@ class TrackControllerTest {
         assertTrue(track.feedback.toString(), track.feedback.last().contains("Do Not Disturb is on too"))
     }
 
+    @Test @Config(shadows = [VolumeControllerTest.StockAudioManager::class])
+    fun `a media change right after silent is kept when silent then has to become mute`() {
+        VolumeControllerTest.StockAudioManager.silentTurnsDndOn = false
+        VolumeControllerTest.StockAudioManager.othersDnd = false
+        VolumeControllerTest.StockAudioManager.refusesMedia = false
+        try {
+            withSilentPicked { track, audio ->
+                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 4, 0)
+                VolumeControllerTest.StockAudioManager.silentTurnsDndOn = true
+                advance(600)
+                assertEquals(4, audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+                assertEquals(android.media.AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
+                assertFalse(VolumeController(service).dndOn)
+                assertTrue(track.feedback.toString(), track.feedback.last().contains("media stays"))
+            }
+        } finally {
+            VolumeControllerTest.StockAudioManager.silentTurnsDndOn = false
+        }
+    }
+
     @Test fun `a pick right after silent is not undone by it`() = withSilentPicked { track, _ ->
         advance(200)
         drawV(track)

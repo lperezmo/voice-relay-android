@@ -37,6 +37,7 @@ class VolumeControllerTest {
         StockAudioManager.log.clear()
         StockAudioManager.silentTurnsDndOn = false
         StockAudioManager.othersDnd = false
+        StockAudioManager.refusesMedia = false
         shadowOf(notifications).setNotificationPolicyAccessGranted(true)
         notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
         volume = VolumeController(context)
@@ -83,10 +84,66 @@ class VolumeControllerTest {
     @Test @Config(shadows = [StockAudioManager::class])
     fun `where silent turns DND on, silent falls back to mute and says so`() {
         StockAudioManager.silentTurnsDndOn = true
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 7, 0)
         val message = volume.apply(VolumePreset.SILENT)
         assertTrue(message, message!!.contains("Mute applied"))
         assertEquals(PillState.MUTE, volume.current())
         assertFalse(volume.dndOn)
+    }
+
+    @Test @Config(shadows = [StockAudioManager::class])
+    fun `the fallback at once never says media was kept`() {
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 7, 0)
+        StockAudioManager.silentTurnsDndOn = true
+        StockAudioManager.refusesMedia = true
+        val message = volume.apply(VolumePreset.SILENT)
+        assertEquals(7, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        assertTrue(message, message!!.contains("Mute applied"))
+    }
+
+    /** DND, then Silent without trouble; from here on a silent ringer turns DND on. */
+    private fun silentThatTurnsDndOnLater() {
+        assertNull(volume.apply(VolumePreset.DND))
+        assertNull(volume.apply(VolumePreset.SILENT))
+        StockAudioManager.silentTurnsDndOn = true
+        StockAudioManager.log.clear()
+    }
+
+    @Test @Config(shadows = [StockAudioManager::class])
+    fun `a late fallback to mute keeps the media volume picked since`() {
+        silentThatTurnsDndOnLater()
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 7, 0)
+        StockAudioManager.log.clear()
+        val message = volume.settleSilent()
+        assertTrue(message, message!!.contains("media stays"))
+        assertEquals(7, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        // not even for a moment
+        assertTrue(StockAudioManager.log.toString(), StockAudioManager.log.none { it.startsWith("stream 3 ") })
+        assertEquals(VolumePreset.Ringer.VIBRATE, volume.ringer())
+        assertFalse(volume.dndOn)
+        assertEquals(0L, AppSettings(context).dndUntil)
+    }
+
+    @Test @Config(shadows = [StockAudioManager::class])
+    fun `a late fallback with media untouched is plain mute`() {
+        silentThatTurnsDndOnLater()
+        val message = volume.settleSilent()
+        assertTrue(message, message!!.contains("Mute applied"))
+        assertEquals(PillState.MUTE, volume.current())
+        assertFalse(volume.dndOn)
+    }
+
+    @Test @Config(shadows = [StockAudioManager::class])
+    fun `a DND turned on since silent is left alone, and so is media`() {
+        silentThatTurnsDndOnLater()
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 7, 0)
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        StockAudioManager.log.clear()
+        val message = volume.settleSilent()
+        assertTrue(message, message!!.contains("Do Not Disturb is on too"))
+        assertTrue(StockAudioManager.log.isEmpty())
+        assertTrue(volume.dndOn)
+        assertEquals(7, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
     }
 
     @Test @Config(shadows = [StockAudioManager::class])
@@ -107,12 +164,13 @@ class VolumeControllerTest {
 
     /**
      * Records ringer and volume changes. The ringtone at 0 means vibrate, and a ringer out of silent ends DND.
-     * [silentTurnsDndOn] is stock Android; [othersDnd] is DND this app cannot end.
+     * [silentTurnsDndOn] is stock Android; [othersDnd] is DND this app cannot end; [refusesMedia] a media volume that will not move.
      */
     @Implements(AudioManager::class)
     class StockAudioManager : ShadowAudioManager() {
         @Implementation
         override fun setStreamVolume(stream: Int, index: Int, flags: Int) {
+            if (refusesMedia && stream == AudioManager.STREAM_MUSIC) throw SecurityException("refused")
             log += "stream $stream to $index"
             super.setStreamVolume(stream, index, flags)
             if (stream == AudioManager.STREAM_RING && index == 0) super.setRingerMode(AudioManager.RINGER_MODE_VIBRATE)
@@ -132,6 +190,7 @@ class VolumeControllerTest {
             val log = mutableListOf<String>()
             var silentTurnsDndOn = false
             var othersDnd = false
+            var refusesMedia = false
         }
     }
 }

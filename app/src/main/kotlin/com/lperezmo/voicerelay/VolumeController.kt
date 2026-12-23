@@ -52,7 +52,10 @@ class VolumeController(private val context: Context) {
     fun current(): PillState = VolumeMath.classify(levels(), maxes(), dndOn, ringer())
 
     /** Returns null on success, or a message saying what stopped it. */
-    fun apply(preset: VolumePreset): String? {
+    fun apply(preset: VolumePreset): String? = apply(preset, keepMedia = false)
+
+    /** With [keepMedia] the media volume is left where it is. */
+    private fun apply(preset: VolumePreset, keepMedia: Boolean): String? {
         if (!hasDndAccess) return "Grant Do Not Disturb access in Voice Relay"
         val maxes = maxes()
         val levels = VolumeMath.levelsFor(preset, maxes)
@@ -61,6 +64,7 @@ class VolumeController(private val context: Context) {
             if (VolumeMath.startsFromNormal(preset)) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
             for (i in STREAMS.indices) {
                 if (levels[i] < 0 || !VolumeMath.setsStream(preset, i)) continue
+                if (keepMedia && STREAMS[i] == AudioManager.STREAM_MUSIC) continue
                 try {
                     audio.setStreamVolume(STREAMS[i], levels[i], 0)
                 } catch (e: RuntimeException) {
@@ -88,26 +92,34 @@ class VolumeController(private val context: Context) {
     /**
      * Run a moment after Silent was picked. Android can finish ending DND late and put the old ringer
      * back, so after DND the ringer alone is set again; the media volume and a DND turned on since are
-     * left as they are, and nothing is touched while a call rings. Returns null, or what went wrong.
+     * left as they are, and nothing is touched while a call rings. That holds for the fallback too: Silent
+     * already put media at 0, so any other level was picked since. Returns null, or what went wrong.
      */
     fun settleSilent(): String? {
         if (dndOn) return "Silent is on, but Do Not Disturb is on too"
         if (SystemClock.uptimeMillis() - leftDndAt > LATE_RESTORE_MS || audio.mode == AudioManager.MODE_RINGTONE) return null
+        // Read before the ringer moves: a DND that comes on with it can make media read as 0.
+        val media = levels()[STREAMS.indexOf(AudioManager.STREAM_MUSIC)]
         return try {
             audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
             audio.ringerMode = AudioManager.RINGER_MODE_SILENT
-            if (dndOn) silentFallback() else null
+            if (dndOn) silentFallback(keptMedia = media) else null
         } catch (e: SecurityException) {
             Log.w(TAG, "Silent refused", e)
             "Android refused the change. Check Do Not Disturb access."
         }
     }
 
-    /** Stock Android turns DND on with a silent ringer. Silent promises no DND, so use Mute there. */
-    private fun silentFallback(): String {
+    /**
+     * Stock Android turns DND on with a silent ringer. Silent promises no DND, so use Mute there.
+     * [keptMedia] is the media level to leave alone, or null to put media at 0 like any Mute.
+     */
+    private fun silentFallback(keptMedia: Int? = null): String {
         Log.w(TAG, "Silent turned DND on; using Mute")
         endDnd()
-        return apply(VolumePreset.MUTE) ?: "This phone can't be silent without Do Not Disturb. Mute applied."
+        apply(VolumePreset.MUTE, keepMedia = keptMedia != null)?.let { return it }
+        return "This phone can't be silent without Do Not Disturb. " +
+            if (keptMedia != null && keptMedia > 0) "It vibrates instead, and media stays as you set it." else "Mute applied."
     }
 
     /** DND that lets alarms through, for [DND_MS]. */
