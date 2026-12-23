@@ -365,7 +365,9 @@ lets the same listener notice a whistle: rising, falling, long (over 0.7 seconds
 Relay tells Signs & Whistle which one it was, and that app does what you picked there. It works
 only while the wake word or timers by voice is listening, and never opens the microphone by itself.
 Talking does not normally count, but anything close to one pure tone can: a beep, a bell, or a
-single high note in music. A tone longer than 4 seconds is ignored.
+single high note in music. A tone longer than 4 seconds is ignored, and so are separate notes in a
+row and anything heard while a timer rings. Over music, whistle close to the phone and clearly
+louder than it.
 
 After a reboot or an app update it comes back on its own when Android reconnects the
 accessibility service. If Android refuses to start it at that moment, a notification says so, and

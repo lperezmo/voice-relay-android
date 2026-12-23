@@ -95,6 +95,7 @@ object VoiceText {
             "Install Voice Relay over itself (don't uninstall: that deletes its API keys)."
         !listening -> "On, but nothing is listening. Turn on the wake word or timers by voice above."
         running -> "On: rising, falling, long and short whistles go to Signs & Whistle. " +
+            "Over music, whistle close to the phone and clearly louder than it. " +
             "Beeps and single notes in music can count as a whistle."
         else -> NOT_LISTENING_WHISTLES
     }

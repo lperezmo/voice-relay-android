@@ -687,9 +687,12 @@ class WakeWordService : Service() {
         }
     }
 
-    /** A whistle ended. One still on its way when whistles, or this mic, were turned off is dropped. */
+    /**
+     * A whistle ended. One still on its way when whistles, or this mic, were turned off is dropped.
+     * So is any while a timer rings: its own alarm can beep like one.
+     */
     private fun onWhistle(thread: MicThread, signal: WhistleSignal) {
-        if (mic === thread && settings.whistlesEnabled) SignsWhistle.send(this, signal)
+        if (mic === thread && settings.whistlesEnabled && ringingTimers().isEmpty()) SignsWhistle.send(this, signal)
     }
 
     /** The mic thread ended on its own (read error, model failure). Back off and retry. */

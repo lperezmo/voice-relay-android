@@ -1,6 +1,7 @@
 package com.lperezmo.voicerelay
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.ln
@@ -142,15 +143,21 @@ class WhistleEar(private val rate: Int, val size: Int) {
  * Turns pitches over time into a [WhistleSignal]. Feed it every reading, whistle or not; it answers
  * once the whistle has been over for [GAP_MS].
  *
- * Two rules are added to whistle.js's, because this one listens all day: a tone that goes on past
- * [MAX_MS] is a kettle or an alarm and says nothing, and so do scattered blips with mostly
- * something else between them.
+ * Some rules are added to whistle.js's, because this one listens all day. These say nothing:
+ * - a tone that goes on past [MAX_MS]: a kettle or an alarm;
+ * - a long tone that comes back at the same pitch within [SAME_TONE_MS]: a kettle that sputters;
+ * - scattered blips with mostly something else between them;
+ * - a pitch that jumps by more than [JUMP] at once: separate notes, where a whistle slides.
  */
 class WhistleTune(private val readingMs: Double) {
     private val pitches = ArrayList<Double>()
     private var first = 0.0
     private var last = 0.0
     private var tooLong = false
+
+    /** When the last long tone ended, and its pitch. */
+    private var toneEnd = Double.NEGATIVE_INFINITY
+    private var toneHz = 0.0
 
     /** [hz] is 0 for no whistle; [ms] only has to count up. */
     fun add(ms: Double, hz: Double): WhistleSignal? {
@@ -163,10 +170,23 @@ class WhistleTune(private val readingMs: Double) {
             return null
         }
         if (pitches.isEmpty() || ms - last < GAP_MS) return null
-        val signal = if (tooLong) null else judge()
+        val signal = if (tooLong) null.also { noteTone() } else unlessSameTone(judge())
         pitches.clear()
         tooLong = false
         return signal
+    }
+
+    private fun noteTone() {
+        toneEnd = last
+        toneHz = middle(pitches)
+    }
+
+    /** Drops a steady whistle that only carries on the long tone before it. Glides always pass. */
+    private fun unlessSameTone(signal: WhistleSignal?): WhistleSignal? {
+        if (signal != WhistleSignal.LONG && signal != WhistleSignal.SHORT) return signal
+        val same = first - toneEnd < SAME_TONE_MS && abs(semitones(toneHz, middle(pitches))) < 1
+        if (same || signal == WhistleSignal.LONG) noteTone()
+        return if (same) null else signal
     }
 
     private fun judge(): WhistleSignal? {
@@ -174,6 +194,7 @@ class WhistleTune(private val readingMs: Double) {
         val long = last - first
         if (n < MIN_READINGS || long < MIN_MS) return null
         if (n < (long / readingMs + 1) * MIN_FILLED) return null
+        if (pitches.zipWithNext().any { (a, b) -> abs(semitones(a, b)) > JUMP }) return null
         val k = max(1, n / 4)
         val rise = semitones(middle(pitches.subList(0, k)), middle(pitches.subList(n - k, n)))
         return when {
@@ -191,6 +212,9 @@ class WhistleTune(private val readingMs: Double) {
         const val MAX_MS = 4000.0
         /** Semitones from start to end that make it rising or falling. */
         const val GLIDE = 4.0
+        /** Semitones between two readings in a row that make them separate notes. */
+        const val JUMP = 2.5
+        const val SAME_TONE_MS = 1000.0
         private const val MIN_READINGS = 4
         private const val MIN_FILLED = 0.6
 

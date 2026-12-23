@@ -217,6 +217,41 @@ class WhistleTest {
         assertEquals(listOf(WhistleSignal.SHORT), hear(whistle(9000, 2500.0), silence(400), whistle(250, 1500.0), silence(400)))
     }
 
+    @Test fun `pure notes one after another are not a glide`() {
+        val (c, e, g) = listOf(1046.5, 1318.5, 1568.0)
+        for (gap in 0..140 step 20) for (notes in listOf(listOf(g, e, c), listOf(c, e, g), listOf(e, c))) {
+            val parts = notes.flatMap { listOf(whistle(300, it), silence(gap)) }
+            assertEquals("$notes, $gap ms apart", emptyList<WhistleSignal>(), hear(*parts.toTypedArray(), silence(400)))
+        }
+    }
+
+    @Test fun `a quick slide is still a glide`() {
+        for (ms in listOf(150, 200, 300)) {
+            assertEquals("$ms ms up", listOf(WhistleSignal.RISING), hear(whistle(ms, 1000.0, 2000.0), silence(400)))
+            assertEquals("$ms ms down", listOf(WhistleSignal.FALLING), hear(whistle(ms, 2000.0, 1000.0), silence(400)))
+        }
+    }
+
+    @Test fun `a kettle that sputters is one long whistle at most`() {
+        val kettle = Array(10) { if (it % 2 == 0) whistle(1500, 2500.0) else silence(200) }
+        assertEquals(listOf(WhistleSignal.LONG), hear(*kettle, silence(400)))
+        // Short pieces of the same tone carry it on; a glide or another pitch is a new whistle.
+        assertEquals(
+            listOf(WhistleSignal.LONG, WhistleSignal.FALLING, WhistleSignal.SHORT),
+            hear(
+                whistle(1000, 2000.0), silence(300), whistle(300, 2000.0), silence(300),
+                whistle(300, 2500.0, 1600.0), silence(300), whistle(300, 1500.0), silence(400),
+            ),
+        )
+    }
+
+    @Test fun `long whistles with a pause between them all count`() {
+        assertEquals(
+            listOf(WhistleSignal.LONG, WhistleSignal.LONG),
+            hear(whistle(1000, 1500.0), silence(1500), whistle(1000, 1500.0), silence(400)),
+        )
+    }
+
     @Test fun `the tune alone, as in whistle js`() {
         fun run(ms: Int, hz: (Double) -> Double): WhistleSignal? {
             val tune = WhistleTune(16.0)

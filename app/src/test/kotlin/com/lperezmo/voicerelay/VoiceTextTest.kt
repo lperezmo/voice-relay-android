@@ -133,6 +133,7 @@ class VoiceTextTest {
         assertTrue(text(listening = false, running = false).contains("nothing is listening"))
         assertTrue(text(running = false).contains("not listening right now"))
         assertTrue(text().startsWith("On: rising"))
+        assertTrue(text().contains("louder"))
     }
 
     @Test
