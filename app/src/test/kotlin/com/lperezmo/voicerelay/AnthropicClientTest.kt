@@ -95,6 +95,71 @@ class AnthropicClientTest {
         assertEquals(9, busy.outputTokens)
     }
 
+    private fun effortRejected() = MockResponse().setResponseCode(400).setBody(
+        """{"type":"error","error":{"type":"invalid_request_error","message":"This model does not support the effort parameter."}}""")
+
+    @Test fun `Snap many without effort still asks once more when the answer broke the schema`() {
+        val broke = reply("{}", stop = "schema_enforcement_failed")
+        server.enqueue(effortRejected())
+        server.enqueue(MockResponse().setBody(broke))
+        server.enqueue(MockResponse().setBody(reply("{}")))
+        val r = client.findItems(byteArrayOf(1), 100, 100, notes = "soup", outlined = true)
+        assertEquals("{}", r.text)
+        assertNull(r.error)
+        // The rejected request is not billed; the two answers are.
+        assertEquals(240, r.inputTokens)
+        assertEquals(18, r.outputTokens)
+        assertEquals(3, server.requestCount)
+        val (first, second, third) = List(3) { server.takeRequest().body.readUtf8() }
+        // The last request does not bring back the setting the model refused, and nothing else changes.
+        assertEquals(second, third)
+        val without = JSONObject(first)
+        assertEquals(ManyNamer.EFFORT, without.getJSONObject("output_config").remove("effort"))
+        assertEquals(without.toString(), JSONObject(second).toString())
+    }
+
+    @Test fun `Snap many stops at three requests and never returns an answer that broke the schema`() {
+        val broke = reply("{}", stop = "schema_enforcement_failed")
+        server.enqueue(effortRejected())
+        repeat(2) { server.enqueue(MockResponse().setBody(broke)) }
+        val r = client.findItems(byteArrayOf(1), 100, 100)
+        assertFalse(r.ok)
+        assertNull(r.text)
+        assertEquals(240, r.inputTokens)
+        assertEquals(18, r.outputTokens)
+        assertEquals(3, server.requestCount)
+
+        // A last request that fails keeps the tokens of the answer before it.
+        server.enqueue(effortRejected())
+        server.enqueue(MockResponse().setBody(broke))
+        server.enqueue(MockResponse().setResponseCode(529).setBody("overloaded"))
+        val busy = client.findItems(byteArrayOf(1), 100, 100)
+        assertFalse(busy.ok)
+        assertEquals(529, busy.httpCode)
+        assertEquals(120, busy.inputTokens)
+        assertEquals(9, busy.outputTokens)
+        assertEquals(6, server.requestCount)
+    }
+
+    @Test fun `Snap many does not repeat a refusal of the effort setting or an answer that is fine`() {
+        repeat(2) { server.enqueue(effortRejected()) }
+        assertEquals(400, client.findItems(byteArrayOf(1), 100, 100).httpCode)
+        assertEquals(2, server.requestCount)
+        server.enqueue(effortRejected())
+        server.enqueue(MockResponse().setBody(reply("{}")))
+        val r = client.findItems(byteArrayOf(1), 100, 100)
+        assertEquals("{}", r.text)
+        assertEquals(120, r.inputTokens)
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test fun `Snap many does not send the photo again for another 400`() {
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"type":"error","error":{"type":"invalid_request_error","message":"image exceeds 5 MB maximum"}}"""))
+        assertEquals(400, client.findItems(byteArrayOf(1), 100, 100).httpCode)
+        assertEquals(1, server.requestCount)
+    }
+
     @Test fun `Snap many reads only the last text block`() {
         server.enqueue(MockResponse().setBody(
             """{"content":[{"type":"text","text":"Here:"},{"type":"text","text":"{}"}],"stop_reason":"end_turn"}"""))
