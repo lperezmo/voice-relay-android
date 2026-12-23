@@ -370,6 +370,9 @@ single high note in music. A tone longer than 4 seconds is ignored, and so are s
 row and anything heard while a timer rings. Over music, whistle close to the phone and clearly
 louder than it.
 
+If you set a whistle there to **Start watching**, Voice Relay also opens that screen for it, because
+Android does not let Signs & Whistle turn its camera on from the background.
+
 After a reboot or an app update it comes back on its own when Android reconnects the
 accessibility service. If Android refuses to start it at that moment, a notification says so, and
 one tap turns it back on.

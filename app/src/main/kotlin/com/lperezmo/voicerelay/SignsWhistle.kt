@@ -1,5 +1,6 @@
 package com.lperezmo.voicerelay
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -35,6 +36,24 @@ object SignsWhistle {
         .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         .putExtra(EXTRA_SIGNAL, signal.id)
 
+    /** Its answer when the whistle is set to start watching: Android lets only an app like this one open that screen. */
+    const val OPEN_START_WATCHING = 10
+    const val START_WATCHING = "com.lperezmo.signs.ui.StartWatchActivity"
+
+    fun startWatchingIntent(): Intent = Intent().setClassName(PKG, START_WATCHING).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    private val answer = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (resultCode != OPEN_START_WATCHING) return
+            try {
+                (WhisperAccessibilityService.instance ?: context).startActivity(startWatchingIntent())
+                Log.i(TAG, "Whistle: opened Signs & Whistle to start watching")
+            } catch (e: Exception) {
+                Log.w(TAG, "Whistle: could not open Signs & Whistle: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
     /** Never throws: a whistle that cannot be sent is only a line in the log. */
     fun send(context: Context, signal: WhistleSignal) {
         try {
@@ -42,7 +61,7 @@ object SignsWhistle {
                 Log.w(TAG, "Whistle: Signs & Whistle does not accept whistles from this install")
                 return
             }
-            context.sendBroadcast(intent(signal))
+            context.sendOrderedBroadcast(intent(signal), null, answer, null, 0, null, null)
             Log.i(TAG, "Whistle: sent ${signal.id}")
         } catch (e: RuntimeException) {
             Log.w(TAG, "Whistle: could not send ${signal.id}: ${e.javaClass.simpleName}")

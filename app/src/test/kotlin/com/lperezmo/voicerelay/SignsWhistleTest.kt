@@ -1,11 +1,16 @@
 package com.lperezmo.voicerelay
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.os.Looper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +41,27 @@ class SignsWhistleTest {
         shadowOf(app).denyPermissions(SignsWhistle.PERMISSION)
         SignsWhistle.send(app, WhistleSignal.SHORT)
         assertEquals(emptyList<Intent>(), sent())
+    }
+
+    /** Signs & Whistle, answering every whistle with [code]. */
+    private fun openedWhenAnswered(code: Int): Intent? {
+        shadowOf(app).grantPermissions(SignsWhistle.PERMISSION)
+        val signs = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { resultCode = code }
+        }
+        app.registerReceiver(signs, IntentFilter(SignsWhistle.ACTION), Context.RECEIVER_EXPORTED)
+        SignsWhistle.send(app, WhistleSignal.LONG)
+        shadowOf(Looper.getMainLooper()).idle()
+        app.unregisterReceiver(signs)
+        return shadowOf(app).nextStartedActivity
+    }
+
+    @Test fun `opens the start watching screen only when asked to`() {
+        assertNull(openedWhenAnswered(0))
+        assertNull(openedWhenAnswered(1))
+        val opened = openedWhenAnswered(SignsWhistle.OPEN_START_WATCHING)!!
+        assertEquals("com.lperezmo.signs", opened.component!!.packageName)
+        assertEquals("com.lperezmo.signs.ui.StartWatchActivity", opened.component!!.className)
     }
 
     @Test fun `the manifest asks for the permission`() {
