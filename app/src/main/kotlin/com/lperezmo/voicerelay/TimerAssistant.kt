@@ -86,10 +86,10 @@ class TimerAssistant(
             input += turn.inputTokens
             output += turn.outputTokens
             if (turn.error != null) return end(failure(turn), failed = true, rounds = round)
-            // A refused or cut-off turn can hold half a tool call: never run its tools.
+            // A refused, cut-off or failed turn can hold half a tool call: never run its tools or read its text.
             when (turn.stopReason) {
                 "refusal" -> return end(SAY_DECLINED, failed = true, rounds = round)
-                "max_tokens" -> return end(SAY_PROBLEM, failed = true, rounds = round)
+                in AnthropicClient.CUT_OFF, AnthropicClient.SCHEMA_FAILED -> return end(SAY_PROBLEM, failed = true, rounds = round)
             }
             val uses = AnthropicClient.toolUses(turn.content)
             if (turn.stopReason != "tool_use" || uses.isEmpty()) {

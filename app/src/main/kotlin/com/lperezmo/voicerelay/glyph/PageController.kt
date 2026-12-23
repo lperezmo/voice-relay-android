@@ -546,8 +546,8 @@ class PageController(
         } catch (e: Exception) {
             OpenAiClient.Result(null, e.message ?: "The request failed.")
         }
-        // counted the way cleanup counts it: only answers, against the model that answered
-        if (result.ok && !disposed) usage.recordText(model, result.inputTokens, result.outputTokens)
+        // counted the way cleanup counts it: every billed answer, used or not
+        if ((result.ok || result.inputTokens > 0) && !disposed) usage.recordText(model, result.inputTokens, result.outputTokens)
         return result
     }
 

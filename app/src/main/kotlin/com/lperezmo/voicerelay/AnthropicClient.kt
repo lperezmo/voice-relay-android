@@ -117,12 +117,20 @@ class AnthropicClient(
      * Snap many: lists the items in [jpeg] ([width] x [height] px, sized by [ClaudeImage.fit])
      * ([ManyNamer]), with Luis's [notes] as hints ([FoodNotes]). The result's text is Claude's
      * JSON answer, for [ManyNamer.parse]. A 400 about the effort setting gets one retry without
-     * it. Blocking; run off the main thread.
+     * it. An answer that broke the schema is asked for once more, unchanged, as that can work;
+     * the tokens of both are counted. Blocking; run off the main thread.
      */
     fun findItems(jpeg: ByteArray, width: Int, height: Int, notes: String? = null, outlined: Boolean = false): OpenAiClient.Result {
         val first = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT, notes = notes, outlined = outlined), false)
         if (first.httpCode == 400 && "effort" in first.error.orEmpty().lowercase()) {
             return post(ManyNamer.body(jpeg, width, height, null, notes = notes, outlined = outlined), false)
+        }
+        if (first.error == SCHEMA_ERROR) {
+            val again = post(ManyNamer.body(jpeg, width, height, ManyNamer.EFFORT, notes = notes, outlined = outlined), false)
+            return again.copy(
+                inputTokens = first.inputTokens + again.inputTokens,
+                outputTokens = first.outputTokens + again.outputTokens,
+            )
         }
         return first
     }
@@ -165,13 +173,14 @@ class AnthropicClient(
 
     private fun post(json: JSONObject, fallback: Boolean): OpenAiClient.Result {
         val body = json.toString().toRequestBody("application/json".toMediaType())
+        val structured = json.optJSONObject("output_config")?.has("format") == true
         return try {
             // Inside the try: OkHttp rejects a header value with a stray character, such as a pasted line break.
             val builder = Request.Builder().url("$baseUrl/messages").headers().post(body)
             if (fallback) builder.header("anthropic-beta", FALLBACK_BETA)
             http.newCall(builder.build()).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                val parsed = parseMessageText(raw)
+                val parsed = parseMessageText(raw, structured)
                 when {
                     resp.isSuccessful -> parsed
                     parsed.error != null -> parsed.copy(text = null, httpCode = resp.code)
@@ -193,7 +202,15 @@ class AnthropicClient(
         private const val FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
         /** Models that take `fallbacks: "default"`: a declined request is re-run on another model server-side. */
-        private val FALLBACK_MODELS = setOf("claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
+        private val FALLBACK_MODELS = setOf(
+            "claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-6", "claude-sonnet-5-5",
+        )
+
+        /** Stop reason of an answer that broke the JSON schema it was held to. It is billed and must not be read. */
+        const val SCHEMA_FAILED = "schema_enforcement_failed"
+
+        /** Stop reasons of an answer that ran out of room, so its text or tool calls may be cut off. */
+        val CUT_OFF = setOf("max_tokens", "model_context_window_exceeded")
 
         /** Room for the model's thinking as well as the text; a cleanup itself is short. */
         private const val MAX_TOKENS = 16_000
@@ -269,28 +286,37 @@ class AnthropicClient(
         /**
          * The text blocks of a Messages response, plus token usage. Thinking blocks
          * are skipped. After a server-side fallback only the blocks that follow the
-         * last `fallback` block are the answer. A refusal or a cut-off answer is an
-         * error, so dictation falls back to the raw transcript instead.
+         * last `fallback` block are the answer. A refusal, a cut-off answer or one that
+         * broke its schema is an error, so dictation falls back to the raw transcript instead.
+         * [structured]: the answer is JSON held to a schema, which is the last text block alone.
          */
-        fun parseMessageText(json: String): OpenAiClient.Result = try {
+        fun parseMessageText(json: String, structured: Boolean = false): OpenAiClient.Result = try {
             val obj = JSONObject(json)
             val content = obj.optJSONArray("content")
+            val usage = obj.optJSONObject("usage")
+            // An answer that cannot be used is billed too, so its tokens are kept with the error.
+            fun failed(why: String) = OpenAiClient.Result(
+                null, why, inputTokens = usage?.optInt("input_tokens") ?: 0, outputTokens = usage?.optInt("output_tokens") ?: 0,
+            )
             when {
                 content == null -> OpenAiClient.Result(
                     null, obj.optJSONObject("error")?.optString("message", "Unknown error") ?: "Unknown response",
                 )
-                obj.optString("stop_reason") == "refusal" -> OpenAiClient.Result(null, "Refused by Claude")
-                obj.optString("stop_reason") == "max_tokens" -> OpenAiClient.Result(null, "Claude's answer was cut off")
+                obj.optString("stop_reason") == "refusal" ->
+                    // Most refusals before any output are not billed.
+                    if (content.length() == 0) OpenAiClient.Result(null, "Refused by Claude") else failed("Refused by Claude")
+                obj.optString("stop_reason") in CUT_OFF -> failed("Claude's answer was cut off")
+                obj.optString("stop_reason") == SCHEMA_FAILED -> failed(SCHEMA_ERROR)
                 else -> {
                     var start = 0
                     for (i in 0 until content.length()) {
                         if (content.getJSONObject(i).optString("type") == "fallback") start = i + 1
                     }
-                    val text = (start until content.length())
+                    val texts = (start until content.length())
                         .map { content.getJSONObject(it) }
                         .filter { it.optString("type") == "text" }
-                        .joinToString("") { it.optString("text") }
-                    val usage = obj.optJSONObject("usage")
+                        .map { it.optString("text") }
+                    val text = if (structured) texts.lastOrNull().orEmpty() else texts.joinToString("")
                     OpenAiClient.Result(
                         text.trim().ifEmpty { null },
                         if (text.isBlank()) "Empty response" else null,
@@ -302,6 +328,9 @@ class AnthropicClient(
         } catch (e: Exception) {
             OpenAiClient.Result(null, e.message ?: "Parse error")
         }
+
+        /** The error of an answer that stopped with [SCHEMA_FAILED]. */
+        private const val SCHEMA_ERROR = "Claude's answer came back in the wrong format"
 
         /** Effort for a turn with tools: low, like the rest, so a spoken request is answered quickly. */
         private const val TOOL_EFFORT = "low"
@@ -399,12 +428,16 @@ class AnthropicClient(
         /** The models the picker offers first, cheapest first. Any other Claude model can still be picked. */
         val TIERS = listOf(
             Tier("claude-haiku-5-5", "Haiku 5.5", "fastest and cheapest"),
-            Tier("claude-sonnet-5-5", "Sonnet 5.5", "the default"),
-            Tier("claude-opus-5-5", "Opus 5.5", "most careful, costs the most"),
+            Tier("claude-sonnet-5-6", "Sonnet 5.6", "the default"),
+            Tier("claude-opus-5-6", "Opus 5.6", "most careful, costs the most"),
         )
 
-        /** "Sonnet 5.5 (claude-sonnet-5-5)" for a listed tier, else the id itself. */
-        fun displayName(model: String): String = TIERS.firstOrNull { it.id == model }?.let { "${it.name} ($model)" } ?: model
+        /** Names of models the picker offered before, for someone who still has one saved. */
+        private val EARLIER = mapOf("claude-sonnet-5-5" to "Sonnet 5.5", "claude-opus-5-5" to "Opus 5.5")
+
+        /** "Sonnet 5.6 (claude-sonnet-5-6)" for a listed or earlier tier, else the id itself. */
+        fun displayName(model: String): String =
+            (TIERS.firstOrNull { it.id == model }?.name ?: EARLIER[model])?.let { "$it ($model)" } ?: model
     }
 
     data class Tier(val id: String, val name: String, val note: String) {

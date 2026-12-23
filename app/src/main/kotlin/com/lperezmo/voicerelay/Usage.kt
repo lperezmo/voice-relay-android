@@ -30,8 +30,10 @@ object Pricing {
         "gpt-4.1-mini" to (0.40 to 1.60),
         // Claude, when it is the cleanup service (prompts under 100K tokens for Haiku 5.5).
         "claude-fable-5-1" to (10.00 to 50.00),
+        "claude-opus-5-6" to (4.00 to 20.00),
         "claude-opus-5-5" to (4.00 to 20.00),
         "claude-opus-5" to (5.00 to 25.00),
+        "claude-sonnet-5-6" to (2.00 to 10.00),
         "claude-sonnet-5-5" to (2.00 to 10.00),
         "claude-sonnet-5" to (2.00 to 10.00),
         "claude-haiku-5-5" to (0.10 to 0.50),

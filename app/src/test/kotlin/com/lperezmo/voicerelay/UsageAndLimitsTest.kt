@@ -48,7 +48,10 @@ class UsageAndLimitsTest {
     @Test
     fun `Claude cleanup models are priced too`() {
         // 1000 in at $4/M + 100 out at $20/M
+        assertEquals(0.006, Pricing.text("claude-opus-5-6", 1000, 100)!!, 1e-12)
         assertEquals(0.006, Pricing.text("claude-opus-5-5", 1000, 100)!!, 1e-12)
+        // 1000 in at $2/M + 100 out at $10/M
+        assertEquals(0.003, Pricing.text("claude-sonnet-5-6", 1000, 100)!!, 1e-12)
         // 1000 in at $0.10/M + 100 out at $0.50/M
         assertEquals(0.00015, Pricing.text("claude-haiku-5-5", 1000, 100)!!, 1e-12)
         assertNull(Pricing.text("claude-unknown-9", 1000, 100))

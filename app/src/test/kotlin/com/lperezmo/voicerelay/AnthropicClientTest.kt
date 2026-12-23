@@ -54,17 +54,64 @@ class AnthropicClientTest {
 
     @Test fun `models with server-side fallback opt in to it`() {
         server.enqueue(MockResponse().setBody(reply("Ok.")))
-        client.cleanup("ok", "claude-opus-5-5", "Fix it")
+        client.cleanup("ok", "claude-opus-5-6", "Fix it")
         val req = server.takeRequest()
         assertEquals("server-side-fallback-2026-07-01", req.getHeader("anthropic-beta"))
         assertEquals("default", JSONObject(req.body.readUtf8()).getString("fallbacks"))
+        // Sonnet too, and the 5.5 models someone may have picked before.
+        for (model in listOf("claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5")) {
+            server.enqueue(MockResponse().setBody(reply("Ok.")))
+            client.cleanup("ok", model, "Fix it")
+            assertEquals(model, "default", JSONObject(server.takeRequest().body.readUtf8()).optString("fallbacks"))
+        }
+    }
+
+    @Test fun `Snap many asks once more when the answer broke the schema, and counts both`() {
+        server.enqueue(MockResponse().setBody(reply("{}", stop = "schema_enforcement_failed")))
+        server.enqueue(MockResponse().setBody(reply("{}")))
+        val r = client.findItems(byteArrayOf(1), 100, 100)
+        assertEquals("{}", r.text)
+        assertNull(r.error)
+        assertEquals(240, r.inputTokens)
+        assertEquals(18, r.outputTokens)
+        assertEquals(server.takeRequest().body.readUtf8(), server.takeRequest().body.readUtf8())
+
+        repeat(2) { server.enqueue(MockResponse().setBody(reply("{}", stop = "schema_enforcement_failed"))) }
+        val broken = client.findItems(byteArrayOf(1), 100, 100)
+        assertFalse(broken.ok)
+        assertTrue(broken.error != null)
+        assertEquals(240, broken.inputTokens)
+        assertEquals(4, server.requestCount)
+
+        // The second answer is billed too when it is cut off; one that never comes keeps the first one's tokens.
+        server.enqueue(MockResponse().setBody(reply("{}", stop = "schema_enforcement_failed")))
+        server.enqueue(MockResponse().setBody(reply("{", stop = "max_tokens")))
+        assertEquals(18, client.findItems(byteArrayOf(1), 100, 100).outputTokens)
+        server.enqueue(MockResponse().setBody(reply("{}", stop = "schema_enforcement_failed")))
+        server.enqueue(MockResponse().setResponseCode(529).setBody("overloaded"))
+        val busy = client.findItems(byteArrayOf(1), 100, 100)
+        assertFalse(busy.ok)
+        assertEquals(529, busy.httpCode)
+        assertEquals(9, busy.outputTokens)
+    }
+
+    @Test fun `Snap many reads only the last text block`() {
+        server.enqueue(MockResponse().setBody(
+            """{"content":[{"type":"text","text":"Here:"},{"type":"text","text":"{}"}],"stop_reason":"end_turn"}"""))
+        assertEquals("{}", client.findItems(byteArrayOf(1), 100, 100).text)
+    }
+
+    @Test fun `a JSON answer is the last text block alone`() {
+        val json = """{"content":[{"type":"text","text":"Here:"},{"type":"text","text":"{}"}],"stop_reason":"end_turn"}"""
+        assertEquals("{}", AnthropicClient.parseMessageText(json, structured = true).text)
+        assertEquals("Here:{}", AnthropicClient.parseMessageText(json).text)
     }
 
     @Test fun `a 400 retries once without effort and fallback`() {
         server.enqueue(MockResponse().setResponseCode(400)
             .setBody("""{"type":"error","error":{"type":"invalid_request_error","message":"effort not supported"}}"""))
         server.enqueue(MockResponse().setBody(reply("Fine.")))
-        assertEquals("Fine.", client.cleanup("fine", "claude-opus-5-5", "Fix it").text)
+        assertEquals("Fine.", client.cleanup("fine", "claude-opus-5-6", "Fix it").text)
         assertEquals(2, server.requestCount)
         server.takeRequest()
         val retry = server.takeRequest()
@@ -88,7 +135,16 @@ class AnthropicClientTest {
         val refused = AnthropicClient.parseMessageText("""{"content":[],"stop_reason":"refusal","stop_details":{"type":"refusal"}}""")
         assertFalse(refused.ok)
         assertEquals("Refused by Claude", refused.error)
-        assertFalse(AnthropicClient.parseMessageText(reply("Half a sent", stop = "max_tokens")).ok)
+        // Stopped before any output: not billed. Stopped partway: billed.
+        val usage = """"stop_reason":"refusal","usage":{"input_tokens":120,"output_tokens":9}}"""
+        assertEquals(0, AnthropicClient.parseMessageText("""{"content":[],$usage""").inputTokens)
+        val partway = AnthropicClient.parseMessageText("""{"content":[{"type":"text","text":"Half"}],$usage""")
+        assertFalse(partway.ok)
+        assertEquals(120, partway.inputTokens)
+        assertEquals(9, partway.outputTokens)
+        for (stop in listOf("max_tokens", "model_context_window_exceeded", "schema_enforcement_failed")) {
+            assertFalse(stop, AnthropicClient.parseMessageText(reply("Half a sent", stop = stop)).ok)
+        }
         assertFalse(AnthropicClient.parseMessageText("""{"content":[],"stop_reason":"end_turn"}""").ok)
     }
 
@@ -104,21 +160,22 @@ class AnthropicClientTest {
     }
 
     @Test fun `the picker offers Claude models only`() {
-        assertEquals(listOf("claude-haiku-5-5", "claude-opus-5-5"),
-            AnthropicClient.cleanupModels(listOf("claude-haiku-5-5", "claude-opus-5-5", "gpt-6-luna")))
+        assertEquals(listOf("claude-haiku-5-5", "claude-opus-5-6"),
+            AnthropicClient.cleanupModels(listOf("claude-haiku-5-5", "claude-opus-5-6", "gpt-6-luna")))
     }
 
     @Test fun `listModels reads ids with the Anthropic headers`() {
-        server.enqueue(MockResponse().setBody("""{"data":[{"id":"claude-opus-5-5"},{"id":"claude-haiku-5-5"}],"has_more":false}"""))
-        assertEquals(listOf("claude-haiku-5-5", "claude-opus-5-5"), client.listModels())
+        server.enqueue(MockResponse().setBody("""{"data":[{"id":"claude-opus-5-6"},{"id":"claude-haiku-5-5"}],"has_more":false}"""))
+        assertEquals(listOf("claude-haiku-5-5", "claude-opus-5-6"), client.listModels())
         val req = server.takeRequest()
         assertTrue(req.path!!.startsWith("/v1/models"))
         assertEquals("sk-ant-test", req.getHeader("x-api-key"))
     }
 
     @Test fun `the picker offers Haiku Sonnet and Opus with Sonnet as the default`() {
-        assertEquals(listOf("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"), AnthropicClient.TIERS.map { it.id })
-        assertEquals("claude-sonnet-5-5", AppSettings.DEFAULT_CLAUDE_MODEL)
+        assertEquals(listOf("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"), AnthropicClient.TIERS.map { it.id })
+        assertEquals("claude-sonnet-5-6", AppSettings.DEFAULT_CLAUDE_MODEL)
+        assertEquals("Sonnet 5.6 (claude-sonnet-5-6)", AnthropicClient.displayName("claude-sonnet-5-6"))
         assertEquals("Sonnet 5.5 (claude-sonnet-5-5)", AnthropicClient.displayName("claude-sonnet-5-5"))
         assertEquals("claude-fable-5-1", AnthropicClient.displayName("claude-fable-5-1"))
     }
@@ -128,7 +185,7 @@ class AnthropicClientTest {
         val ink = byteArrayOf(1, 2, 3)
         val lens = byteArrayOf(4, 5, 6, 7)
         val history = listOf(Exchange("What is this?", "A dam."))
-        val r = client.ask(listOf(ink, lens), history, "claude-sonnet-5-5", "Answer on the page", "Read image 1")
+        val r = client.ask(listOf(ink, lens), history, "claude-sonnet-5-6", "Answer on the page", "Read image 1")
         assertEquals("Q: And this one?\nIt is a beaver.", r.text)
         val req = server.takeRequest()
         assertEquals("/v1/messages", req.path)
@@ -136,7 +193,7 @@ class AnthropicClientTest {
         assertEquals(AnthropicClient.API_VERSION, req.getHeader("anthropic-version"))
         assertEquals("server-side-fallback-2026-07-01", req.getHeader("anthropic-beta"))
         val body = JSONObject(req.body.readUtf8())
-        assertEquals("claude-sonnet-5-5", body.getString("model"))
+        assertEquals("claude-sonnet-5-6", body.getString("model"))
         assertEquals("Answer on the page", body.getString("system"))
         assertEquals("low", body.getJSONObject("output_config").getString("effort"))
         assertEquals("default", body.getString("fallbacks"))
@@ -206,7 +263,7 @@ class AnthropicClientTest {
         server.enqueue(MockResponse().setResponseCode(400)
             .setBody("""{"type":"error","error":{"type":"invalid_request_error","message":"effort not supported"}}"""))
         server.enqueue(MockResponse().setBody(reply("Q: Hi?\\nHello.")))
-        val r = client.ask(listOf(byteArrayOf(1)), emptyList(), "claude-opus-5-5", "S", "T")
+        val r = client.ask(listOf(byteArrayOf(1)), emptyList(), "claude-opus-5-6", "S", "T")
         assertEquals("Q: Hi?\nHello.", r.text)
         assertEquals(2, server.requestCount)
         server.takeRequest()
@@ -222,7 +279,7 @@ class AnthropicClientTest {
     @Test fun `ask does not re-send the images for a 400 that is not about effort or fallback`() {
         server.enqueue(MockResponse().setResponseCode(400)
             .setBody("""{"type":"error","error":{"type":"invalid_request_error","message":"image exceeds 5 MB maximum"}}"""))
-        val r = client.ask(listOf(byteArrayOf(1)), emptyList(), "claude-opus-5-5", "S", "T")
+        val r = client.ask(listOf(byteArrayOf(1)), emptyList(), "claude-opus-5-6", "S", "T")
         assertNull(r.text)
         assertEquals(400, r.httpCode)
         assertEquals(1, server.requestCount)
@@ -279,8 +336,8 @@ class AnthropicClientTest {
     @Test fun `toolsBody carries model, tokens, system, tools and messages, and never forces a tool`() {
         val messages = sampleMessages()
         val tools = sampleTools()
-        val body = AnthropicClient.toolsBody(messages, "claude-sonnet-5-5", "Sys", tools, "low", true)
-        assertEquals("claude-sonnet-5-5", body.getString("model"))
+        val body = AnthropicClient.toolsBody(messages, "claude-sonnet-5-6", "Sys", tools, "low", true)
+        assertEquals("claude-sonnet-5-6", body.getString("model"))
         assertTrue(body.getInt("max_tokens") >= 16_000)
         assertEquals("Sys", body.getString("system"))
         assertEquals(tools.toString(), body.getJSONArray("tools").toString())
@@ -408,7 +465,7 @@ class AnthropicClientTest {
         server.enqueue(MockResponse().setBody(toolUseJson))
         val messages = sampleMessages()
         val tools = sampleTools()
-        val turn = client.toolTurn(messages, "claude-opus-5-5", "Sys", tools)
+        val turn = client.toolTurn(messages, "claude-opus-5-6", "Sys", tools)
         assertNull(turn.error)
         assertEquals("tool_use", turn.stopReason)
         assertEquals(321, turn.inputTokens)
@@ -420,7 +477,7 @@ class AnthropicClientTest {
         assertEquals(AnthropicClient.API_VERSION, req.getHeader("anthropic-version"))
         assertEquals("server-side-fallback-2026-07-01", req.getHeader("anthropic-beta"))
         val body = JSONObject(req.body.readUtf8())
-        assertEquals("claude-opus-5-5", body.getString("model"))
+        assertEquals("claude-opus-5-6", body.getString("model"))
         assertEquals("Sys", body.getString("system"))
         assertEquals(tools.toString(), body.getJSONArray("tools").toString())
         assertEquals(messages.toString(), body.getJSONArray("messages").toString())
@@ -443,7 +500,7 @@ class AnthropicClientTest {
         server.enqueue(MockResponse().setResponseCode(400)
             .setBody("""{"type":"error","error":{"type":"invalid_request_error","message":"output_config.effort: not supported"}}"""))
         server.enqueue(MockResponse().setBody(toolUseJson))
-        val turn = client.toolTurn(sampleMessages(), "claude-opus-5-5", "Sys", sampleTools())
+        val turn = client.toolTurn(sampleMessages(), "claude-opus-5-6", "Sys", sampleTools())
         assertNull(turn.error)
         assertEquals("tool_use", turn.stopReason)
         assertEquals(2, server.requestCount)
@@ -460,7 +517,7 @@ class AnthropicClientTest {
     @Test fun `toolTurn does not retry a 400 about something else`() {
         server.enqueue(MockResponse().setResponseCode(400)
             .setBody("""{"type":"error","error":{"type":"invalid_request_error","message":"messages: tool_result block missing"}}"""))
-        val turn = client.toolTurn(sampleMessages(), "claude-opus-5-5", "Sys", sampleTools())
+        val turn = client.toolTurn(sampleMessages(), "claude-opus-5-6", "Sys", sampleTools())
         assertEquals(400, turn.httpCode)
         assertEquals("messages: tool_result block missing", turn.error)
         assertEquals(1, server.requestCount)
