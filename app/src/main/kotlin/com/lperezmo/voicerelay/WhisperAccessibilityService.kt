@@ -119,7 +119,10 @@ class WhisperAccessibilityService : AccessibilityService() {
             when (intent.action) {
                 Intent.ACTION_USER_PRESENT -> {
                     machine.onUnlock()
+                    val ranOut = printGate.shotsLeft() == 0
                     LockedCanvas.shared.onUnlock()
+                    // An open viewfinder that ran out lights its shutter again.
+                    if (ranOut) SnapActivity.sink?.invoke(SnapActivity.HINT)
                     unlockSeen = true
                 }
                 Intent.ACTION_SCREEN_OFF -> {
@@ -252,6 +255,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             bubble = { layoutParams },
             buttonsHidden = { buttonsHidden || tucked },
             onPillAdded = { settleBubble(); raiseBubble(); refreshDim() },
+            onFridgeLabelsChanged = { refreshPrintPill() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
             onTimers = { next, done ->
                 ring.timers(next, done, SystemClock.uptimeMillis())
@@ -999,6 +1003,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun openMany() {
         if (!printGate.snapsLeft()) return showFeedback(PrintStops.UNLOCK_TO_FIND, PrintPill.FEEDBACK_MS)
         try {
+            if (phoneLocked()) ManyActivity.makeWayOverLock()
             startActivity(ManyActivity.intent(this))
         } catch (e: Exception) {
             Log.w(TAG, "Many: viewfinder did not open: ${e.javaClass.simpleName}")

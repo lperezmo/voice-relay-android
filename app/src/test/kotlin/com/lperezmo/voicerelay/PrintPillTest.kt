@@ -401,6 +401,25 @@ class PrintPillTest {
         assertEquals(1, other.used)
     }
 
+    @Test fun `a viewfinder opened unlocked runs into the lock screen's label limit once the phone locks`() {
+        val gate = PrintGate(LockedCanvas())
+        val t = (gate.openSnap(1_000L, locked = false) as PrintGate.Start.Go).ticket
+        repeat(7) { gate.shotEnded(gate.shoot(t, 1_100L, locked = false) as PrintGate.Shot.Go, went = true, photoSent = true, now = 1_100L) }
+        repeat(LockedCanvas.MAX_PRINTS) { gate.shotEnded(shot(gate, t, 1_200L), went = true, photoSent = true, now = 1_200L) }
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.UNLOCK_FOR_MORE), gate.shoot(t, 1_300L))
+    }
+
+    @Test fun `and into its photo limit, which a failed unlocked photo does not stretch`() {
+        val gate = PrintGate(LockedCanvas())
+        val t = (gate.openSnap(1_000L, locked = false) as PrintGate.Start.Go).ticket
+        val free = gate.shoot(t, 1_100L, locked = false) as PrintGate.Shot.Go
+        // No dish in any of them: each gives its label back, never its photo.
+        repeat(PrintGate.MAX_SNAPS) { gate.shotEnded(shot(gate, t, 1_200L), went = false, photoSent = true, now = 1_200L) }
+        gate.shotEnded(free, went = false, photoSent = false, now = 1_250L)
+        assertFalse(gate.snapsLeft())
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.UNLOCK_FOR_MORE), gate.shoot(t, 1_300L))
+    }
+
     @Test fun `an unlock lets Snap open again after the lock screen's labels ran out`() {
         val gate = PrintGate(LockedCanvas())
         repeat(LockedCanvas.MAX_PRINTS) { gate.finish(go(gate, 1_000L).ticket, went = true) }

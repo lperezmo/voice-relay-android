@@ -103,8 +103,8 @@ are off until you turn them on:
   open for the next dish: each photo gets its own label, in the order taken, a counter says how
   many were sent and the line at the top how the last label went; ✕, back or Done closes it.
   Nothing is printed when Claude sees no food or does not answer, and the photo is never saved.
-  The viewfinder closes by itself after a minute without a shot, every shot counts as a label,
-  and while locked at most 10 photos go to Claude before an unlock; once either runs out the shutter dims and
+  The viewfinder closes by itself after a minute without a shot, and while the
+  phone is locked every shot counts as a label and at most 10 photos go to Claude before an unlock; once either runs out the shutter dims and
   says "Unlock to print more". **Many** is for a few things at once (the day's groceries, a row
   of containers): one photo, then drag the box's corners around what to label so the rest of the
   picture (the condiment drawer behind) is left out, or tap Draw and trace around it with a finger

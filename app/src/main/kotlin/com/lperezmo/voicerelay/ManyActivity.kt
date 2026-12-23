@@ -112,7 +112,9 @@ class ManyActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
+        // Opened with the phone unlocked, the photo and the names must not turn up over the lock screen later.
+        setShowWhenLocked(locked)
+        current = this
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -913,11 +915,14 @@ class ManyActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         visible = false
+        // Left while unlocked (the screen can go off a while before the phone locks): what is kept stays behind the lock.
+        if (!locked) setShowWhenLocked(false)
         if (isChangingConfigurations || awaitingUnlock || stage == Stage.PRINTING) return
         if (stage == Stage.CAMERA || stage == Stage.DONE || locked) close(null)
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
         close(null)
         super.onDestroy()
     }
@@ -1060,6 +1065,18 @@ class ManyActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** The one Many there is, if any. Main thread only. */
+        private var current: ManyActivity? = null
+
+        /**
+         * Many was picked on the lock screen: one left behind it could not come up there, so it
+         * goes and a new one opens. One still printing is kept, and may show how that goes.
+         */
+        fun makeWayOverLock() {
+            val left = current ?: return
+            if (left.stage == Stage.PRINTING) left.setShowWhenLocked(true) else left.close(null)
+        }
+
         private const val TAG = "SnapMany"
         const val HINT_CAMERA = "Get everything to label in the picture, then tap the circle"
         const val HINT_CROP = "Drag the box's corners around what to label; the rest is left out"
