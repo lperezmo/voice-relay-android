@@ -223,8 +223,8 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("screenshot_pill", v).apply()
 
     /**
-     * A small Print pill under the Glyph pill, shown only while the phone is locked: one tap
-     * prints a fridge date label through Fridge Labels ([PrintPill]). On by default
+     * A small Print pill, under the Glyph pill on the lock screen and under the Screenshot pill
+     * once unlocked: a drawn V prints a fridge label through Fridge Labels ([PrintPill]). On by default
      * ([DEFAULT_PRINT_PILL]); it never shows unless Fridge Labels is installed.
      */
     var printPillEnabled: Boolean

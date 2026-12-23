@@ -10,15 +10,28 @@ class PrintPillTest {
 
     private fun shows(
         enabled: Boolean = true, installed: Boolean = true, hidden: Boolean = false, tucked: Boolean = false,
-        popups: Boolean = false, locked: Boolean = true,
+        popups: Boolean = false, locked: Boolean? = true,
     ) = PrintPill.shows(enabled, installed, hidden, tucked, popups, locked)
 
     @Test fun `it shows on the lock screen with the open cluster`() {
         assertTrue(shows())
     }
 
-    @Test fun `it never shows while the phone is unlocked`() {
-        assertFalse(shows(locked = false))
+    @Test fun `it shows unlocked too, but not while an unlock is still settling`() {
+        assertTrue(shows(locked = false))
+        assertFalse(shows(locked = null))
+        assertFalse(shows(locked = false, tucked = true))
+        assertFalse(shows(locked = false, hidden = true))
+        assertFalse(shows(locked = false, popups = true))
+        assertFalse(shows(locked = false, enabled = false))
+        assertFalse(shows(locked = false, installed = false))
+    }
+
+    @Test fun `the lock reads locked, unlocked, or in between just after an unlock`() {
+        assertEquals(true, PrintPill.lock(keyguardLocked = true, unlockSeen = false))
+        assertEquals(null, PrintPill.lock(keyguardLocked = true, unlockSeen = true))
+        assertEquals(false, PrintPill.lock(keyguardLocked = false, unlockSeen = false))
+        assertEquals(false, PrintPill.lock(keyguardLocked = false, unlockSeen = true))
     }
 
     @Test fun `it goes when the cluster tucks away, is hidden or opens a popup`() {
@@ -338,6 +351,90 @@ class PrintPillTest {
 
     @Test fun `the viewfinder's counter`() {
         assertEquals("3 sent", PrintStops.sent(3))
+    }
+
+    // --- unlocked: nothing is counted ---
+
+    @Test fun `unlocked, dates print past the lock screen's limit and count nothing`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        repeat(LockedCanvas.MAX_PRINTS * 2) {
+            val start = gate.start(1_000L, locked = false) as PrintGate.Start.Go
+            assertEquals(null, start.remaining)
+            assertEquals(PrintGate.Start.Busy, gate.start(1_001L, locked = false))
+            gate.finish(start.ticket, went = true)
+        }
+        assertEquals(0, allowance.used)
+        assertFalse(gate.spent)
+    }
+
+    @Test fun `unlocked, Snap keeps shooting past both limits`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = (gate.openSnap(1_000L, locked = false) as PrintGate.Start.Go).ticket
+        repeat(PrintGate.MAX_SNAPS * 2) {
+            val s = gate.shoot(t, 1_100L, locked = false) as PrintGate.Shot.Go
+            assertEquals(null, s.remaining)
+            gate.shotEnded(s, went = true, photoSent = true, now = 1_200L)
+        }
+        assertEquals(0, allowance.used)
+        assertTrue(gate.snapsLeft())
+    }
+
+    @Test fun `a print made unlocked that fails once the phone is locked gives nothing back`() {
+        val allowance = LockedCanvas()
+        val gate = PrintGate(allowance)
+        val t = (gate.openSnap(1_000L, locked = false) as PrintGate.Start.Go).ticket
+        val free = gate.shoot(t, 1_100L, locked = false) as PrintGate.Shot.Go
+        // The phone locks with the viewfinder open: the next shot counts.
+        shot(gate, t, 1_200L)
+        assertEquals(1, allowance.used)
+        gate.shotEnded(free, went = false, photoSent = false, now = 1_300L)
+        assertEquals(1, allowance.used)
+        assertEquals(LockedCanvas.MAX_PRINTS - 1, gate.shotsLeft())
+
+        val other = LockedCanvas()
+        val dates = PrintGate(other)
+        val date = dates.start(1_000L, locked = false) as PrintGate.Start.Go
+        other.onMatch(enabled = true, locked = true, action = com.lperezmo.voicerelay.glyph.Action.PrintDateLabel)
+        dates.finish(date.ticket, went = false)
+        assertEquals(1, other.used)
+    }
+
+    @Test fun `a viewfinder opened unlocked runs into the lock screen's label limit once the phone locks`() {
+        val gate = PrintGate(LockedCanvas())
+        val t = (gate.openSnap(1_000L, locked = false) as PrintGate.Start.Go).ticket
+        repeat(7) { gate.shotEnded(gate.shoot(t, 1_100L, locked = false) as PrintGate.Shot.Go, went = true, photoSent = true, now = 1_100L) }
+        repeat(LockedCanvas.MAX_PRINTS) { gate.shotEnded(shot(gate, t, 1_200L), went = true, photoSent = true, now = 1_200L) }
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.UNLOCK_FOR_MORE), gate.shoot(t, 1_300L))
+    }
+
+    @Test fun `and into its photo limit, which a failed unlocked photo does not stretch`() {
+        val gate = PrintGate(LockedCanvas())
+        val t = (gate.openSnap(1_000L, locked = false) as PrintGate.Start.Go).ticket
+        val free = gate.shoot(t, 1_100L, locked = false) as PrintGate.Shot.Go
+        // No dish in any of them: each gives its label back, never its photo.
+        repeat(PrintGate.MAX_SNAPS) { gate.shotEnded(shot(gate, t, 1_200L), went = false, photoSent = true, now = 1_200L) }
+        gate.shotEnded(free, went = false, photoSent = false, now = 1_250L)
+        assertFalse(gate.snapsLeft())
+        assertEquals(PrintGate.Shot.Refuse(PrintStops.UNLOCK_FOR_MORE), gate.shoot(t, 1_300L))
+    }
+
+    @Test fun `an unlock lets Snap open again after the lock screen's labels ran out`() {
+        val gate = PrintGate(LockedCanvas())
+        repeat(LockedCanvas.MAX_PRINTS) { gate.finish(go(gate, 1_000L).ticket, went = true) }
+        assertTrue(gate.openSnap(2_000L) is PrintGate.Start.Refuse)
+        assertTrue(gate.openSnap(2_000L, locked = false) is PrintGate.Start.Go)
+        assertFalse(gate.spent)
+    }
+
+    @Test fun `unlocked, the line does not talk of unlocking`() {
+        assertEquals("Printed a date label", PrintStops.result(LabelOutcome.Printed, null, null))
+        assertEquals("Sent “Pad Thai”, still printing", PrintStops.result(LabelOutcome.Pending, "Pad Thai", null))
+        assertEquals(
+            "Printer off: the label prints once it is on",
+            PrintStops.result(LabelOutcome.Held(auto = true, reason = "Printer not found"), null, null),
+        )
     }
 
     // --- what the line beside the button says ---

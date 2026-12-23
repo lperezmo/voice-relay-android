@@ -86,10 +86,11 @@ are off until you turn them on:
   a short line by the button says what was done. Android limits how often one can be taken
   (about one a second), and apps that block screenshots come out black. It hides while the phone
   is locked.
-- **Print pill on the lock screen** (on by default, shown only when Fridge Labels is installed):
-  with the phone locked, a small gold Print pill sits under the Glyph pill. A tap prints nothing
+- **Print pill** (on by default, shown only when Fridge Labels is installed): a small gold Print
+  pill, under the Screenshot pill, and under the Glyph pill on the lock screen. The limits below
+  (5 labels, 10 photos) are only for the locked phone; unlocked there are none. A tap prints nothing
   by itself: it opens a gold track, and a V drawn on it (dip, slide to a stop, rise) picks what
-  prints. **Date** prints a date label for now. **Snap** opens a viewfinder over the lock screen:
+  prints. **Date** prints a date label for now. **Snap** opens a viewfinder, over the lock screen too:
   point the phone at the food and tap the big circle (or press a volume key). The photo goes to
   Claude Haiku with your Anthropic key, which names the dish ("Chicken Tortilla Soup"), and the
   label prints with that name and the date and time the photo was taken. A packaged product that
@@ -102,8 +103,8 @@ are off until you turn them on:
   open for the next dish: each photo gets its own label, in the order taken, a counter says how
   many were sent and the line at the top how the last label went; ✕, back or Done closes it.
   Nothing is printed when Claude sees no food or does not answer, and the photo is never saved.
-  The viewfinder closes by itself after a minute without a shot, every shot counts as a label,
-  and at most 10 photos go to Claude before an unlock; once either runs out the shutter dims and
+  The viewfinder closes by itself after a minute without a shot, and while the
+  phone is locked every shot counts as a label and at most 10 photos go to Claude before an unlock; once either runs out the shutter dims and
   says "Unlock to print more". **Many** is for a few things at once (the day's groceries, a row
   of containers): one photo, then drag the box's corners around what to label so the rest of the
   picture (the condiment drawer behind) is left out, or tap Draw and trace around it with a finger
@@ -113,7 +114,7 @@ are off until you turn them on:
   food. The review shows the photo with numbered boxes and a row per item: switch it off, fix its name, set
   its copies (Fridge Labels prints at most 5 of one), see a real preview of the label from Fridge
   Labels (previews never print), and tap a row to see its box. "Print N labels" asks you to unlock
-  first, then sends them in order and says how each went; ✕ prints nothing. With the printer off,
+  first if the phone is locked, then sends them in order and says how each went; ✕ prints nothing. With the printer off,
   Fridge Labels keeps at most 10 labels, so a run that would not fit says "Turn the printer on
   first" instead of sending. Many's photo counts toward the 10 photos before an unlock, but not
   the 5 labels, since it prints only once you have unlocked. Snap and Many show only once
@@ -125,7 +126,7 @@ are off until you turn them on:
   way) says why and waits for you to tap Retry in Fridge Labels; either way it counts as printed. After a label goes out the pill shows a check and a gold line
   that drains for 2 seconds. It shares the lock screen's count with Glyph: 5 labels at most until
   you unlock, a print that fails or is cancelled is given back, and with none left it dims and
-  says to unlock. It never shows while the phone is unlocked. Labels go through Fridge Labels'
+  says to unlock. Labels go through Fridge Labels'
   print permission, which it gives only to apps signed with a key it trusts: if Voice Relay was
   installed before a Fridge Labels that trusts it, update Voice Relay or install it over itself
   (don't uninstall it first: that deletes its API keys). The Buttons tab says so.
@@ -716,6 +717,7 @@ its own page.
 | Notes for naming food | empty | Shown while the Print pill is on and Fridge Labels is installed. Hints sent to Claude with every Snap and Many photo, like "I never buy cheesecake", at most 500 characters. Kept in the app's normal settings, not with the keys. See [Privacy](PRIVACY.md). |
 | Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
 | Screenshot pill | on | A small pill under the Settings pill that opens the screenshot track: a drawn V takes a screenshot with no sound and no side buttons and saves it. The PC stop also hands it to Tidy Files, and the Claude stop to Phone Relay. Not shown while the phone is locked. |
+| Print pill | on | A small gold pill under the Screenshot pill (under the Glyph pill on the lock screen) that opens the print track: a drawn V prints a label through Fridge Labels. Shown only when Fridge Labels is installed. While the phone is locked it prints at most 5 labels until you unlock. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Brightness pill | off | See [Brightness pill](#brightness-pill). |

@@ -28,7 +28,7 @@
          release key (signature|knownSigner); granted only at install, so Voice Relay installed
          before such a Fridge Labels gets it when updated or installed over (not uninstalled). -->
     <uses-permission android:name="com.lperezmo.fridgelabels.permission.API" />
-    <!-- Print pill's Snap: the in-app viewfinder over the lock screen. Asked for in the app;
+    <!-- Print pill's Snap: the in-app viewfinder, over the lock screen too. Asked for in the app;
          photos stay in memory. Phones without a camera simply get no Snap. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
@@ -128,7 +128,7 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Snap, on the Print pill's track: a viewfinder that opens over the lock screen, takes one
+        <!-- Snap, on the Print pill's track: a viewfinder, over the lock screen too, that takes one
              photo into memory for Claude to name the dish, and closes. Not exported. -->
         <activity
             android:name=".SnapActivity"
