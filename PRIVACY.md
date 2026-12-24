@@ -99,9 +99,11 @@ opens the Claude app in voice mode (the Claude app then handles your speech unde
 With **Whistles** on, the same audio the wake word listener already hears is also checked for a
 whistle, in memory on the phone, and discarded as it goes. It opens no second recording, and it
 never opens the microphone by itself. When a whistle is heard, Voice Relay sends the Signs & Whistle
-app on the phone one word for its kind (rising, falling, long or short), never any audio. Nothing
-leaves the phone, and the logs note only that word. The setting shows only when Signs & Whistle is
-installed.
+app on the phone one word for its kind (rising, falling, long or short), never any audio. Voice Relay
+sends nothing about it off the phone. If you set a whistle in Signs & Whistle to start watching, that
+app answers so, and Voice Relay opens its screen, which turns on the camera for Signs & Whistle; Voice
+Relay itself gets no pictures. The logs note only the whistle's kind and whether that screen was
+opened. The setting shows only when Signs & Whistle is installed.
 
 ## Timers by voice (optional, off by default)
 

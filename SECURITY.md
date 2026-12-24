@@ -33,6 +33,9 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   A phrase you type is turned into phones on the phone, with a bundled dictionary.
   With **Whistles** on (off by default), the same audio is checked for whistles the same way, and
   only the whistle's kind goes to the Signs & Whistle app, by its exact package name.
+  If you set a whistle there to start watching, Voice Relay also opens that app's screen, which turns
+  on its camera. A whistle is not proof of who made it: anyone in earshot, or a speaker, can trigger
+  whatever you set it to do.
 - **Ask the Page sends only what you circle, or the whole screen when you ask for it.** Its images
   are your handwriting on black and, for each lit loop, the screen inside the loop with everything
   outside it black, or, when you tap the whole-screen button for that question, one picture of the
