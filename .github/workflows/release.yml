@@ -1,18 +1,20 @@
 # The whole release path, in one run, in this order so nothing is tagged until
 # the APK has passed its tests:
 #
-#   plan              semantic-release --dry-run decides whether the commits on
-#                     main warrant a release and which version; tags nothing.
-#   build             android-build.yml tests and builds this commit as that
-#                     version, signed.
-#   semantic-release  the real run: tags v<version>, commits the version and
-#                     CHANGELOG.md, and writes the GitHub release. It refuses a
-#                     version other than the one that was built.
-#   attach            puts the signed APK and the license notices on the release.
+#   plan    scripts/release.js --plan decides whether the commits on main
+#           warrant a release and which version; tags nothing.
+#   build   android-build.yml tests and builds this commit as that version,
+#           signed.
+#   tag     scripts/release.js --expect, the real run: commits the version and
+#           CHANGELOG.md, tags v<version>, and writes the GitHub release. It
+#           refuses a version other than the one that was built.
+#   attach  puts the signed APK and the license notices on the release.
+#
+# plan, build and tag all work on the same commit, the one that started the run.
 #
 # It is one workflow calling the other rather than two workflows chained on a
 # tag event: a tag created with GITHUB_TOKEN does not start another workflow
-# run, so an event-chained pipeline would silently stop after semantic-release.
+# run, so an event-chained pipeline would silently stop after the tag.
 name: release
 
 on:
@@ -21,11 +23,9 @@ on:
   workflow_dispatch:
 
 # The called workflow declares its own, narrower permissions. A caller can only
-# hand down the same or less, so the write scopes semantic-release and the
-# release upload need are granted here, plus actions: write so the attach job
-# can delete the Actions artifacts once the APK is on the release. No issues or
-# pull-requests scope: .releaserc.json turns off semantic-release's success
-# and failure comments, which are the only things that would write there.
+# hand down the same or less, so the write scope the tag and the
+# release upload need is granted here, plus actions: write so the attach job
+# can delete the Actions artifacts once the APK is on the release.
 permissions:
   contents: write
   actions: write
@@ -47,25 +47,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
 
+      # No packages are installed: the script needs only bun, git and gh.
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
 
-      - name: Install semantic-release
-        run: bun install --frozen-lockfile
-
-      # A dry run only analyzes the commits: no version commit, tag or release.
-      # Its verifyRelease step (scripts/release_plan.sh) reports the version;
-      # the outputs stay empty when nothing warrants a release, which skips
-      # everything below.
+      # Only reads the commits: no version commit, tag or release. The outputs
+      # stay empty when nothing warrants a release, which skips everything below.
       - name: Plan the release
         id: plan
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_PLAN: "1"
-        run: bunx --bun semantic-release --dry-run
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/release.js --plan
 
       # If main has moved on, the real run below would refuse to release this commit
       # after the build, wasting it. The run for the newer commit (queued behind this
@@ -107,7 +105,7 @@ jobs:
       release: true
     secrets: inherit
 
-  semantic-release:
+  tag:
     needs: [plan, build]
     runs-on: ubuntu-latest
     # A hung step must not run to the 6 hour default and burn Actions minutes.
@@ -119,28 +117,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
 
+      # No packages are installed: the script needs only bun, git and gh.
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install semantic-release
-        run: bun install --frozen-lockfile
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
 
       # Writes the version into app/build.gradle.kts and README.md
       # (scripts/set_version.sh), commits it with CHANGELOG.md, tags
-      # v<version>, publishes the GitHub release, and reports back through
-      # scripts/release_outputs.sh. EXPECTED_VERSION makes it stop before
-      # tagging if it would release anything but what was built. If main moved
-      # on since the plan, semantic-release does not release at all; the next
-      # run picks the commits up.
-      - name: Run semantic-release
+      # v<version> and publishes the GitHub release. --expect makes it stop
+      # before tagging if it would release anything but what was built. If main
+      # moved on since the plan, it releases nothing and leaves "published"
+      # empty; the next run picks the commits up.
+      - name: Commit the version, tag it and write the notes
         id: release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
-        run: bunx --bun semantic-release
+        run: bun scripts/release.js --expect "$EXPECTED_VERSION"
 
       - name: Summarize
         env:
@@ -151,12 +149,12 @@ jobs:
           if [ "$PUBLISHED" = "true" ]; then
             echo "Released v${VERSION}." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::semantic-release did not publish v${EXPECTED_VERSION} (main moved on?). The APK was built but not released."
+            echo "::warning::v${EXPECTED_VERSION} was not published (main moved on?). The APK was built but not released."
           fi
 
   attach:
-    needs: [build, semantic-release]
-    if: needs.semantic-release.outputs.published == 'true'
+    needs: [build, tag]
+    if: needs.tag.outputs.published == 'true'
     runs-on: ubuntu-latest
     # A hung step must not run to the 6 hour default and burn Actions minutes.
     timeout-minutes: 10
@@ -167,12 +165,12 @@ jobs:
           name: voice-relay-v${{ needs.build.outputs.version_name }}
           path: dist
 
-      # The GitHub release already exists (semantic-release wrote it and its
+      # The GitHub release already exists (the tag job wrote it and its
       # notes), so only the APK and the license notices are attached here.
       - name: Attach APK to release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
-          tag_name: v${{ needs.semantic-release.outputs.version }}
+          tag_name: v${{ needs.tag.outputs.version }}
           files: |
             dist/voice-relay-v${{ needs.build.outputs.version_name }}.apk
             dist/NOTICE
@@ -185,12 +183,12 @@ jobs:
             voice-relay-v${{ needs.build.outputs.version_name }}
             ${{ needs.build.outputs.sherpa_artifact }}
 
-  # semantic-release ran and chose not to publish (main moved on after all): the
+  # The tag job ran and chose not to publish (main moved on after all): the
   # signed build will never be attached, so do not leave it in Actions storage. A
-  # failed semantic-release run keeps the artifacts, so its jobs can be re-run.
+  # failed tag job keeps the artifacts, so its jobs can be re-run.
   cleanup:
-    needs: [build, semantic-release]
-    if: always() && needs.build.result == 'success' && needs.semantic-release.result == 'success' && needs.semantic-release.outputs.published != 'true'
+    needs: [build, tag]
+    if: always() && needs.build.result == 'success' && needs.tag.result == 'success' && needs.tag.outputs.published != 'true'
     runs-on: ubuntu-latest
     # A hung step must not run to the 6 hour default and burn Actions minutes.
     timeout-minutes: 5
