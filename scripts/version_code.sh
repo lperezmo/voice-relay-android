@@ -3,7 +3,7 @@
 #
 # Android only installs an update in place when its versionCode is higher than
 # the installed one, so versionCode must grow with every release. Deriving it
-# from the version makes it a pure function of what semantic-release decided,
+# from the version makes it a pure function of what scripts/release.js decided,
 # identical no matter which workflow or machine built it.
 #
 #   MAJOR * 1000000 + MINOR * 10000 + PATCH * 100

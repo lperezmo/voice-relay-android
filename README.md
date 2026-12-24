@@ -848,12 +848,24 @@ release (when signed with the same key), and the next release installs over it.
 
 CI builds and tests an unsigned APK for every pull request (`.github/workflows/android-build.yml`).
 Every merge to `main` runs `.github/workflows/release.yml`: a `feat:` or `fix:` commit cuts a
-version; `chore:`, `docs:`, `ci:` and `refactor:` commits do not. The order is: semantic-release
-works out the version in a dry run, the merged commit is tested and built as that version and
-signed, and only then does semantic-release tag it and write the GitHub release, to which the
+version; `chore:`, `docs:`, `ci:` and `refactor:` commits do not. The order is: `scripts/release.js`
+works out the version without changing anything, the merged commit is tested and built as that version and
+signed, and only then does the script tag it and write the GitHub release, to which the
 signed APK, `NOTICE` and `THIRD_PARTY_NOTICES.md` are attached. A failing test means no tag. Build artifacts are kept 3 days (30 for a release run, so its failed jobs can be re-run),
-and a release deletes its own artifacts once the APK is attached. `versionName` is `0.52.0`, and it is owned by semantic-release, so never edit it by
+and a release deletes its own artifacts once the APK is attached. `versionName` is `0.52.0`, and it is owned by `scripts/release.js`, so never edit it by
 hand. `versionCode` is derived from it by `scripts/version_code.sh`.
+
+The version comes from the commits on `main` since the last `v` tag. `fix:` and `perf:` make a
+patch, `feat:` a minor version, and a `!` before the colon or a line starting `BREAKING CHANGE:` a
+major one. GitHub's Revert button makes a patch, unless what it takes back was never released. A
+commit with `[skip release]` in its message does not count. The script writes `CHANGELOG.md`, sets
+the version, and pushes that commit and the tag together. It installs no packages, and only the
+release workflow on `main` can make it release. To see what the next release would be, from any
+clone with [Bun](https://bun.sh):
+
+```bash
+bun scripts/release.js --dry-run
+```
 
 See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 

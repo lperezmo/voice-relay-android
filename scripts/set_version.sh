@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# semantic-release "prepare" step: stamp the version it decided on into the
-# files that carry it. semantic-release owns the number; nothing in this repo
-# should ever be edited by hand to bump a version.
+# Stamp the version scripts/release.js decided on into the files that carry it.
+# release.js owns the number; nothing in this repo should ever be edited by hand
+# to bump a version.
 #
 # Usage: set_version.sh 0.4.0
 set -euo pipefail

@@ -1,7 +1,7 @@
 name: android-build
 
 on:
-  # main is owned by release.yml: when semantic-release (dry run) says the
+  # main is owned by release.yml: when scripts/release.js --plan says the
   # commits warrant a release, it calls this workflow (workflow_call) to test
   # and build that commit as the coming version, before anything is tagged.
   pull_request:
@@ -75,6 +75,19 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # The release script, against throwaway repositories: nothing is installed
+      # and nothing leaves the machine. Not in a release run, whose commit
+      # already passed this in its pull request.
+      - name: Set up Bun
+        if: github.event_name == 'pull_request'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - name: Release script tests
+        if: github.event_name == 'pull_request'
+        run: bun test tests
+
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
@@ -107,9 +120,9 @@ jobs:
           fi
           echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
-      # A release is built from the commit semantic-release is about to tag, before
+      # A release is built from the commit release.js is about to tag, before
       # its version commit exists, so the version goes in here the same way
-      # semantic-release's prepare step puts it in (app/build.gradle.kts, README).
+      # release.js puts it in (app/build.gradle.kts, README).
       - name: Stamp the release version
         if: env.IS_RELEASE == 'true'
         env:
