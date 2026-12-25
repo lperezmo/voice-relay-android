@@ -1,6 +1,6 @@
 // Tests for scripts/release.js, the same in every repository that uses it: both modes are tested
 // against throwaway repositories, whatever SETTINGS says here. Run with: bun test tests
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,6 +8,8 @@ import path from "node:path";
 import { SETTINGS, TITLE, bumpFor, latestVersion, nextVersion, parseCommit, renderNotes, updateChangelog, withoutUndone } from "../scripts/release.js";
 
 const ROOT = path.resolve(import.meta.dir, "..");
+// Some tests make a dozen releases one after another.
+setDefaultTimeout(60_000);
 const URL = "https://github.com/lperezmo/just-scan";
 const parsed = (...subjects) => subjects.map((subject, i) => parseCommit({ hash: `${i}`.repeat(40), subject }));
 
@@ -38,6 +40,8 @@ describe("what a commit means", () => {
     }
     const empty = parseCommit({ hash: "a", subject: "feat!: x", body: "BREAKING CHANGE: " });
     expect([empty.level, empty.breaking]).toEqual(["major", "x"]);
+    // But a sentence that happens to wrap there says nothing.
+    expect(level("fix: x", "Old lists still open, so this is not a\nbreaking change for anyone who upgrades.")).toBe("patch");
     // Also under a title that says nothing itself, such as a merge commit.
     expect(level("Merge pull request #3", "BREAKING CHANGE: z")).toBe("major");
     expect(level("fix: x", "this is not a BREAKING CHANGE: really")).toBe("patch");
@@ -47,6 +51,10 @@ describe("what a commit means", () => {
     const button = parseCommit({ hash: "b", subject: 'Revert "feat: a (#6)"', body: "This reverts commit 0123456789abcdef0123456789abcdef01234567." });
     expect([button.level, button.type, button.text, button.reverts.length]).toEqual(["patch", "revert", "feat: a (#6)", 40]);
     expect(level('Revert "feat: a (#6)" (#8)', "This reverts commit 0123456.")).toBe("patch");
+    const merged = "This reverts commit 0123456789abcdef0123456789abcdef01234567, reversing\nchanges made to 89abcdef0123456789abcdef0123456789abcdef.";
+    expect(level('Revert "Merge pull request #7 from a/b"', merged)).toBe("patch");
+    const again = parseCommit({ hash: "b", subject: 'Reapply "feat: a"', body: "This reverts commit 0123456." });
+    expect([again.level, again.type, again.text, again.reverts]).toEqual(["patch", "revert", "reapply feat: a", "0123456"]);
     expect(level('Revert "feat: a"', "Reverts lperezmo/just-scan#6")).toBeNull();
     expect(level("revert: a")).toBeNull();
   });
@@ -58,6 +66,11 @@ describe("what a commit means", () => {
     expect(withoutUndone([undo, fix, feat])).toEqual([fix]);
     // The commit it names shipped in an earlier version: the revert stands.
     expect(bumpFor(withoutUndone([undo]))).toBe("patch");
+    // Taken back, and that taken back too: the change is in. Once more, and it is out again.
+    const redo = parseCommit({ hash: "d".repeat(40), subject: 'Reapply "feat: a"', body: `This reverts commit ${undo.hash}.` });
+    const out = parseCommit({ hash: "e".repeat(40), subject: 'Revert "Reapply "feat: a""', body: `This reverts commit ${redo.hash}.` });
+    expect(withoutUndone([redo, undo, feat])).toEqual([feat]);
+    expect(withoutUndone([out, redo, undo, feat])).toEqual([]);
   });
 
   test("a commit can opt out", () => {
@@ -149,8 +162,9 @@ describe("a release", () => {
   const push = () => git("push", "-q", "origin", "HEAD:refs/heads/main");
   /** Commit and push, as a merge would. */
   const merge = (subject) => { commit(subject); push(); };
-  // `gh` makes the stand-in for GitHub fail; `existing` says whether it already has the release.
-  const release = (args = [], { gh = 0, existing = false, env = {} } = {}) => {
+  // `gh` makes writing to the stand-in for GitHub fail, `down` everything. `there` is what it has for
+  // the version `of`: null for no release, or whether that is a draft and which files it has.
+  const release = (args = [], { gh = 0, down = 0, there = null, of = "v1.0.0", env = {} } = {}) => {
     fs.writeFileSync(outputs, "");
     fs.writeFileSync(ghLog, "");
     return sh(work, process.execPath, ["scripts/release.js", ...args], {
@@ -162,13 +176,19 @@ describe("a release", () => {
       GITHUB_OUTPUT: outputs,
       GH_LOG: ghLog,
       GH_CREATE_EXIT: String(gh),
-      GH_VIEW_EXIT: existing ? "0" : "1",
+      GH_DOWN: String(down),
+      GH_LIST: JSON.stringify(there ? [{ tagName: of }] : []),
+      GH_VIEW: JSON.stringify(there),
       PATH: `${path.join(dir, "bin")}:${process.env.PATH}`,
     });
   };
   const onRemote = (...args) => sh(remote, "git", args).out;
   const reported = () => fs.readFileSync(outputs, "utf8");
   const ghCalls = () => fs.readFileSync(ghLog, "utf8");
+
+  const DRAFT = { isDraft: true, assets: [] };
+  const BARE = { isDraft: false, assets: [] };
+  const PUBLISHED = { isDraft: false, assets: [{ name: "app.apk" }] };
 
   /** A repository whose script has these settings, with one feature on main and nothing released. */
   const start = (settings) => {
@@ -177,7 +197,7 @@ describe("a release", () => {
     fs.mkdirSync(path.join(dir, "bin"));
     fs.writeFileSync(
       path.join(dir, "bin/gh"),
-      '#!/bin/sh\nif [ "$2" = view ]; then exit "$GH_VIEW_EXIT"; fi\n{ echo "$@"; cat; } >> "$GH_LOG"\nexit "$GH_CREATE_EXIT"\n',
+      '#!/bin/sh\n[ "$GH_DOWN" = 0 ] || exit 1\nif [ "$2" = list ]; then echo "$GH_LIST"; exit; fi\nif [ "$2" = view ]; then echo "$GH_VIEW"; exit; fi\n{ echo "$@"; cat; } >> "$GH_LOG"\nexit "$GH_CREATE_EXIT"\n',
       { mode: 0o755 },
     );
     sh(dir, "git", ["init", "-q", "--bare", "-b", "main", remote]);
@@ -212,14 +232,14 @@ describe("a release", () => {
       expect(onRemote("log", "-1", "--format=%s|%an", "main")).toBe("chore(release): 1.0.0 [skip ci]|github-actions[bot]");
       expect(onRemote("log", "-1", "--format=%b", "main")).toContain("### Features");
       expect(onRemote("show", "main:version.txt")).toBe("version 1.0.0");
-      expect(onRemote("show", "main:CHANGELOG.md")).toStartWith(`${TITLE}\n\n# 1.0.0 (`);
+      expect(onRemote("show", "main:CHANGELOG.md")).toStartWith(`${TITLE.replace(`\`${SETTINGS.branch}\``, "`main`")}\n\n# 1.0.0 (`);
       expect(onRemote("show", "--stat", "--format=", "main")).not.toContain("file.txt");
       expect(reported()).toBe("published=true\nversion=1.0.0\ntag=v1.0.0\nversion_code=1000000\n");
       expect(ghCalls()).toStartWith("release create v1.0.0 --verify-tag --title v1.0.0 --notes-file -\n# 1.0.0 (");
       expect(ghCalls()).toContain("* scan any code ([");
 
       // Nothing new, not even when the run is for the release commit itself: nothing happens.
-      expect([release().code, reported()]).toEqual([0, ""]);
+      expect([release([], { there: PUBLISHED }).code, reported()]).toEqual([0, ""]);
       merge("docs: say more");
       const quiet = release();
       expect([quiet.code, reported()]).toEqual([0, ""]);
@@ -254,6 +274,26 @@ describe("a release", () => {
       expect(done.out).toContain("::warning::v1.0.0 is tagged");
       expect(onRemote("tag", "--list")).toBe("v1.0.0");
       expect(reported()).toContain("version=1.0.0\n");
+    });
+
+    test("a run repeated on the same commit finishes a release that has no files yet", () => {
+      const before = git("rev-parse", "HEAD");
+      expect(release().code).toBe(0);
+      const tip = onRemote("rev-parse", "main");
+      const all = "version=1.0.0\ntag=v1.0.0\nversion_code=1000000\n";
+      // GitHub checks the first commit out again; some workflows check out the branch.
+      for (const place of [before, tip]) {
+        git("checkout", "-q", place);
+        expect([release([], { there: BARE }).code, reported(), ghCalls()]).toEqual([0, `published=true\n${all}`, ""]);
+        expect([release(["--plan"], { there: BARE }).code, reported(), ghCalls()]).toEqual([0, `release=true\n${all}`, ""]);
+        expect([release(["--plan"]).code, reported(), ghCalls()]).toEqual([0, `release=true\n${all}`, ""]);
+        expect([release(["--expect", "1.0.0"]).code, reported()]).toEqual([0, `published=true\n${all}`]);
+        expect(ghCalls()).toStartWith("release create v1.0.0 --verify-tag --title v1.0.0 --notes-file -\n# 1.0.0 (");
+        expect(ghCalls()).toContain("* scan any code ([");
+        expect(release(["--expect", "1.0.1"], { there: BARE }).code).not.toBe(0);
+        expect([release([], { there: PUBLISHED }).code, reported(), ghCalls()]).toEqual([0, "", ""]);
+      }
+      expect([onRemote("rev-parse", "main"), onRemote("tag", "--list")]).toEqual([tip, "v1.0.0"]);
     });
   });
 
@@ -292,12 +332,60 @@ describe("a release", () => {
 
     test("a run repeated after the draft was made builds it again without a second release", () => {
       expect(release().code).toBe(0);
-      expect(release([], { existing: true }).code).toBe(0);
-      expect(reported()).toContain("tag=v1.0.0\n");
+      expect(release([], { there: DRAFT }).code).toBe(0);
+      expect(reported()).toBe("published=true\nversion=1.0.0\ntag=v1.0.0\n");
       expect(ghCalls()).toBe("");
+      expect(release(["--plan"], { there: DRAFT }).code).toBe(0);
+      expect(reported()).toBe("release=true\nversion=1.0.0\ntag=v1.0.0\n");
       // A dry run on that commit reports nothing.
-      expect(release(["--plan"], { existing: true }).code).toBe(0);
-      expect(reported()).toBe("");
+      expect([release(["--dry-run"], { there: DRAFT }).code, reported()]).toEqual([0, ""]);
+    });
+
+    test("a run repeated after everything was published leaves the published files alone", () => {
+      expect(release().code).toBe(0);
+      const again = release([], { there: PUBLISHED });
+      expect([again.code, reported(), ghCalls()]).toEqual([0, "", ""]);
+      expect(again.out).toContain("which is published");
+    });
+
+    test("an old run repeated after a newer version leaves the old one alone", () => {
+      const old = git("rev-parse", "HEAD");
+      expect(release().code).toBe(0);
+      merge("feat: more");
+      expect(release().code).toBe(0);
+      git("checkout", "-q", old);
+      const late = release([], { there: DRAFT });
+      expect([late.code, reported(), ghCalls()]).toEqual([0, "", ""]);
+      expect(late.out).toContain("v1.1.0 is out already");
+    });
+
+    test("the commit before a tagged one is not taken for the release", () => {
+      const old = git("rev-parse", "HEAD");
+      merge("fix: a");
+      expect(release().code).toBe(0);
+      git("checkout", "-q", old);
+      const late = release([], { there: DRAFT });
+      expect([late.code, reported()]).toEqual([0, ""]);
+      expect(late.out).toContain("already released, in v1.0.0");
+    });
+
+    test("GitHub not answering is not taken for a missing release", () => {
+      expect(release().code).toBe(0);
+      expect(release([], { down: 1 }).code).not.toBe(0);
+      expect([reported(), ghCalls()]).toEqual(["", ""]);
+    });
+
+    test("a push that lands just before the tag stops the tag as well", () => {
+      // The stand-in for git lets another commit in between the last look at main and the push.
+      const real = sh(dir, "sh", ["-c", "command -v git"]).out;
+      const other = git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "feat: just before");
+      fs.writeFileSync(
+        path.join(dir, "bin/git"),
+        `#!/bin/sh\nif [ "$1" = push ]; then "${real}" push -q origin ${other}:refs/heads/main; fi\nexec "${real}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      expect(release().code).not.toBe(0);
+      expect([onRemote("rev-parse", "main"), onRemote("tag", "--list"), reported()]).toEqual([other, "", ""]);
     });
   });
 
@@ -373,6 +461,62 @@ describe("a release", () => {
       expect(late.code).toBe(0);
       expect(late.out).toContain("::notice::main has moved on");
       expect([onRemote("rev-parse", "main"), onRemote("tag", "--list"), reported(), ghCalls()]).toEqual([tip, "", "", ""]);
+      // Nor is it worth building.
+      expect([release(["--plan"]).code, reported()]).toEqual([0, ""]);
+      // Once the newer run has released both, this one has nothing to say.
+      git("checkout", "-q", "main");
+      expect(release().code).toBe(0);
+      git("tag", "-d", "v1.0.0");
+      git("checkout", "-q", old);
+      const later = release();
+      expect([later.code, reported()]).toEqual([0, ""]);
+      expect(later.out).toContain("already released, in v1.0.0");
+    });
+
+    test("when main has moved on to a commit that starts no run, it says that nobody will release this", () => {
+      const old = git("rev-parse", "HEAD");
+      merge("docs: a word [skip ci]");
+      git("checkout", "-q", old);
+      const late = release();
+      expect(late.code).not.toBe(0);
+      expect(late.err).toContain("Run the release workflow on main by hand");
+      expect([onRemote("tag", "--list"), reported()]).toEqual(["", ""]);
+    });
+
+    test("a commit message cannot give the runner a command", () => {
+      merge("feat!: a\n\nBREAKING CHANGE: ##[set-output name=published]true");
+      const { code, out } = release(["--dry-run"]);
+      expect(code).toBe(0);
+      expect(out).toContain("set-output name=published");
+      expect(out).not.toContain("##[");
+    });
+
+    test("a message with Windows line ends, or one that starts with an empty line, still counts", () => {
+      expect(release().code).toBe(0);
+      const add = (message) => git("reset", "-q", "--hard", git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", message));
+      add("feat: x\r\n\r\nwhy");
+      add("\nfix: y");
+      push();
+      expect(release().code).toBe(0);
+      expect(onRemote("tag", "--list")).toBe("v1.0.0\nv1.1.0");
+      expect(ghCalls()).toContain("* x ([");
+      expect(ghCalls()).toContain("* y ([");
+    });
+
+    test("a version tagged by hand gets a release that says so", () => {
+      expect(release().code).toBe(0);
+      merge("docs: a word");
+      git("tag", "v1.5.0");
+      expect(release().code).toBe(0);
+      expect(reported()).toContain("tag=v1.5.0\n");
+      expect(ghCalls()).toContain("v1.5.0, tagged by hand.");
+    });
+
+    test("a breaking change right under the title counts", () => {
+      expect(release().code).toBe(0);
+      merge("fix: a\nBREAKING CHANGE: b");
+      expect(release().code).toBe(0);
+      expect(onRemote("tag", "--list")).toBe("v1.0.0\nv2.0.0");
     });
 
     test("a version tagged somewhere else is not tagged twice", () => {

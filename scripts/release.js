@@ -14,7 +14,8 @@
 //
 // If the branch has moved on since this commit it releases nothing and says so: the run for the
 // newer commit releases both. Nothing is pushed before the tag, so a failure up to there leaves
-// nothing to undo.
+// nothing to undo. A run repeated on a commit whose release was tagged but never got its files
+// finishes that release, unless a newer version is out: that one has everything in it already.
 //
 // Usage, from the repo root with full history and tags:
 //   bun scripts/release.js --dry-run     say what would be released and change nothing
@@ -35,10 +36,17 @@ export const SETTINGS = {
 
 const HEADER = /^(\w*)(?:\((.*)\))?(!)?: (.*)$/;
 // "BREAKING CHANGE" or "BREAKING-CHANGE" starting a line of the body, also in a "* " list as a
-// squash merge writes it; what follows, up to the next empty line, is the note.
-const BREAKING_FOOTER = /^[\s|*]*BREAKING[ -]CHANGE(?:[:\s]+|$)((?:.*\S.*(?:\n|$))*)/im;
-// What git and GitHub's Revert button write. A bare "revert: x" names no commit and is not one.
-const REVERT = /^(?:Revert|revert:)\s"?([\s\S]+?)"?\s*This reverts commit (\w{7,40})\./i;
+// squash merge writes it; what follows, up to the next empty line, is the note. In small letters
+// it needs its colon: a sentence about a breaking change can happen to wrap right there.
+const BREAKING_FOOTERS = [
+  /^[\s|*]*BREAKING[ -]CHANGE(?:[:\s]+|$)((?:.*\S.*(?:\n|$))*)/m,
+  /^[\s|*]*BREAKING[ -]CHANGE:[:\s]*((?:.*\S.*(?:\n|$))*)/im,
+];
+// What git and GitHub's Revert button write, "Reapply" being git's revert of a revert. After a merge
+// commit's hash comes a comma. A bare "revert: x" names no commit and is not one.
+const REVERT = /^(Reapply|Revert|revert:)\s"?([\s\S]+?)"?\s*This reverts commit (\w{7,40})[.,]/i;
+// With one of these in the newest commit of a push, GitHub starts no workflow for it.
+const SKIPS_CI = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/i;
 const SKIP = /\[(skip release|release skip)\]/i;
 const SECTIONS = { feat: "Features", fix: "Bug Fixes", perf: "Performance Improvements", revert: "Reverts" };
 const BUMPS = {
@@ -52,12 +60,13 @@ export function parseCommit({ hash, subject, body = "" }) {
   if (SKIP.test(`${subject}\n${body}`)) return null;
   const revert = REVERT.exec(`${subject}\n\n${body}`);
   const header = HEADER.exec(subject);
-  const footer = BREAKING_FOOTER.exec(body);
+  const footer = BREAKING_FOOTERS.map((form) => form.exec(body)).find(Boolean);
   if (!revert && !header && !footer) return null;
 
   let type = "", scope = "", text = subject, reverts = "";
   if (revert) {
-    [type, text, reverts] = ["revert", revert[1].trim().split("\n")[0], revert[2]];
+    const title = revert[2].trim().split("\n")[0];
+    [type, text, reverts] = ["revert", /^reapply$/i.test(revert[1]) ? `reapply ${title}` : title, revert[3]];
   } else if (header) {
     [type, scope, text] = [header[1].toLowerCase(), header[2] || "", header[4]];
   }
@@ -68,10 +77,14 @@ export function parseCommit({ hash, subject, body = "" }) {
   return { hash, type, scope, text, breaking, level, reverts };
 }
 
-/** Without any commit that is taken back again before it was ever released, and without its revert. */
+/**
+ * Without any commit that is taken back again before it was ever released, and without its revert.
+ * Newest first, so that a revert which is itself taken back no longer takes anything back.
+ */
 export function withoutUndone(commits) {
   const undone = new Set();
   for (const revert of commits.filter((c) => c.reverts)) {
+    if (undone.has(revert.hash)) continue;
     const target = commits.find((c) => c.hash.startsWith(revert.reverts) && !undone.has(c.hash));
     if (target) undone.add(target.hash).add(revert.hash);
   }
@@ -145,14 +158,15 @@ const git = (...args) => run("git", args).out;
 /** Every commit on HEAD that is not in the last release, newest first. */
 function commitsSince(tag) {
   const range = tag ? [`${tag}..HEAD`] : ["HEAD"];
-  const out = git("log", "--format=%H%x1f%s%x1f%b%x1e", ...range);
+  const out = git("log", "--format=%H%x1f%B%x1e", ...range);
   return out
     .split("\x1e")
     .map((record) => record.replace(/^\n/, ""))
     .filter(Boolean)
     .map((record) => {
-      const [hash, subject, body] = record.split("\x1f");
-      return { hash, subject, body };
+      const [hash, message] = record.split("\x1f");
+      const [subject, ...body] = message.trimStart().split(/\r?\n/);
+      return { hash, subject, body: body.join("\n").trim() };
     });
 }
 
@@ -223,6 +237,54 @@ function commitVersion(version, notes) {
   );
 }
 
+/** Writes the GitHub release for a tag that is already pushed. */
+function publishNotes(version, notes) {
+  if (createRelease(version, notes)) return;
+  // The next job uploads to the draft, so without it the run must stop. Running it again
+  // finds the tag and writes the draft (unfinished, below).
+  if (SETTINGS.draft) throw new Error(`v${version} is tagged, but its GitHub release could not be written. Re-run this job.`);
+  console.log(`::warning::v${version} is tagged, but its GitHub release could not be written here.`);
+}
+
+/** Whether HEAD is the newest commit of the branch. If not, the run for the newest commit releases it. */
+function isTip(branch) {
+  const tip = git("ls-remote", "origin", `refs/heads/${branch}`).split(/\s/)[0];
+  if (tip === git("rev-parse", "HEAD")) return true;
+  git("fetch", "--quiet", "--tags", "origin", `refs/heads/${branch}`);
+  const released = git("tag", "--contains", "HEAD", "--list", "v*").split("\n")[0];
+  if (released) {
+    console.log(`::notice::this commit is already released, in ${released}.`);
+  } else if (SKIPS_CI.test(git("log", "-1", "--format=%B", tip))) {
+    throw new Error(`${branch} has moved on to ${tip.slice(0, 7)}, which asked for no workflow run, so nothing would release this. Run the release workflow on ${branch} by hand.`);
+  } else {
+    console.log(`::notice::${branch} has moved on to ${tip.slice(0, 7)}; the run for that commit releases this too.`);
+  }
+  return false;
+}
+
+/** Whether `version` is the release made from HEAD: its tag is here or, in mode "commit", on the commit made from here. */
+function isReleaseOfHead(version) {
+  if (!version || !git("tag", "--list", `v${version}`)) return false;
+  const places = git("rev-list", "--parents", "-1", `v${version}`).split(" ").slice(0, SETTINGS.mode === "commit" ? 2 : 1);
+  return places.includes(git("rev-parse", "HEAD"));
+}
+
+/** Whether a version tagged from this very commit still needs its GitHub release or its files, and how much of it is there. */
+function unfinished(version) {
+  const newest = latestVersion(git("tag", "--list", "v*").split("\n")).join(".");
+  if (newest !== version) {
+    console.log(`::notice::this commit is v${version}, and v${newest} is out already, with all of it in it.`);
+    return null;
+  }
+  // From the list, so that GitHub not answering stops the run instead of passing for "no release".
+  const releases = JSON.parse(run("gh", ["release", "list", "--limit", "100", "--json", "tagName"]).out);
+  if (!releases.some((release) => release.tagName === `v${version}`)) return { written: false };
+  const { isDraft, assets } = JSON.parse(run("gh", ["release", "view", `v${version}`, "--json", "isDraft,assets"]).out);
+  if (isDraft || !assets.length) return { written: true };
+  console.log(`::notice::this commit is v${version}, which is published. If a later job failed, use "Re-run failed jobs".`);
+  return null;
+}
+
 function main(argv) {
   const { dryRun, plan: planOnly, expect } = readArguments(argv);
   const { branch } = SETTINGS;
@@ -231,27 +293,41 @@ function main(argv) {
     throw new Error(`only the release workflow on ${branch} makes a release. To see what it would do: --dry-run`);
   }
   const { previous, version, bump, notes } = plan();
+  const tellsWorkflow = planOnly || !dryRun;
+  const check = (made) => {
+    if (expect && expect !== made) throw new Error(`expected v${expect}, but the commits now make v${made}.`);
+  };
+
+  // A run started again after the tag was pushed: finish that release instead of doing nothing.
+  const tagged = version ?? previous;
+  if (tellsWorkflow && isReleaseOfHead(tagged)) {
+    check(tagged);
+    const state = unfinished(tagged);
+    if (!state) return;
+    const outputs = describeVersion(tagged);
+    if (!planOnly && !state.written) publishNotes(tagged, notes ?? plan({ redo: tagged }).notes ?? `v${tagged}, tagged by hand.\n`);
+    console.log(`release.js: this commit is v${tagged}, which was never finished, so it is built and published again.`);
+    report({ [planOnly ? "release" : "published"]: "true", ...outputs });
+    return;
+  }
+
   const since = previous ? `since v${previous}` : "yet";
   if (!version) {
     console.log(`release.js: nothing that changes the app ${since}, so there is nothing to release.`);
-    if (!dryRun && SETTINGS.mode === "tag") resume(previous);
     return;
   }
-  console.log(`release.js: ${bump} release, ${previous ? `v${previous} -> ` : ""}v${version}\n\n${notes}`);
+  // The runner would take "##[...]" from a commit message as a command to itself.
+  const shown = notes.replaceAll("##[", "## [");
+  console.log(`release.js: ${bump} release, ${previous ? `v${previous} -> ` : ""}v${version}\n\n${shown}`);
 
   // Before anything is written: a version that cannot be built is never tagged.
   const outputs = describeVersion(version);
-  if (expect && expect !== version) throw new Error(`expected v${expect}, but the commits now make v${version}.`);
+  if (tellsWorkflow && !isTip(branch)) return;
+  check(version);
   if (git("tag", "--list", `v${version}`)) throw new Error(`v${version} is already tagged, on another commit.`);
   if (planOnly) report({ release: "true", ...outputs });
   if (dryRun) {
     console.log("release.js: dry run, nothing was changed.");
-    return;
-  }
-
-  const tip = git("ls-remote", "origin", `refs/heads/${branch}`).split(/\s/)[0];
-  if (tip !== git("rev-parse", "HEAD")) {
-    console.log(`::notice::${branch} has moved on to ${tip.slice(0, 7)}; the run for that commit releases this too.`);
     return;
   }
 
@@ -260,25 +336,8 @@ function main(argv) {
   // Together or not at all. In mode "tag" the branch is already there, and naming it makes the
   // push fail, tag and all, if someone else pushed in the meantime.
   git("push", "--atomic", "origin", `HEAD:refs/heads/${branch}`, `refs/tags/v${version}`);
-
-  if (!createRelease(version, notes)) {
-    // The next job uploads to the draft, so without it the run must stop. Running it again
-    // finds the tag and writes the draft (resume, below).
-    if (SETTINGS.draft) throw new Error(`v${version} is tagged, but its GitHub release could not be written. Re-run this job.`);
-    console.log(`::warning::v${version} is tagged, but its GitHub release could not be written here.`);
-  }
+  publishNotes(version, notes);
   report({ published: "true", ...outputs });
-}
-
-/** A run started again on a commit that is already tagged: finish that release instead of doing nothing. */
-function resume(version) {
-  if (!version || git("rev-parse", `v${version}^{commit}`) !== git("rev-parse", "HEAD")) return;
-  if (!run("gh", ["release", "view", `v${version}`, "--json", "tagName"], { allowFailure: true }).ok) {
-    const { notes } = plan({ redo: version });
-    if (!createRelease(version, notes)) throw new Error(`the GitHub release for v${version} could not be written.`);
-  }
-  console.log(`release.js: this commit is v${version}, so it is built and published again.`);
-  report({ published: "true", ...describeVersion(version) });
 }
 
 if (import.meta.main) {
