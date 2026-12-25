@@ -31,21 +31,27 @@ permissions:
   actions: write
 
 concurrency:
-  group: release
+  # One per branch: GitHub keeps a single waiting run in a group, so a run started by hand on
+  # another branch would otherwise push the one waiting for this branch out.
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   plan:
+    # "Run workflow" can name any branch; only main makes releases.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # A hung step must not run to the 6 hour default and burn Actions minutes.
     timeout-minutes: 10
     outputs:
-      release: ${{ steps.current.outputs.current == 'true' && steps.plan.outputs.release || '' }}
+      release: ${{ steps.plan.outputs.release }}
       version: ${{ steps.plan.outputs.version }}
       version_code: ${{ steps.plan.outputs.version_code }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -57,40 +63,24 @@ jobs:
         with:
           bun-version: "1.5.0"
 
-      # Only reads the commits: no version commit, tag or release. The outputs
-      # stay empty when nothing warrants a release, which skips everything below.
+      # Only reads: no version commit, tag or release. The outputs stay empty, which skips
+      # everything below, when nothing warrants a release or when main has moved on (the run
+      # queued for the newer commit releases both).
       - name: Plan the release
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/release.js --plan
 
-      # If main has moved on, the real run below would refuse to release this commit
-      # after the build, wasting it. The run for the newer commit (queued behind this
-      # one) releases everything instead.
-      - name: Check main has not moved on
-        id: current
-        if: steps.plan.outputs.release == 'true'
-        run: |
-          HEAD=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$HEAD" = "$GITHUB_SHA" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::main is now at ${HEAD}, not ${GITHUB_SHA}; the newer run releases it."
-          fi
-
       - name: Summarize
         env:
           RELEASE: ${{ steps.plan.outputs.release }}
-          CURRENT: ${{ steps.current.outputs.current }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          if [ "$RELEASE" = "true" ] && [ "$CURRENT" != "true" ]; then
-            echo "No release from this run: main moved on, and the newer run releases v${VERSION} or later." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$RELEASE" = "true" ]; then
+          if [ "$RELEASE" = "true" ]; then
             echo "Planned v${VERSION}: building and testing it before tagging." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "No release: nothing since the last tag warrants a version bump." >> "$GITHUB_STEP_SUMMARY"
+            echo "No release from this run; the step that planned it says why." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   # Tests and the signed APK, for exactly the commit that will be tagged.
@@ -115,7 +105,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -171,6 +161,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           tag_name: v${{ needs.tag.outputs.version }}
+          # GitHub decides which release is the latest, so repeating an old run cannot take that from a newer one.
+          make_latest: legacy
           files: |
             dist/voice-relay-v${{ needs.build.outputs.version_name }}.apk
             dist/NOTICE
