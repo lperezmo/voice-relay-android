@@ -230,8 +230,8 @@ collect screen content for analytics, or perform background automation.
 
 The built-in Glyph canvas lets a shape open any app, so the app can see the list of installed apps
 that have a launcher icon (a package-visibility query for launcher activities), and checks whether
-a few specific apps its actions and the screenshot track hand off to are installed (Glyph, Phone
-Relay, Tidy Files, Fridge Labels and the Claude app). The list is read on the phone, when you pick an app for a shape or a shape opens
+a few specific apps its actions, the screenshot track and the Stuff pill hand off to are installed (Glyph, Phone
+Relay, Tidy Files, Fridge Labels, Where Is My Stuff and the Claude app). The list is read on the phone, when you pick an app for a shape or a shape opens
 one, and is never sent anywhere or logged.
 
 ## Input Method (the arrows keyboard)

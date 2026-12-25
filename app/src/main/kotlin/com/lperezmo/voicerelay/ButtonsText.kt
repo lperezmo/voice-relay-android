@@ -74,10 +74,12 @@ object ButtonsText {
             "While locked, ${LockedCanvas.MAX_PRINTS} at most until you unlock, and Many prints after you unlock."
     }
 
-    fun stuffPill(on: Boolean, installed: Boolean): String = when {
+    /** [camera]: the installed Where Is My Stuff has the camera screen the pill opens; an older one is opened as an app. */
+    fun stuffPill(on: Boolean, installed: Boolean, camera: Boolean): String = when {
         !on -> "Off. A pill that opens ${Stuff.APP}'s camera, to photograph your things."
         !installed -> "On, but ${Stuff.APP} is not installed, so it does not show."
-        else -> "Under the button, below the Print pill, on the lock screen too. One tap opens ${Stuff.APP}'s camera to photograph your things."
+        !camera -> "Under the button. One tap opens ${Stuff.APP}. Update it and the tap opens its camera, on the lock screen too."
+        else -> "Under the button, on the lock screen too. One tap opens ${Stuff.APP}'s camera to photograph your things."
     }
 
     const val FOOD_NOTES = "Notes for naming food"

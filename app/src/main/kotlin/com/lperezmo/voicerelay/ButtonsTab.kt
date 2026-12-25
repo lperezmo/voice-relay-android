@@ -219,7 +219,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
         foodNotesRow.sub(ButtonsText.foodNotes(settings.foodNotes))
 
         stuffPillRow.switch.isChecked = settings.stuffPillEnabled
-        stuffPillRow.sub(ButtonsText.stuffPill(settings.stuffPillEnabled, StuffPill.installed(activity)))
+        stuffPillRow.sub(ButtonsText.stuffPill(settings.stuffPillEnabled, StuffPill.installed(activity), StuffPill.cameraAnswers(activity)))
 
         volumeRow.switch.isChecked = settings.volumePillEnabled
         volumeRow.sub(ButtonsText.volumePill(settings.volumePillEnabled))

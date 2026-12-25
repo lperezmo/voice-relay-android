@@ -1180,6 +1180,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun openStuffCamera() {
         if (destroyed) return
         touched()
+        val now = SystemClock.uptimeMillis()
+        if (!Stuff.tapCounts(now, stuffOpenedAt)) return
         // Not in the moment after an unlock while the keyguard still reads locked.
         val locked = printLock() ?: return
         pills.hidePopups()
@@ -1197,9 +1199,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** When the Stuff pill last opened something ([SystemClock.uptimeMillis]), or 0 for never. */
+    private var stuffOpenedAt = 0L
+
     /** True when [intent] was started. */
     private fun startStuff(intent: Intent): Boolean = try {
         startActivity(intent)
+        stuffOpenedAt = SystemClock.uptimeMillis()
         true
     } catch (e: Exception) {
         Log.w(TAG, "Stuff pill: did not open: ${e.javaClass.simpleName}")

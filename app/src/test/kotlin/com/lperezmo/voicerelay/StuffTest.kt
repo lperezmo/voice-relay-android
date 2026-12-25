@@ -61,6 +61,15 @@ class StuffTest {
         assertEquals(Stuff.Way.NOTHING, Stuff.way(cameraAnswers = false, appOpens = false, locked = true))
     }
 
+    @Test fun `a second tap right after one that opened something does nothing`() {
+        assertTrue(Stuff.tapCounts(now = 5000, openedAt = 0))
+        assertFalse(Stuff.tapCounts(now = 5000, openedAt = 5000))
+        assertFalse(Stuff.tapCounts(now = 5000 + Stuff.REOPEN_GUARD_MS - 1, openedAt = 5000))
+        assertTrue(Stuff.tapCounts(now = 5000 + Stuff.REOPEN_GUARD_MS, openedAt = 5000))
+        // A clock that started over never locks the pill.
+        assertTrue(Stuff.tapCounts(now = 100, openedAt = 5000))
+    }
+
     @Test fun `it asks for the camera screen the way Where Is My Stuff names it`() {
         assertEquals("com.lperezmo.wims", Stuff.PKG)
         assertEquals("com.lperezmo.wims.action.CAPTURE", Stuff.CAPTURE_ACTION)

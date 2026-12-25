@@ -212,10 +212,9 @@ class StuffPill(
     }
 
     companion object {
-        /** Whether Where Is My Stuff is installed. */
+        /** Whether Where Is My Stuff is installed, and not turned off. */
         fun installed(context: Context): Boolean = try {
-            context.packageManager.getPackageInfo(Stuff.PKG, 0)
-            true
+            context.packageManager.getApplicationInfo(Stuff.PKG, 0).enabled
         } catch (_: PackageManager.NameNotFoundException) {
             false
         }

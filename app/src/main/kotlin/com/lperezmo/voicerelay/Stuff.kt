@@ -20,6 +20,11 @@ object Stuff {
     const val UNLOCK_FIRST = "Unlock the phone first. This $APP has no lock screen camera yet"
     const val NOT_OPENED = "$APP did not open"
     const val FEEDBACK_MS = 2500L
+    /** After a tap opened something the pill takes no other for this long: a double tap opens one camera. */
+    const val REOPEN_GUARD_MS = 1000L
+
+    /** Whether a tap at [now] counts, the last one that opened something being at [openedAt] (0 for none). */
+    fun tapCounts(now: Long, openedAt: Long): Boolean = openedAt <= 0L || now < openedAt || now - openedAt >= REOPEN_GUARD_MS
 
     /** What a tap on the pill does. */
     enum class Way {

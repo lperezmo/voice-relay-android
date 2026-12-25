@@ -298,8 +298,8 @@ class PillLayoutTest {
     }
 
     @Test fun `the link pills stay on the screen`() {
-        // Settings, Screenshot, Print and the target: the fourth is the last.
-        val top = layout.linkTop(layout.drawnBelow(glyphShown = true), 3)
+        // Settings, Screenshot, Print, Stuff and the target: the fifth is the last.
+        val top = layout.linkTop(layout.drawnBelow(glyphShown = true), 4)
         assertEquals(600 - linkH, layout.linkPill(300, 560, linkW, linkH, top, 400, 600).y)
         assertEquals(0, layout.linkPill(0, 300, linkW, linkH, top, 400, 600).x)
         assertEquals(400 - linkW, layout.linkPill(400 - 40, 300, linkW, linkH, top, 400, 600).x)
@@ -389,7 +389,7 @@ class PillLayoutTest {
     }
 
     @Test fun `with its room in the button's bounds the Stuff pill stays on the screen, locked or not`() {
-        // Every pill on: Stuff is fourth of five link pills, and under the Glyph and Print pills when locked.
+        // Stuff as the fourth link pill, and under the Glyph and Print pills when locked, with the room it asks for.
         val under = layout.drawnBelow(glyphShown = true)
         val linkTop = layout.linkTop(under, 3)
         val locked = layout.stuffUnder(under, printH, printShown = true)
