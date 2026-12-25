@@ -45,6 +45,8 @@ const BREAKING_FOOTERS = [
 // What git and GitHub's Revert button write, "Reapply" being git's revert of a revert. After a merge
 // commit's hash comes a comma. A bare "revert: x" names no commit and is not one.
 const REVERT = /^(Reapply|Revert|revert:)\s"?([\s\S]+?)"?\s*This reverts commit (\w{7,40})[.,]/i;
+// In a squashed pull request, a line of its own for each commit.
+const SQUASHED = /^\* (\w+)(?:\([^)]*\))?!?: /gm;
 // With one of these in the newest commit of a push, GitHub starts no workflow for it.
 const SKIPS_CI = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/i;
 const SKIP = /\[(skip release|release skip)\]/i;
@@ -74,7 +76,11 @@ export function parseCommit({ hash, subject, body = "" }) {
   const isBreaking = Boolean(footer || (header && header[3]));
   const breaking = isBreaking ? (footer && footer[1].trim().replace(/\s*\n\s*/g, " ")) || text : "";
   const level = isBreaking ? "major" : revert ? "patch" : Object.hasOwn(BUMPS, type) ? BUMPS[type] : null;
-  return { hash, type, scope, text, breaking, level, reverts };
+  // A squashed revert can hold a fix or a breaking change as well, or take back a second change.
+  const isReleasing = ([, name]) => Object.hasOwn(BUMPS, name.toLowerCase());
+  const doesMore = Boolean(revert) &&
+    (isBreaking || `${subject}\n${body}`.match(/This reverts commit \w{7,40}/gi).length > 1 || [...body.matchAll(SQUASHED)].some(isReleasing));
+  return { hash, type, scope, text, breaking, level, reverts, doesMore };
 }
 
 /**
@@ -82,6 +88,7 @@ export function parseCommit({ hash, subject, body = "" }) {
  * Newest first. However often a change was taken back and put back, only its first and last commit count:
  * if both leave it in, or both leave it out, the first one says what happened; if not, nothing did.
  * `earlier` holds the reverts already released, which tell what a newer one is about.
+ * A revert that does more than that always stays.
  */
 export function withoutUndone(commits, earlier = []) {
   const known = [...commits, ...earlier];
@@ -91,12 +98,12 @@ export function withoutUndone(commits, earlier = []) {
     let [change, isIn, at] = [commit.hash, true, commit];
     while (at?.reverts) {
       const { reverts } = at;
-      at = known.find((c) => c.hash.startsWith(reverts));
+      at = known.slice(known.indexOf(at) + 1).find((c) => c.hash.startsWith(reverts));
       [change, isIn] = [at?.hash ?? reverts, !isIn];
     }
     chains.set(change, [...(chains.get(change) ?? []), { commit, isIn }]);
   }
-  const kept = new Set();
+  const kept = new Set(commits.filter((c) => c.doesMore));
   for (const chain of chains.values()) {
     if (chain[0].isIn === chain.at(-1).isIn) kept.add(chain.at(-1).commit);
   }
@@ -157,7 +164,7 @@ export function updateChangelog(old, notes) {
 }
 
 function run(command, args, { input, allowFailure = false } = {}) {
-  const done = spawnSync(command, args, { input, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] });
+  const done = spawnSync(command, args, { input, encoding: "utf8", maxBuffer: Infinity, stdio: ["pipe", "pipe", "inherit"] });
   if (done.error) throw done.error;
   if (done.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} failed (exit ${done.status})`);
@@ -167,9 +174,10 @@ function run(command, args, { input, allowFailure = false } = {}) {
 
 const git = (...args) => run("git", args).out;
 
-/** What the commits that `git log` lists for these arguments mean for a release, newest first. */
+/** What the commits that `git log` lists for these arguments mean for a release, newest first.
+ * By default git goes by date, which can put a commit before its own revert. --topo-order never does. */
 function readCommits(...args) {
-  const out = git("log", "--format=%H%x1f%B%x1e", ...args);
+  const out = git("log", "--topo-order", "--format=%H%x1f%B%x1e", ...args);
   return out
     .split("\x1e")
     .map((record) => record.replace(/^\n/, ""))
