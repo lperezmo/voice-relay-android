@@ -124,6 +124,26 @@ describe("what a commit means", () => {
     const undoFeat = parseCommit({ hash: c, subject: 'Revert "feat: a"', body: `This reverts commit ${a}.` });
     const undoOld = parseCommit({ hash: d, subject: 'Revert "fix: old"', body: "This reverts commit 1234567." });
     expect(withoutUndone([undoOld, undoFeat, fix, feat])).toEqual([undoOld, fix]);
+    // Two changes from earlier versions, taken back: both reverts stand.
+    const undoOlder = parseCommit({ hash: "e".repeat(40), subject: 'Revert "fix: older"', body: "This reverts commit 7654321." });
+    expect(withoutUndone([undoOlder, undoOld])).toEqual([undoOlder, undoOld]);
+    // A hash may be written short.
+    const short = parseCommit({ hash: "f".repeat(40), subject: 'Revert "feat: a"', body: `This reverts commit ${a.slice(0, 7)}.` });
+    expect(withoutUndone([short, feat])).toEqual([]);
+  });
+
+  test("a squashed revert that also fixes something, or takes back a second change, is still released", () => {
+    const [a, b] = ["a", "b"].map((letter) => letter.repeat(40));
+    const feat = parseCommit({ hash: a, subject: "feat: a (#1)" });
+    const squash = (rest) =>
+      parseCommit({ hash: b, subject: 'Revert "feat: a (#1)" (#2)', body: `* Revert "feat: a (#1)"\n\nThis reverts commit ${a}.\n\n${rest}` });
+    for (const rest of ["* fix: crash on start", "* fix(ui): crash", '* Revert "fix: old"\n\nThis reverts commit 1234567.']) {
+      expect(bumpFor(withoutUndone([squash(rest), feat]))).toBe("patch");
+    }
+    expect(withoutUndone([squash("* docs: say so"), feat])).toEqual([]);
+    expect(bumpFor(withoutUndone([squash("* refactor!: drop old lists\n\nBREAKING CHANGE: lists are gone"), feat]))).toBe("major");
+    // All of it in the title is unusual, and no trouble.
+    expect(parseCommit({ hash: b, subject: `Revert "feat: a" This reverts commit ${a}.` }).reverts).toBe(a);
   });
 
   test("a commit can opt out", () => {
@@ -523,6 +543,30 @@ describe("a release", () => {
       push();
       expect(release().out).toContain("nothing to release");
       expect(onRemote("tag", "--list")).toBe("v1.0.0\nv1.0.1");
+    });
+
+    test("a merged branch whose dates are out of order does not lose a feature", () => {
+      expect(release().code).toBe(0);
+      const at = (seconds, ...args) => {
+        const date = `${1893456000 + seconds} +0000`;
+        const done = sh(work, "git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date });
+        expect(done.code).toBe(0);
+      };
+      // The feature's clock ran ahead, so by date it comes after the commits that take it back and put it back.
+      fs.appendFileSync(path.join(work, "file.txt"), "x\n");
+      at(60, "commit", "-qam", "feat: x");
+      git("checkout", "-q", "-b", "side");
+      at(0, "revert", "--no-edit", "HEAD");
+      at(1, "revert", "--no-edit", "HEAD");
+      git("checkout", "-q", "main");
+      fs.writeFileSync(path.join(work, "other.txt"), "c\n");
+      git("add", "-A");
+      at(61, "commit", "-qm", "docs: c");
+      at(62, "merge", "-q", "--no-ff", "-m", "Merge side", "side");
+      push();
+      expect(release().code).toBe(0);
+      expect(onRemote("tag", "--list")).toBe("v1.0.0\nv1.1.0");
+      expect(ghCalls()).toContain("### Features\n\n* x ([");
     });
 
     test("a type the settings add makes a patch", () => {
