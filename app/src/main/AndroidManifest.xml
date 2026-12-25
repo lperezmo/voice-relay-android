@@ -54,6 +54,8 @@
         </intent>
         <package android:name="com.lperezmo.phonerelay" />
         <package android:name="com.lperezmo.fridgelabels" />
+        <!-- Stuff pill: is Where Is My Stuff installed, and does its camera screen answer. -->
+        <package android:name="com.lperezmo.wims" />
         <!-- Screenshot track: the PC stop shows when Tidy Files' "Send to Desktop" answers
              (the Claude stop asks Phone Relay, above). -->
         <package android:name="com.lperezmo.tidyfiles" />

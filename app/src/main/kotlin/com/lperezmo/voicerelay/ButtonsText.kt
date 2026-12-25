@@ -74,6 +74,12 @@ object ButtonsText {
             "While locked, ${LockedCanvas.MAX_PRINTS} at most until you unlock, and Many prints after you unlock."
     }
 
+    fun stuffPill(on: Boolean, installed: Boolean): String = when {
+        !on -> "Off. A pill that opens ${Stuff.APP}'s camera, to photograph your things."
+        !installed -> "On, but ${Stuff.APP} is not installed, so it does not show."
+        else -> "Under the button, below the Print pill, on the lock screen too. One tap opens ${Stuff.APP}'s camera to photograph your things."
+    }
+
     const val FOOD_NOTES = "Notes for naming food"
 
     /** The notes row's line: the notes' start, or what they are for when there are none. */

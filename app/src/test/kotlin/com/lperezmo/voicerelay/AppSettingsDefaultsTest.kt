@@ -68,4 +68,9 @@ class AppSettingsDefaultsTest {
         // Luis asked for a one-tap date label on the lock screen; it shows only where Fridge Labels is installed
         assertTrue(AppSettings.DEFAULT_PRINT_PILL)
     }
+
+    @Test fun `the Stuff pill is on by default`() {
+        // Luis asked for it under the Print pill; it shows only where Where Is My Stuff is installed
+        assertTrue(AppSettings.DEFAULT_STUFF_PILL)
+    }
 }

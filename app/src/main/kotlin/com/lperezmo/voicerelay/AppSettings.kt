@@ -231,6 +231,15 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("print_pill", DEFAULT_PRINT_PILL)
         set(v) = prefs.edit().putBoolean("print_pill", v).apply()
 
+    /**
+     * A small Stuff pill right under the Print pill, locked or not: a tap opens the camera of
+     * Where Is My Stuff ([StuffPill]). On by default ([DEFAULT_STUFF_PILL]); it never shows unless
+     * Where Is My Stuff is installed.
+     */
+    var stuffPillEnabled: Boolean
+        get() = prefs.getBoolean("stuff_pill", DEFAULT_STUFF_PILL)
+        set(v) = prefs.edit().putBoolean("stuff_pill", v).apply()
+
     /** Snap many's crop screen draws an outline (true) or drags a box (false): the last one picked there. */
     var manyDraw: Boolean
         get() = prefs.getBoolean("many_draw", false)
@@ -450,6 +459,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_SETTINGS_PILL = true
         const val DEFAULT_SCREENSHOT_PILL = true
         const val DEFAULT_PRINT_PILL = true
+        const val DEFAULT_STUFF_PILL = true
         const val DEFAULT_TIMER_SAY_STOP = true
         const val DEFAULT_TIMER_MODEL = "claude-sonnet-5-6"
         const val DEFAULT_KEEP_RECENT = false

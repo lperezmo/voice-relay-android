@@ -344,6 +344,72 @@ class PillLayoutTest {
         assertEquals(400 - printW, layout.printPill(400 - 56, 300, printW, printH, under, 400, 600).x)
     }
 
+    @Test fun `the Stuff pill sits a gap under the Print pill on the lock screen, clear of its drawn pill`() {
+        val printBody = PillLayout.PRINT_PILL_H_DP.toInt()
+        for (glyph in listOf(true, false)) {
+            val under = layout.drawnBelow(glyphShown = glyph)
+            for (x in listOf(8, 336)) {
+                val print = layout.printPill(x, 500, printW, printH, under, 400, 2000)
+                val printBottom = print.y + (printH + printBody) / 2
+                // What it sits under is where the Print pill's drawn pill ends.
+                assertEquals(printBottom, 556 + layout.printDrawnBelow(under, printH))
+                val stuff = layout.printPill(x, 500, printW, printH, layout.stuffUnder(under, printH, printShown = true), 400, 2000)
+                // Centred on the button's column like the Print pill, on either side of the screen.
+                assertEquals(print.x, stuff.x)
+                assertEquals(printBottom + PillLayout.PILL_GAP_DP, stuff.y + (printH - printBody) / 2)
+                // Its window starts no higher than where the Print pill's drawn pill ends, so a tap on Print stays Print's.
+                assertTrue(stuff.y >= printBottom)
+                assertEquals(stuff.y + printH - 556, layout.printBelow(layout.stuffUnder(under, printH, printShown = true), printH))
+            }
+        }
+    }
+
+    @Test fun `with no Print pill the Stuff pill takes its place on the lock screen`() {
+        for (glyph in listOf(true, false)) {
+            val under = layout.drawnBelow(glyphShown = glyph)
+            assertEquals(under, layout.stuffUnder(under, printH, printShown = false))
+            assertEquals(
+                layout.printPill(336, 500, printW, printH, under, 400, 2000),
+                layout.printPill(336, 500, printW, printH, layout.stuffUnder(under, printH, printShown = false), 400, 2000),
+            )
+        }
+    }
+
+    @Test fun `unlocked, the Stuff pill is the link pill a gap under Print, and the target one under that`() {
+        val underGlyph = layout.drawnBelow(glyphShown = true)
+        for (x in listOf(8, 336)) {
+            // Settings, Screenshot, Print, Stuff, the target.
+            val spots = (0..4).map { layout.linkPill(x, 500, linkW, linkH, layout.linkTop(underGlyph, it), 400, 2000) }
+            val tops = spots.map { it.y + (linkH - body) / 2 }
+            assertEquals(tops[2] + body + PillLayout.LINK_GAP_DP, tops[3])
+            assertEquals(tops[3] + body + PillLayout.LINK_GAP_DP, tops[4])
+            // One column: every link pill shares the same sides.
+            assertEquals(1, spots.map { it.x }.toSet().size)
+        }
+    }
+
+    @Test fun `with its room in the button's bounds the Stuff pill stays on the screen, locked or not`() {
+        // Every pill on: Stuff is fourth of five link pills, and under the Glyph and Print pills when locked.
+        val under = layout.drawnBelow(glyphShown = true)
+        val linkTop = layout.linkTop(under, 3)
+        val locked = layout.stuffUnder(under, printH, printShown = true)
+        val room = maxOf(layout.printBelow(locked, printH), layout.linkBelow(linkTop, printH))
+        for ((w, h) in screens) {
+            val below = maxOf(layout.below(true, true), room)
+            val lowest = BubbleBounds(0, 0, w, h, 56, layout.above(true, true), below).clampY(h)
+            for (x in docks(w)) {
+                val onLock = layout.printPill(x, lowest, printW, printH, locked, w, h)
+                assertEquals(lowest + 56 + layout.printBelow(locked, printH) - printH, onLock.y)
+                assertTrue(onLock.y + printH <= h)
+                assertTrue(onLock.x >= 0 && onLock.x + printW <= w)
+                val open = layout.linkPill(x, lowest, linkW, printH, linkTop, w, h)
+                assertEquals(lowest + 56 + layout.linkBelow(linkTop, printH) - printH, open.y)
+                assertTrue(open.y + printH <= h)
+                assertTrue(open.x >= 0 && open.x + linkW <= w)
+            }
+        }
+    }
+
     @Test fun `every pill is 20 tall, and the pills over and under the button are as wide as its ring window`() {
         assertEquals(20f, PillSkin.PILL_H_DP, 0f)
         for (h in listOf(PillLayout.HIDE_PILL_H_DP, PillLayout.PRINT_PILL_H_DP, PillLayout.LINK_PILL_H_DP, GlyphPillView.PILL_H_DP, VolumePillView.PILL_H_DP)) {
