@@ -78,17 +78,29 @@ export function parseCommit({ hash, subject, body = "" }) {
 }
 
 /**
- * Without any commit that is taken back again before it was ever released, and without its revert.
- * Newest first, so that a revert which is itself taken back no longer takes anything back.
+ * Without any change that ends up where the last release left it, and without the reverts in between.
+ * Newest first. However often a change was taken back and put back, only its first and last commit count:
+ * if both leave it in, or both leave it out, the first one says what happened; if not, nothing did.
+ * `earlier` holds the reverts already released, which tell what a newer one is about.
  */
-export function withoutUndone(commits) {
-  const undone = new Set();
-  for (const revert of commits.filter((c) => c.reverts)) {
-    if (undone.has(revert.hash)) continue;
-    const target = commits.find((c) => c.hash.startsWith(revert.reverts) && !undone.has(c.hash));
-    if (target) undone.add(target.hash).add(revert.hash);
+export function withoutUndone(commits, earlier = []) {
+  const known = [...commits, ...earlier];
+  const chains = new Map();
+  for (const commit of commits) {
+    // Back through the reverts to the change they are all about. Each one turns in into out, or back.
+    let [change, isIn, at] = [commit.hash, true, commit];
+    while (at?.reverts) {
+      const { reverts } = at;
+      at = known.find((c) => c.hash.startsWith(reverts));
+      [change, isIn] = [at?.hash ?? reverts, !isIn];
+    }
+    chains.set(change, [...(chains.get(change) ?? []), { commit, isIn }]);
   }
-  return commits.filter((c) => !undone.has(c.hash));
+  const kept = new Set();
+  for (const chain of chains.values()) {
+    if (chain[0].isIn === chain.at(-1).isIn) kept.add(chain.at(-1).commit);
+  }
+  return commits.filter((c) => kept.has(c));
 }
 
 /** The highest vX.Y.Z among the tag names, as [major, minor, patch], or null. */
@@ -155,10 +167,9 @@ function run(command, args, { input, allowFailure = false } = {}) {
 
 const git = (...args) => run("git", args).out;
 
-/** Every commit on HEAD that is not in the last release, newest first. */
-function commitsSince(tag) {
-  const range = tag ? [`${tag}..HEAD`] : ["HEAD"];
-  const out = git("log", "--format=%H%x1f%B%x1e", ...range);
+/** What the commits that `git log` lists for these arguments mean for a release, newest first. */
+function readCommits(...args) {
+  const out = git("log", "--format=%H%x1f%B%x1e", ...args);
   return out
     .split("\x1e")
     .map((record) => record.replace(/^\n/, ""))
@@ -166,8 +177,9 @@ function commitsSince(tag) {
     .map((record) => {
       const [hash, message] = record.split("\x1f");
       const [subject, ...body] = message.trimStart().split(/\r?\n/);
-      return { hash, subject, body: body.join("\n").trim() };
-    });
+      return parseCommit({ hash, subject, body: body.join("\n").trim() });
+    })
+    .filter(Boolean);
 }
 
 function repoUrl() {
@@ -184,7 +196,8 @@ export function plan({ date = new Date().toISOString().slice(0, 10), redo = null
   const tags = git("tag", "--merged", "HEAD", "--list", "v*").split("\n");
   const last = latestVersion(tags.filter((tag) => tag !== `v${redo}`));
   const previous = last ? last.join(".") : null;
-  const commits = withoutUndone(commitsSince(previous && `v${previous}`).map(parseCommit).filter(Boolean));
+  const released = previous ? readCommits("-i", "--grep=This reverts commit", `v${previous}`) : [];
+  const commits = withoutUndone(readCommits(previous ? `v${previous}..HEAD` : "HEAD"), released);
   const bump = bumpFor(commits);
   if (!bump) return { previous, version: null };
   const version = nextVersion(last, bump);

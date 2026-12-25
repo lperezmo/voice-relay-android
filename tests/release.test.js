@@ -73,6 +73,59 @@ describe("what a commit means", () => {
     expect(withoutUndone([out, redo, undo, feat])).toEqual([]);
   });
 
+  test("a revert of a revert puts the change back, however git words it", () => {
+    const [a, b, c] = ["a", "b", "c"].map((letter) => letter.repeat(40));
+    for (const subject of ['Revert "Revert "feat: a""', 'Reapply "feat: a"']) {
+      const kept = withoutUndone([
+        parseCommit({ hash: c, subject, body: `This reverts commit ${b}.` }),
+        parseCommit({ hash: b, subject: 'Revert "feat: a"', body: `This reverts commit ${a}.` }),
+        parseCommit({ hash: a, subject: "feat: a" }),
+      ]);
+      expect(kept.map((commit) => commit.text)).toEqual(["a"]);
+      expect(bumpFor(kept)).toBe("minor");
+    }
+  });
+
+  test("every way to take a change back and put it back, released at any point, counts for what changed", () => {
+    const hash = (i) => String.fromCharCode(97 + i).repeat(40);
+    const wrong = [];
+    let histories = 0;
+    // targets[i] is the commit that commit i takes back; states[i] is whether the feature is in after it.
+    const check = (targets, states) => {
+      const commits = targets.map((target, i) =>
+        parseCommit(target === null
+          ? { hash: hash(i), subject: "feat: a" }
+          : { hash: hash(i), subject: 'Revert "a"', body: `This reverts commit ${hash(target)}.` }),
+      );
+      for (let released = 0; released < commits.length; released++) {
+        histories++;
+        const isIn = states.at(-1);
+        const wasIn = released > 0 && states[released - 1];
+        const want = isIn === wasIn ? null : released ? "patch" : "minor";
+        const earlier = commits.slice(0, released).filter((c) => c.reverts).reverse();
+        const got = bumpFor(withoutUndone(commits.slice(released).reverse(), earlier));
+        if (got !== want) wrong.push({ targets, released, want, got });
+      }
+      if (commits.length > 5) return;
+      // Only a commit whose effect is there now can be taken back.
+      states.forEach((state, i) => {
+        if (state === states.at(-1)) check([...targets, i], [...states, !state]);
+      });
+    };
+    check([null], [true]);
+    expect(wrong).toEqual([]);
+    expect(histories).toBe(106);
+  });
+
+  test("taking back one change says nothing about another", () => {
+    const [a, b, c, d] = ["a", "b", "c", "d"].map((letter) => letter.repeat(40));
+    const feat = parseCommit({ hash: a, subject: "feat: a" });
+    const fix = parseCommit({ hash: b, subject: "fix: b" });
+    const undoFeat = parseCommit({ hash: c, subject: 'Revert "feat: a"', body: `This reverts commit ${a}.` });
+    const undoOld = parseCommit({ hash: d, subject: 'Revert "fix: old"', body: "This reverts commit 1234567." });
+    expect(withoutUndone([undoOld, undoFeat, fix, feat])).toEqual([undoOld, fix]);
+  });
+
   test("a commit can opt out", () => {
     expect(parseCommit({ hash: "a", subject: "feat: x [skip release]" })).toBeNull();
     expect(parseCommit({ hash: "a", subject: "feat: x", body: "[release skip]" })).toBeNull();
@@ -443,6 +496,33 @@ describe("a release", () => {
       expect(release().code).toBe(0);
       expect(onRemote("tag", "--list")).toBe("v1.0.0\nv1.1.0\nv1.1.1");
       expect(ghCalls()).toContain("### Reverts\n\n* feat: shipped, then regretted ([");
+    });
+
+    test("a feature that was taken back and put back before its release is in it", () => {
+      git("revert", "--no-edit", "HEAD");
+      git("revert", "--no-edit", "HEAD");
+      push();
+      expect(release().code).toBe(0);
+      expect(onRemote("tag", "--list")).toBe("v1.0.0");
+      expect(ghCalls()).toContain("### Features\n\n* scan any code ([");
+      expect(ghCalls()).not.toContain("### Reverts");
+    });
+
+    test("a feature that is out, put back and taken back again since the last release, releases nothing", () => {
+      merge("feat: shipped, then regretted");
+      const feature = git("rev-parse", "HEAD");
+      expect(release().code).toBe(0);
+      git("revert", "--no-edit", feature);
+      push();
+      expect(release().code).toBe(0);
+      expect(onRemote("tag", "--list")).toBe("v1.0.0\nv1.0.1");
+      git("pull", "-q", "origin", "main");
+      git("revert", "--no-edit", git("log", "-1", "--format=%H", "--grep", `This reverts commit ${feature}`));
+      // The feature's own commit again, not the revert just made: only the released history tells they belong together.
+      git("revert", "--no-edit", feature);
+      push();
+      expect(release().out).toContain("nothing to release");
+      expect(onRemote("tag", "--list")).toBe("v1.0.0\nv1.0.1");
     });
 
     test("a type the settings add makes a patch", () => {
