@@ -232,8 +232,8 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("print_pill", v).apply()
 
     /**
-     * A small Stuff pill right under the Print pill, locked or not: a tap opens the camera of
-     * Where Is My Stuff ([StuffPill]). On by default ([DEFAULT_STUFF_PILL]); it never shows unless
+     * A small Stuff pill right under the Print pill, locked or not: a V on its track opens the
+     * camera of Where Is My Stuff, or the app ([StuffPill]). On by default ([DEFAULT_STUFF_PILL]); it never shows unless
      * Where Is My Stuff is installed.
      */
     var stuffPillEnabled: Boolean
