@@ -1185,11 +1185,12 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * The Stuff pill was tapped with its track shut: the track opens, and nothing else does yet.
-     * Not in the moment after an unlock while the keyguard still reads locked. What else is
-     * open closes first.
+     * Not in the moment after an unlock while the keyguard still reads locked, nor while the
+     * pills are invisible for a screenshot, where the track would be in the picture. What else
+     * is open closes first.
      */
     private fun stuffOpening(): Boolean {
-        if (destroyed || printLock() == null) return false
+        if (destroyed || shotHiding || printLock() == null) return false
         pills.hidePopups()
         screenshotPill.hideTrack()
         printPill.hideTrack()

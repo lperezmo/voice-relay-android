@@ -79,7 +79,7 @@ object ButtonsText {
         !on -> "Off. A pill that opens ${Stuff.APP}'s camera with a drawn V, to photograph your things."
         !installed -> "On, but ${Stuff.APP} is not installed, so it does not show."
         !camera -> "Under the button. Tap it, then draw a V to Open to open ${Stuff.APP}. Update it and the track gets a Camera stop, on the lock screen too."
-        else -> "Under the button, on the lock screen too. Tap it, then draw a V to Camera to photograph your things, or to Open for ${Stuff.APP} itself."
+        else -> "Under the button, on the lock screen too. Tap it, then draw a V to Camera to photograph your things, or to Open for ${Stuff.APP} itself once unlocked."
     }
 
     const val FOOD_NOTES = "Notes for naming food"

@@ -76,7 +76,8 @@ class ButtonsTextTest {
         val on = ButtonsText.stuffPill(true, installed = true, camera = true)
         assertTrue(on, on.startsWith("Under the button, on the lock screen too."))
         assertTrue(on, on.contains("Tap it, then draw a V to Camera"))
-        assertTrue(on, on.contains("Open for Where Is My Stuff itself"))
+        // Open is promised only for an unlocked phone: on the lock screen it says to unlock first.
+        assertTrue(on, on.contains("Open for Where Is My Stuff itself once unlocked"))
         // An older Where Is My Stuff: the app opens, and nothing is promised for the lock screen yet.
         val old = ButtonsText.stuffPill(true, installed = true, camera = false)
         assertTrue(old, old.startsWith("Under the button. Tap it, then draw a V to Open to open Where Is My Stuff. Update it"))

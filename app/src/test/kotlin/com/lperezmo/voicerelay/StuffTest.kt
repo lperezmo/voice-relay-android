@@ -2,6 +2,7 @@ package com.lperezmo.voicerelay
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,6 +102,20 @@ class StuffTest {
         val stops = TrackStops.target(1)
         assertEquals(VTrackView.W_DP / 2f, stops.xDp(0))
         for (x in listOf(0f, 40f, 131f, 262f)) assertEquals(0, stops.at(x))
+    }
+
+    @Test fun `on a lone stop a tap picks nothing, a dip let go picks nothing, and only the whole V picks it`() {
+        val stops = TrackStops.target(1)
+        val g = VGesture(dip = 20f, rise = 16f, slop = 8f) { x -> stops.at(x) }
+        g.down(131f, 24f, 0)
+        assertEquals(VGesture.End.TAP, g.up())
+        g.down(131f, 24f, 0)
+        assertNull(g.move(131f, 50f))
+        assertEquals(VGesture.End.CANCELLED, g.up())
+        g.down(131f, 24f, 0)
+        assertNull(g.move(131f, 50f))
+        assertEquals(0, g.move(131f, 30f))
+        assertEquals(VGesture.End.COMMITTED, g.up())
     }
 
     @Test fun `every stop has its own short label and its own name for a screen reader`() {
