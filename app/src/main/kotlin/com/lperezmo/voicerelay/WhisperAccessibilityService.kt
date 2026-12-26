@@ -129,6 +129,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     machine.onScreenOff()
                     pills.hidePopups()
                     if (::printPill.isInitialized) printPill.hideTrack()
+                    if (::stuffPill.isInitialized) stuffPill.hideTrack()
                     unlockSeen = false
                     lookForFridgeLabels()
                     lookForStuffApp()
@@ -160,7 +161,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var targetPill: TargetPill
     /** The Print pill: under the Glyph pill on the lock screen, under the Screenshot pill once unlocked ([PrintPill]). */
     private lateinit var printPill: PrintPill
-    /** The Stuff pill, right under the Print pill, locked or not: a tap opens Where Is My Stuff's camera ([StuffPill]). */
+    /** The Stuff pill, right under the Print pill, locked or not: a V on its track opens Where Is My Stuff's camera, or the app ([StuffPill]). */
     private lateinit var stuffPill: StuffPill
     /** The Print pill's prints, one at a time, and while locked counted with Glyph's locked prints. */
     private val printGate = PrintGate(LockedCanvas.shared)
@@ -316,6 +317,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             onOpen = {
                 pills.hidePopups()
                 if (::printPill.isInitialized) printPill.hideTrack()
+                if (::stuffPill.isInitialized) stuffPill.hideTrack()
                 probeComputers(force = true)
             },
             onPick = { option -> pickTarget(option) },
@@ -347,7 +349,12 @@ class WhisperAccessibilityService : AccessibilityService() {
             drawnBelow = { pills.drawnBelow() },
             printShown = { printPillOn() },
             linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0) + (if (printPillOn()) 1 else 0)) },
-            onTap = { openStuffCamera() },
+            stops = { stuffStops() },
+            onOpen = { stuffOpening() },
+            onPick = { stop -> stuffPicked(stop) },
+            onTrackChanged = { showTargetPill() },
+            onActivity = { touched() },
+            showFeedback = { text, ms -> showFeedback(text, ms) },
         )
         renameVoice = TimerRenameVoice(
             this, settings, handler,
@@ -935,6 +942,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (printGate.busy(now)) return false.also { showFeedback(PrintStops.BUSY, PrintPill.FEEDBACK_MS) }
         if (printGate.spent && printStops().isEmpty()) return false.also { showFeedback(LockedCanvas.capMessage(), PrintPill.FEEDBACK_MS) }
         pills.hidePopups()
+        stuffPill.hideTrack()
         targetPill.hideTrack()
         return true
     }
@@ -1146,7 +1154,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (!buttonsHidden && !tucked) settleBubble()
     }
 
-    // --- Stuff pill: one tap opens Where Is My Stuff's camera, locked or not ---
+    // --- Stuff pill: a V on its track opens Where Is My Stuff's camera, locked or not, or the app ---
 
     /** Whether the Stuff pill has a place under the button: its setting is on and Where Is My Stuff is installed. */
     private fun stuffPillOn() = settings.stuffPillEnabled && stuffApp
@@ -1171,30 +1179,48 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (shown && !covered) stuffPill.show(linked = locked == false) else stuffPill.hide()
     }
 
+    /** The Stuff pill track's stops as things stand: Camera when Where Is My Stuff has its camera screen, Open when the app can be opened. */
+    private fun stuffStops(): List<StuffStop> =
+        Stuff.available(cameraAnswers = StuffPill.cameraAnswers(this), appOpens = StuffPill.appIntent(this) != null)
+
     /**
-     * The Stuff pill was tapped: Where Is My Stuff's camera opens, over the lock screen too (the
-     * camera screen shows itself there). An older Where Is My Stuff without that screen is opened
-     * as an app instead, but not from the lock screen, where it would only wait behind the lock.
-     * Nothing is handed over: the photos, their place and their reading are all that app's.
+     * The Stuff pill was tapped with its track shut: the track opens, and nothing else does yet.
+     * Not in the moment after an unlock while the keyguard still reads locked, nor while the
+     * pills are invisible for a screenshot, where the track would be in the picture. What else
+     * is open closes first.
      */
-    private fun openStuffCamera() {
+    private fun stuffOpening(): Boolean {
+        if (destroyed || shotHiding || printLock() == null) return false
+        pills.hidePopups()
+        screenshotPill.hideTrack()
+        printPill.hideTrack()
+        targetPill.hideTrack()
+        return true
+    }
+
+    /**
+     * A V picked [stop] on the Stuff pill's track. Camera opens Where Is My Stuff's camera, over
+     * the lock screen too (the camera screen shows itself there). Open opens the app itself, but
+     * not from the lock screen, where it would only wait behind the lock; an older Where Is My
+     * Stuff without the camera screen has that stop alone. Nothing is handed over: the photos,
+     * their place and their reading are all that app's.
+     */
+    private fun stuffPicked(stop: StuffStop) {
         if (destroyed) return
         touched()
         val now = SystemClock.uptimeMillis()
-        if (!Stuff.tapCounts(now, stuffOpenedAt)) return
+        if (!Stuff.pickCounts(now, stuffOpenedAt)) return
         // Not in the moment after an unlock while the keyguard still reads locked.
         val locked = printLock() ?: return
-        pills.hidePopups()
-        printPill.hideTrack()
-        targetPill.hideTrack()
+        val camera = StuffPill.cameraAnswers(this)
         val app = StuffPill.appIntent(this)
-        when (Stuff.way(StuffPill.cameraAnswers(this), app != null, locked)) {
+        when (Stuff.way(stop, camera, app != null, locked)) {
             Stuff.Way.CAMERA -> if (!startStuff(StuffPill.cameraIntent())) {
                 // The camera screen was there a moment ago and did not open: the app itself, if that helps.
                 if (locked || app == null || !startStuff(app)) showFeedback(Stuff.NOT_OPENED, Stuff.FEEDBACK_MS)
             }
             Stuff.Way.APP -> if (app == null || !startStuff(app)) showFeedback(Stuff.NOT_OPENED, Stuff.FEEDBACK_MS)
-            Stuff.Way.UNLOCK_FIRST -> showFeedback(Stuff.UNLOCK_FIRST, Stuff.FEEDBACK_MS)
+            Stuff.Way.UNLOCK_FIRST -> showFeedback(Stuff.unlockFirst(camera), Stuff.FEEDBACK_MS)
             Stuff.Way.NOTHING -> showFeedback(Stuff.NOT_OPENED, Stuff.FEEDBACK_MS)
         }
     }
@@ -1283,6 +1309,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (phoneLocked()) return false
         pills.hidePopups()
         printPill.hideTrack()
+        stuffPill.hideTrack()
         return true
     }
 
@@ -1399,8 +1426,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             popupsOpen = pills.popupsOpen(),
             locked = phoneLocked(),
         )
-        // The open screenshot or print track lies where this pill would be, unless it had to open upward.
-        val covered = (::screenshotPill.isInitialized && screenshotPill.trackOpen) || (::printPill.isInitialized && printPill.trackOpen)
+        // The open screenshot, print or stuff track lies where this pill would be, unless it had to open upward.
+        val covered = (::screenshotPill.isInitialized && screenshotPill.trackOpen) || (::printPill.isInitialized && printPill.trackOpen) ||
+            (::stuffPill.isInitialized && stuffPill.trackOpen)
         if (open && !covered) targetPill.show() else targetPill.hide()
     }
 
@@ -1695,6 +1723,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         pills.hidePopups()
         screenshotPill.hideTrack()
         printPill.hideTrack()
+        stuffPill.hideTrack()
         targetPill.hideTrack()
         handler.removeCallbacks(hideFeedback)
         feedbackView?.visibility = View.GONE

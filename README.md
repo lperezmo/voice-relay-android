@@ -131,10 +131,12 @@ are off until you turn them on:
   installed before a Fridge Labels that trusts it, update Voice Relay or install it over itself
   (don't uninstall it first: that deletes its API keys). The Buttons tab says so.
 - **Stuff pill** (on by default, shown only when Where Is My Stuff is installed): a small pill
-  right under the Print pill, on the lock screen too. One tap opens Where Is My Stuff's camera,
-  where you take the photos and pick their place. Voice Relay only opens it: it takes no photo
-  itself and hands nothing over. With an older Where Is My Stuff that has no such camera, the
-  pill opens the app instead, and on the lock screen says to unlock first.
+  right under the Print pill, on the lock screen too. A tap opens its track and does nothing
+  else, so a stray touch opens no camera: draw a V (dip, slide, rise) to **Camera** for Where Is
+  My Stuff's camera, where you take the photos and pick their place, or to **Open** for the app
+  itself, which on the lock screen says to unlock first. Voice Relay only opens it: it takes no
+  photo itself and hands nothing over. With an older Where Is My Stuff that has no such camera,
+  the track has the Open stop alone.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -723,7 +725,7 @@ its own page.
 | Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
 | Screenshot pill | on | A small pill under the Settings pill that opens the screenshot track: a drawn V takes a screenshot with no sound and no side buttons and saves it. The PC stop also hands it to Tidy Files, and the Claude stop to Phone Relay. Not shown while the phone is locked. |
 | Print pill | on | A small gold pill under the Screenshot pill (under the Glyph pill on the lock screen) that opens the print track: a drawn V prints a label through Fridge Labels. Shown only when Fridge Labels is installed. While the phone is locked it prints at most 5 labels until you unlock. |
-| Stuff pill | on | A small pill under the Print pill, on the lock screen too, that opens Where Is My Stuff's camera with one tap. Shown only when Where Is My Stuff is installed. |
+| Stuff pill | on | A small pill under the Print pill, on the lock screen too, that opens the stuff track: a drawn V to Camera opens Where Is My Stuff's camera, and to Open the app itself. Shown only when Where Is My Stuff is installed. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Brightness pill | off | See [Brightness pill](#brightness-pill). |
@@ -884,6 +886,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `Tuck.kt`, `EdgeTab.kt`, `Grip.kt` | Tuck away: the pull, push, shove and drawer gestures and the tab's colours; the tab on the screen edge, the Hide pill and the handle; the grip beside the button |
 | `SettingsPill.kt` | The Settings pill under the button and its pills, which opens Voice Relay |
 | `ScreenshotPill.kt`, `ScreenshotStops.kt`, `ScreenshotSaver.kt`, `ScreenshotWrite.kt`, `ScreenshotFile.kt` | The Screenshot pill and its track; the track's stops; taking the accessibility screenshot, saving it through MediaStore and handing it to another app; the save steps and what counts as saved; the folder and file name |
+| `StuffPill.kt`, `Stuff.kt` | The Stuff pill and its track, which open Where Is My Stuff's camera or the app; the track's stops, rules and words |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |

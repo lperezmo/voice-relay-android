@@ -72,13 +72,19 @@ class ButtonsTextTest {
         assertTrue(ButtonsText.printPill(true, installed = false).contains("Fridge Labels is not installed"))
     }
 
-    @Test fun `the Stuff pill line says where it shows, what a tap does, and when Where Is My Stuff is missing`() {
+    @Test fun `the Stuff pill line says where it shows, what a V does, and when Where Is My Stuff is missing`() {
         val on = ButtonsText.stuffPill(true, installed = true, camera = true)
         assertTrue(on, on.startsWith("Under the button, on the lock screen too."))
-        assertTrue(on, on.contains("One tap opens Where Is My Stuff's camera"))
+        assertTrue(on, on.contains("Tap it, then draw a V to Camera"))
+        // Open is promised only for an unlocked phone: on the lock screen it says to unlock first.
+        assertTrue(on, on.contains("Open for Where Is My Stuff itself once unlocked"))
         // An older Where Is My Stuff: the app opens, and nothing is promised for the lock screen yet.
         val old = ButtonsText.stuffPill(true, installed = true, camera = false)
-        assertTrue(old, old.startsWith("Under the button. One tap opens Where Is My Stuff. Update it"))
+        assertTrue(old, old.startsWith("Under the button. Tap it, then draw a V to Open to open Where Is My Stuff. Update it"))
+        // A tap alone opens nothing, and no line says it does.
+        for (line in listOf(on, old, ButtonsText.stuffPill(false, installed = true, camera = true))) {
+            assertFalse(line, line.contains("One tap", ignoreCase = true))
+        }
         assertTrue(ButtonsText.stuffPill(false, installed = true, camera = true).startsWith("Off."))
         assertTrue(ButtonsText.stuffPill(false, installed = false, camera = false).startsWith("Off."))
         assertTrue(ButtonsText.stuffPill(true, installed = false, camera = false).contains("Where Is My Stuff is not installed"))
