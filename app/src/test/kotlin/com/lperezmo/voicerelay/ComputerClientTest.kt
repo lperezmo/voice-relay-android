@@ -41,6 +41,18 @@ class ComputerClientTest {
         assertEquals(6, receiver.typed.size)
     }
 
+    @Test fun `text that went out without an answer is unconfirmed, and never sent again`() {
+        receiver.dropAfterText = true
+        assertEquals(Computers.unconfirmed("Box"), ComputerClient(receiver.computer).type("hi"))
+        assertEquals(listOf("""{"text":"hi"}"""), receiver.typed)
+    }
+
+    @Test fun `a computer with another certificate gets nothing`() {
+        val other = receiver.computer.copy(fingerprint = "00".repeat(32))
+        assertEquals(Computers.unreachable("Box"), ComputerClient(other).type("hi"))
+        assertEquals(emptyList<String>(), receiver.typed)
+    }
+
     /**
      * Like computer/voice_relay_receiver.py: keeps a connection open until the phone closes it or
      * it is quiet for 15 seconds, and drops a caller's fifth connection.
@@ -53,6 +65,7 @@ class ComputerClientTest {
         private val sockets = CopyOnWriteArrayList<Socket>()
         val typed = CopyOnWriteArrayList<String>()
         @Volatile var typeStatus = 200
+        @Volatile var dropAfterText = false
 
         val computer = Computer(
             "Box", "", "127.0.0.1", server.localPort, "test-token-test-token",
@@ -91,6 +104,7 @@ class ComputerClientTest {
                 }
                 val typing = request.startsWith("POST")
                 if (typing && typeStatus == 200) typed += String(body)
+                if (typing && dropAfterText) return
                 val status = if (typing) typeStatus else 200
                 socket.getOutputStream().apply { write("HTTP/1.1 $status X\r\nContent-Length: 2\r\n\r\n{}".toByteArray()); flush() }
             }

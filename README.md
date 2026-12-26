@@ -802,7 +802,7 @@ vulnerabilities privately, as SECURITY.md describes.
 
 ## Building from source
 
-Requirements: JDK 21, the Android SDK with `platforms;android-36` and `build-tools;36.0.0`,
+Requirements: JDK 21, the Android SDK with `platforms;android-37.0` and `build-tools;36.0.0`,
 `bash` and `curl` (Git Bash works on Windows), and Python 3 for the helper scripts.
 
 ```sh

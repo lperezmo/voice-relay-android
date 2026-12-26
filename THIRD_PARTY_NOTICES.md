@@ -212,13 +212,13 @@ All of these are licensed under the Apache License, Version 2.0 (full text in
 
 | Library | Version | Copyright | Source |
 |---|---|---|---|
-| OkHttp | 4.12.0 | Square, Inc. | https://github.com/square/okhttp |
-| Okio | 3.6.0 | Square, Inc. | https://github.com/square/okio |
-| Kotlin standard library | 2.0.21 | JetBrains s.r.o. and Kotlin Programming Language contributors | https://github.com/JetBrains/kotlin |
-| kotlinx.coroutines | 1.9.0 | JetBrains s.r.o. and Kotlin Programming Language contributors | https://github.com/Kotlin/kotlinx.coroutines |
+| OkHttp | 5.5.1 | Square, Inc. | https://github.com/lysine-dev/okhttp |
+| Okio | 3.18.1 | Square, Inc. | https://github.com/square/okio |
+| Kotlin standard library | 2.5.0 | JetBrains s.r.o. and Kotlin Programming Language contributors | https://github.com/JetBrains/kotlin |
+| kotlinx.coroutines | 1.11.0 | JetBrains s.r.o. and Kotlin Programming Language contributors | https://github.com/Kotlin/kotlinx.coroutines |
 | JetBrains Java Annotations | 23.0.0 | JetBrains s.r.o. | https://github.com/JetBrains/java-annotations |
-| AndroidX (core, appcompat, activity, fragment, lifecycle, camera, recyclerview, emoji2, and the other androidx artifacts they depend on) | core 1.13.1, appcompat 1.7.0, lifecycle 2.8.7, camera 1.4.2 | The Android Open Source Project | https://github.com/androidx/androidx |
-| Material Components for Android | 1.12.0 | Google LLC | https://github.com/material-components/material-components-android |
+| AndroidX (core, appcompat, activity, fragment, lifecycle, camera, recyclerview, emoji2, and the other androidx artifacts they depend on) | core 1.20.0, appcompat 1.8.0, lifecycle 2.10.0, camera 1.4.2 | The Android Open Source Project | https://github.com/androidx/androidx |
+| Material Components for Android | 1.14.0 | Google LLC | https://github.com/material-components/material-components-android |
 | Guava ListenableFuture | 1.0 | The Guava Authors | https://github.com/google/guava |
 
 OkHttp contains a copy of the Public Suffix List (https://publicsuffix.org/), which is licensed
