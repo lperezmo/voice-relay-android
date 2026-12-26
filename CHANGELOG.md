@@ -2,6 +2,13 @@
 
 Written by scripts/release.js from the commits on `main`. Do not edit by hand.
 
+## [0.54.1](https://github.com/lperezmo/voice-relay-android/compare/v0.54.0...v0.54.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* holding the Screenshot, Print or Stuff pill no longer closes its track and opens it again ([#99](https://github.com/lperezmo/voice-relay-android/issues/99)) ([0c438a2](https://github.com/lperezmo/voice-relay-android/commit/0c438a245e6c5eb40ea8375e45aefcc17921d171))
+
 # [0.54.0](https://github.com/lperezmo/voice-relay-android/compare/v0.53.0...v0.54.0) (2026-12-26)
 
 
