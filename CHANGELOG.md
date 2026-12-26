@@ -2,6 +2,13 @@
 
 Written by scripts/release.js from the commits on `main`. Do not edit by hand.
 
+# [0.53.0](https://github.com/lperezmo/voice-relay-android/compare/v0.52.0...v0.53.0) (2026-12-26)
+
+
+### Features
+
+* a Stuff pill under the Print pill opens Where Is My Stuff's camera with one tap ([#94](https://github.com/lperezmo/voice-relay-android/issues/94)) ([430a9ed](https://github.com/lperezmo/voice-relay-android/commit/430a9ed729f2990579ace9bc212eb2263d0b3b4f))
+
 # [0.52.0](https://github.com/lperezmo/voice-relay-android/compare/v0.51.2...v0.52.0) (2026-12-23)
 
 
