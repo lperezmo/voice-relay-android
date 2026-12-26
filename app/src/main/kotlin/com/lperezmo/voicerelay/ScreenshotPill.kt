@@ -177,7 +177,7 @@ class ScreenshotPill(
     private var alpha = 1f
     private val handler = Handler(Looper.getMainLooper())
     private val closeTrack = Runnable { hideTrack() }
-    /** A press on the pill closes an open track through its outside touch first; [TrackReopen] keeps that same press from reopening it. */
+    /** A press on the pill also closes an open track, as a touch outside it; [TrackReopen] keeps that same press from reopening it. */
     private var closedOutsideAt = 0L
 
     private val dp get() = service.resources.displayMetrics.density
@@ -227,12 +227,17 @@ class ScreenshotPill(
         wm.updateViewLayout(t, tp)
     }
 
-    /** Re-adds it over the button's window, which was just raised over it. */
+    /** Re-adds it over the button's window, which was just raised over it, and its open track over it. */
     fun raise() {
         val v = view ?: return
         val p = params ?: return
         wm.removeViewImmediate(v)
         wm.addView(v, p)
+        // The track stays above the pill, or a touch on the pill would not reach it as an outside touch.
+        val t = track ?: return
+        val tp = trackParams ?: return
+        wm.removeViewImmediate(t)
+        wm.addView(t, tp)
     }
 
     /** Fades it with the other pills when they dim, and out of a screenshot. */

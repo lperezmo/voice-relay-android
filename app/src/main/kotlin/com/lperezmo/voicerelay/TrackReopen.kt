@@ -2,7 +2,7 @@ package com.lperezmo.voicerelay
 
 /**
  * Whether a tap on a pill may open its track. A finger landing on the pill while the track is
- * open first closes the track, as a touch outside it; the tap that follows when the finger
+ * open also closes the track, as a touch outside it; the tap that follows when the finger
  * lifts is that same press and must not open the track again, however long it was held.
  * Times are uptime, in ms. Nothing here touches Android.
  */

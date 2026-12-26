@@ -265,7 +265,7 @@ class PrintPill(
     private var trackParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private val closeTrack = Runnable { hideTrack() }
-    /** A press on the pill closes an open track through its outside touch first; [TrackReopen] keeps that same press from reopening it. */
+    /** A press on the pill also closes an open track, as a touch outside it; [TrackReopen] keeps that same press from reopening it. */
     private var closedOutsideAt = 0L
     /** What [fade] last asked for, so a pill shown while the others are dimmed starts dimmed. */
     private var alpha = 1f
