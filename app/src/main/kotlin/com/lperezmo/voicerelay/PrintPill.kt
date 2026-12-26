@@ -30,7 +30,10 @@ import kotlin.math.abs
  */
 class PrintPillView(context: Context, private val linked: Boolean = false) : View(context) {
 
-    var onTap: (() -> Unit)? = null
+    /** A tap; it is told when the finger went down (uptime, ms). */
+    var onTap: ((pressedAt: Long) -> Unit)? = null
+    /** When the finger of the touch being lifted went down, so [performClick] can pass it on. */
+    private var pressedAt = 0L
 
     /** When the last print went out ([SystemClock.uptimeMillis]), or 0 for none. */
     var printedAt = 0L
@@ -120,7 +123,10 @@ class PrintPillView(context: Context, private val linked: Boolean = false) : Vie
             }
             MotionEvent.ACTION_UP -> {
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
-                if (moved < Tuck.TAP_SLOP_DP * dp) performClick()
+                if (moved < Tuck.TAP_SLOP_DP * dp) {
+                    pressedAt = event.downTime
+                    performClick()
+                }
             }
         }
         return true
@@ -129,7 +135,10 @@ class PrintPillView(context: Context, private val linked: Boolean = false) : Vie
     /** A tap, or a screen reader's double tap. */
     override fun performClick(): Boolean {
         super.performClick()
-        onTap?.invoke()
+        // A screen reader's tap has no finger down: it counts as pressed now.
+        val at = if (pressedAt > 0L) pressedAt else SystemClock.uptimeMillis()
+        pressedAt = 0L
+        onTap?.invoke(at)
         return true
     }
 
@@ -256,7 +265,7 @@ class PrintPill(
     private var trackParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private val closeTrack = Runnable { hideTrack() }
-    /** A tap on the pill closes an open track through its outside touch first; this keeps it from reopening. */
+    /** A press on the pill also closes an open track, as a touch outside it; [TrackReopen] keeps that same press from reopening it. */
     private var closedOutsideAt = 0L
     /** What [fade] last asked for, so a pill shown while the others are dimmed starts dimmed. */
     private var alpha = 1f
@@ -289,7 +298,7 @@ class PrintPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
         val v = PrintPillView(service, linked).also {
-            it.onTap = { pillTapped() }
+            it.onTap = { pressedAt -> pillTapped(pressedAt) }
             it.alpha = alpha
             it.printedAt = printedAt
             it.spent = spent
@@ -340,11 +349,11 @@ class PrintPill(
 
     val trackOpen: Boolean get() = track != null
 
-    private fun pillTapped() {
+    private fun pillTapped(pressedAt: Long) {
         onActivity()
         when {
             track != null -> hideTrack()
-            SystemClock.uptimeMillis() - closedOutsideAt > REOPEN_GUARD_MS -> if (onOpen()) showTrack()
+            TrackReopen.opens(pressedAt, closedOutsideAt) -> if (onOpen()) showTrack()
         }
     }
 
@@ -476,7 +485,6 @@ class PrintPill(
         const val RESULT_MS = 4000L
         /** An open track closes itself after this long untouched, like the other tracks. */
         const val IDLE_MS = 6000L
-        const val REOPEN_GUARD_MS = 800L
 
         /**
          * How the phone stands for the Print pill: true locked (prints are counted), false

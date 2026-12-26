@@ -26,7 +26,10 @@ import kotlin.math.abs
  */
 class ScreenshotPillView(context: Context) : View(context) {
 
-    var onTap: (() -> Unit)? = null
+    /** A tap; it is told when the finger went down (uptime, ms). */
+    var onTap: ((pressedAt: Long) -> Unit)? = null
+    /** When the finger of the touch being lifted went down, so [performClick] can pass it on. */
+    private var pressedAt = 0L
 
     private val dp = context.resources.displayMetrics.density
     private val skin = PillSkin(dp)
@@ -61,6 +64,7 @@ class ScreenshotPillView(context: Context) : View(context) {
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
                 if (moved < Tuck.TAP_SLOP_DP * dp) {
                     performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    pressedAt = event.downTime
                     performClick()
                 }
             }
@@ -71,7 +75,10 @@ class ScreenshotPillView(context: Context) : View(context) {
     /** A tap, or a screen reader's double tap. */
     override fun performClick(): Boolean {
         super.performClick()
-        onTap?.invoke()
+        // A screen reader's tap has no finger down: it counts as pressed now.
+        val at = if (pressedAt > 0L) pressedAt else SystemClock.uptimeMillis()
+        pressedAt = 0L
+        onTap?.invoke(at)
         return true
     }
 
@@ -170,7 +177,7 @@ class ScreenshotPill(
     private var alpha = 1f
     private val handler = Handler(Looper.getMainLooper())
     private val closeTrack = Runnable { hideTrack() }
-    /** A tap on the pill closes an open track through its outside touch first; this keeps it from reopening. */
+    /** A press on the pill also closes an open track, as a touch outside it; [TrackReopen] keeps that same press from reopening it. */
     private var closedOutsideAt = 0L
 
     private val dp get() = service.resources.displayMetrics.density
@@ -191,7 +198,7 @@ class ScreenshotPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
         val v = ScreenshotPillView(service).also {
-            it.onTap = { pillTapped() }
+            it.onTap = { pressedAt -> pillTapped(pressedAt) }
             it.alpha = alpha
         }
         wm.addView(v, p)
@@ -220,12 +227,17 @@ class ScreenshotPill(
         wm.updateViewLayout(t, tp)
     }
 
-    /** Re-adds it over the button's window, which was just raised over it. */
+    /** Re-adds it over the button's window, which was just raised over it, and its open track over it. */
     fun raise() {
         val v = view ?: return
         val p = params ?: return
         wm.removeViewImmediate(v)
         wm.addView(v, p)
+        // The track stays above the pill, or a touch on the pill would not reach it as an outside touch.
+        val t = track ?: return
+        val tp = trackParams ?: return
+        wm.removeViewImmediate(t)
+        wm.addView(t, tp)
     }
 
     /** Fades it with the other pills when they dim, and out of a screenshot. */
@@ -239,11 +251,11 @@ class ScreenshotPill(
 
     val trackOpen: Boolean get() = track != null
 
-    private fun pillTapped() {
+    private fun pillTapped(pressedAt: Long) {
         onActivity()
         when {
             track != null -> hideTrack()
-            SystemClock.uptimeMillis() - closedOutsideAt > REOPEN_GUARD_MS -> if (onOpen()) showTrack()
+            TrackReopen.opens(pressedAt, closedOutsideAt) -> if (onOpen()) showTrack()
         }
     }
 
@@ -343,7 +355,6 @@ class ScreenshotPill(
         private const val FEEDBACK_MS = 2000L
         /** An open track closes itself after this long untouched, like the volume track. */
         private const val IDLE_MS = 6000L
-        private const val REOPEN_GUARD_MS = 800L
 
         /**
          * Whether the Screenshot pill shows: with its setting on, whenever the Settings pill would
