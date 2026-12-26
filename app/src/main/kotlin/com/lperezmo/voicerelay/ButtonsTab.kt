@@ -33,6 +33,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
     private val printLine: SettingsUi.SummaryLine
     private var printFix = ButtonsText.PrintFix.NONE
     private val foodNotesRow: SettingsUi.Row
+    private val stuffPillRow: SettingsUi.SwitchRow
     private val volumeRow: SettingsUi.SwitchRow
     private val volumeLine: SettingsUi.SummaryLine
     private val brightnessRow: SettingsUi.SwitchRow
@@ -110,6 +111,11 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
         // Hints for Snap and Many's naming; only here, so only with the phone unlocked.
         foodNotesRow = ui.row(ButtonsText.FOOD_NOTES) { host.dialogs.promptFoodNotes() }
         foodNotesRow.view.setPaddingRelative(ui.dp(24), foodNotesRow.view.paddingTop, 0, foodNotesRow.view.paddingBottom)
+        stuffPillRow = ui.switchRow("Stuff pill") {
+            settings.stuffPillEnabled = !settings.stuffPillEnabled
+            WhisperAccessibilityService.instance?.refreshStuffPill()
+            host.refresh()
+        }
         volumeRow = ui.switchRow("Volume pill") {
             settings.volumePillEnabled = !settings.volumePillEnabled
             WhisperAccessibilityService.instance?.refreshVolumePill()
@@ -142,6 +148,7 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
             .add(settingsPillRow.view)
             .add(screenshotPillRow.view)
             .add(ui.group(printPillRow.view, printLine.view, foodNotesRow.view))
+            .add(stuffPillRow.view)
             .add(ui.group(brightnessRow.view, brightnessLine.view))
             .add(ui.group(volumeRow.view, volumeLine.view))
             .add(ui.group(arrowRow.view, arrowLine.view))
@@ -210,6 +217,9 @@ class ButtonsTab(host: SettingsHost) : TabPage(host, Tab.BUTTONS, "Buttons") {
         print?.first.showIn(printLine)
         foodNotesRow.view.visibility = if (settings.printPillEnabled && labels) View.VISIBLE else View.GONE
         foodNotesRow.sub(ButtonsText.foodNotes(settings.foodNotes))
+
+        stuffPillRow.switch.isChecked = settings.stuffPillEnabled
+        stuffPillRow.sub(ButtonsText.stuffPill(settings.stuffPillEnabled, StuffPill.installed(activity), StuffPill.cameraAnswers(activity)))
 
         volumeRow.switch.isChecked = settings.volumePillEnabled
         volumeRow.sub(ButtonsText.volumePill(settings.volumePillEnabled))

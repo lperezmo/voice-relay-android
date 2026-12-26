@@ -130,6 +130,11 @@ are off until you turn them on:
   print permission, which it gives only to apps signed with a key it trusts: if Voice Relay was
   installed before a Fridge Labels that trusts it, update Voice Relay or install it over itself
   (don't uninstall it first: that deletes its API keys). The Buttons tab says so.
+- **Stuff pill** (on by default, shown only when Where Is My Stuff is installed): a small pill
+  right under the Print pill, on the lock screen too. One tap opens Where Is My Stuff's camera,
+  where you take the photos and pick their place. Voice Relay only opens it: it takes no photo
+  itself and hands nothing over. With an older Where Is My Stuff that has no such camera, the
+  pill opens the app instead, and on the lock screen says to unlock first.
 - **Ask the Page**, on the built-in canvas: draw ?, handwrite a question, circle what it is about,
   and Claude (with your own Anthropic key) writes the answer on the page in gold cursive.
 
@@ -718,6 +723,7 @@ its own page.
 | Settings pill | on | A small pill under the button and its pills that opens Voice Relay. Not shown while the phone is locked. |
 | Screenshot pill | on | A small pill under the Settings pill that opens the screenshot track: a drawn V takes a screenshot with no sound and no side buttons and saves it. The PC stop also hands it to Tidy Files, and the Claude stop to Phone Relay. Not shown while the phone is locked. |
 | Print pill | on | A small gold pill under the Screenshot pill (under the Glyph pill on the lock screen) that opens the print track: a drawn V prints a label through Fridge Labels. Shown only when Fridge Labels is installed. While the phone is locked it prints at most 5 labels until you unlock. |
+| Stuff pill | on | A small pill under the Print pill, on the lock screen too, that opens Where Is My Stuff's camera with one tap. Shown only when Where Is My Stuff is installed. |
 | Arrow pad | off | See [The arrow pad](#the-arrow-pad). |
 | Switch keyboard automatically | on | Switches to the arrows keyboard and back on its own. |
 | Brightness pill | off | See [Brightness pill](#brightness-pill). |

@@ -72,6 +72,18 @@ class ButtonsTextTest {
         assertTrue(ButtonsText.printPill(true, installed = false).contains("Fridge Labels is not installed"))
     }
 
+    @Test fun `the Stuff pill line says where it shows, what a tap does, and when Where Is My Stuff is missing`() {
+        val on = ButtonsText.stuffPill(true, installed = true, camera = true)
+        assertTrue(on, on.startsWith("Under the button, on the lock screen too."))
+        assertTrue(on, on.contains("One tap opens Where Is My Stuff's camera"))
+        // An older Where Is My Stuff: the app opens, and nothing is promised for the lock screen yet.
+        val old = ButtonsText.stuffPill(true, installed = true, camera = false)
+        assertTrue(old, old.startsWith("Under the button. One tap opens Where Is My Stuff. Update it"))
+        assertTrue(ButtonsText.stuffPill(false, installed = true, camera = true).startsWith("Off."))
+        assertTrue(ButtonsText.stuffPill(false, installed = false, camera = false).startsWith("Off."))
+        assertTrue(ButtonsText.stuffPill(true, installed = false, camera = false).contains("Where Is My Stuff is not installed"))
+    }
+
     private fun printSummary(
         on: Boolean = true, installed: Boolean = true, allowed: Boolean = true, key: Boolean = true,
         camera: Boolean = true, hasCamera: Boolean = true,

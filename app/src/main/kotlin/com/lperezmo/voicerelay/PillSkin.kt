@@ -14,7 +14,7 @@ import android.text.TextUtils
  * light just inside, so it holds on white pages and on photos) and a small
  * medium-weight label with even-width digits. The volume, Glyph and timer pills,
  * the timer and volume tracks all draw through this, so their look
- * changes in one place. The link pills under the button (Settings, Screenshot, the target) use
+ * changes in one place. The link pills under the button (Settings, Screenshot, Print, Stuff, the target) use
  * [drawLinkPill]: an icon in a [ICON_DP] box, then the label, from the pill's left end.
  */
 class PillSkin(private val dp: Float) {

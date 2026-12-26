@@ -131,6 +131,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     if (::printPill.isInitialized) printPill.hideTrack()
                     unlockSeen = false
                     lookForFridgeLabels()
+                    lookForStuffApp()
                 }
             }
             refreshDim()
@@ -159,6 +160,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var targetPill: TargetPill
     /** The Print pill: under the Glyph pill on the lock screen, under the Screenshot pill once unlocked ([PrintPill]). */
     private lateinit var printPill: PrintPill
+    /** The Stuff pill, right under the Print pill, locked or not: a tap opens Where Is My Stuff's camera ([StuffPill]). */
+    private lateinit var stuffPill: StuffPill
     /** The Print pill's prints, one at a time, and while locked counted with Glyph's locked prints. */
     private val printGate = PrintGate(LockedCanvas.shared)
     /** The Print pill's own prints, apart from Glyph's (FridgeLabels.worker), so they never wait behind those; and Snap's naming. */
@@ -173,6 +176,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private var unlockSeen = false
     /** Whether Fridge Labels is installed, looked up at start, as the screen goes off and when the setting changes. */
     private var fridgeLabels = false
+    /** Whether Where Is My Stuff is installed, looked up when Fridge Labels is. */
+    private var stuffApp = false
     /** The paired computers, read when the service starts and whenever they or the target change ([refreshTarget]). */
     private var computers: List<Computer> = emptyList()
     /** The paired computers that answered the last look ([probeComputers]), by fingerprint. */
@@ -256,6 +261,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             buttonsHidden = { buttonsHidden || tucked },
             onPillAdded = { settleBubble(); raiseBubble(); refreshDim() },
             onFridgeLabelsChanged = { refreshPrintPill() },
+            onStuffAppChanged = { refreshStuffPill() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
             onTimers = { next, done ->
                 ring.timers(next, done, SystemClock.uptimeMillis())
@@ -294,6 +300,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             onPick = { stop -> screenshotPicked(stop) },
             onTrackChanged = {
                 showPrintPill()
+                showStuffPill()
                 showTargetPill()
             },
             onActivity = { touched() },
@@ -303,7 +310,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
             bubble = { layoutParams },
             slide = { railDx() },
-            linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0) + (if (printPillOn()) 1 else 0)) },
+            linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0) + (if (printPillOn()) 1 else 0) + (if (stuffPillOn()) 1 else 0)) },
             options = { Computers.options(computers, reachable, settings.typeOn).map { TargetOption(it) } },
             current = { settings.typeOn },
             onOpen = {
@@ -325,9 +332,22 @@ class WhisperAccessibilityService : AccessibilityService() {
             stops = { printStops() },
             onOpen = { printOpening() },
             onPick = { stop -> printPicked(stop) },
-            onTrackChanged = { showTargetPill() },
+            onTrackChanged = {
+                showStuffPill()
+                showTargetPill()
+            },
             onActivity = { touched() },
             showFeedback = { text, ms -> showFeedback(text, ms) },
+        )
+        lookForStuffApp()
+        stuffPill = StuffPill(
+            this, ringDp = RING_DP, buttonDp = BTN_DP, marginDp = MARGIN_DP,
+            bubble = { layoutParams },
+            slide = { railDx() },
+            drawnBelow = { pills.drawnBelow() },
+            printShown = { printPillOn() },
+            linkTop = { linkTop((if (settings.settingsPillEnabled) 1 else 0) + (if (settings.screenshotPillEnabled) 1 else 0) + (if (printPillOn()) 1 else 0)) },
+            onTap = { openStuffCamera() },
         )
         renameVoice = TimerRenameVoice(
             this, settings, handler,
@@ -387,6 +407,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             screenshotPill.hide()
             targetPill.hide()
             printPill.hide()
+            stuffPill.hide()
             handler.removeCallbacks(hideFeedback)
             feedbackView?.visibility = View.GONE
             pills.hidePopups()
@@ -437,6 +458,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         // The Print pill sits under it too. A Glyph pill added again raises the
         // Print pill back over it through onPillAdded.
         if (::printPill.isInitialized) layoutParams?.let { printPill.place(it) }
+        if (::stuffPill.isInitialized) layoutParams?.let { stuffPill.place(it) }
     }
 
     /**
@@ -507,6 +529,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::screenshotPill.isInitialized) screenshotPill.hide()
         if (::targetPill.isInitialized) targetPill.hide()
         if (::printPill.isInitialized) printPill.hide()
+        if (::stuffPill.isInitialized) stuffPill.hide()
         // A recording in progress is kept for a retry instead of thrown away.
         machine.destroy()
         voicePress.cancel()
@@ -839,6 +862,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         screenshotPill.fade(alpha, ms)
         targetPill.fade(alpha, ms)
         printPill.fade(alpha, ms)
+        stuffPill.fade(alpha, ms)
     }
 
     // --- Settings pill ---
@@ -856,6 +880,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         )
         if (shown) settingsPill.show() else settingsPill.hide()
         showPrintPill()
+        showStuffPill()
         showScreenshotPill()
     }
 
@@ -1121,6 +1146,86 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (!buttonsHidden && !tucked) settleBubble()
     }
 
+    // --- Stuff pill: one tap opens Where Is My Stuff's camera, locked or not ---
+
+    /** Whether the Stuff pill has a place under the button: its setting is on and Where Is My Stuff is installed. */
+    private fun stuffPillOn() = settings.stuffPillEnabled && stuffApp
+
+    /**
+     * Shows the Stuff pill wherever the Print pill would be: under it on the lock screen, and
+     * under it among the link pills once unlocked.
+     */
+    private fun showStuffPill() {
+        if (!::stuffPill.isInitialized || destroyed) return
+        val locked = printLock()
+        val shown = Stuff.shows(
+            enabled = settings.stuffPillEnabled,
+            installed = stuffApp,
+            clusterHidden = buttonsHidden || overlayView == null,
+            tucked = tucked,
+            popupsOpen = pills.popupsOpen(),
+            locked = locked,
+        )
+        // The open screenshot or print track lies where this pill would be, unless it had to open upward.
+        val covered = (::screenshotPill.isInitialized && screenshotPill.trackOpen) || (::printPill.isInitialized && printPill.trackOpen)
+        if (shown && !covered) stuffPill.show(linked = locked == false) else stuffPill.hide()
+    }
+
+    /**
+     * The Stuff pill was tapped: Where Is My Stuff's camera opens, over the lock screen too (the
+     * camera screen shows itself there). An older Where Is My Stuff without that screen is opened
+     * as an app instead, but not from the lock screen, where it would only wait behind the lock.
+     * Nothing is handed over: the photos, their place and their reading are all that app's.
+     */
+    private fun openStuffCamera() {
+        if (destroyed) return
+        touched()
+        val now = SystemClock.uptimeMillis()
+        if (!Stuff.tapCounts(now, stuffOpenedAt)) return
+        // Not in the moment after an unlock while the keyguard still reads locked.
+        val locked = printLock() ?: return
+        pills.hidePopups()
+        printPill.hideTrack()
+        targetPill.hideTrack()
+        val app = StuffPill.appIntent(this)
+        when (Stuff.way(StuffPill.cameraAnswers(this), app != null, locked)) {
+            Stuff.Way.CAMERA -> if (!startStuff(StuffPill.cameraIntent())) {
+                // The camera screen was there a moment ago and did not open: the app itself, if that helps.
+                if (locked || app == null || !startStuff(app)) showFeedback(Stuff.NOT_OPENED, Stuff.FEEDBACK_MS)
+            }
+            Stuff.Way.APP -> if (app == null || !startStuff(app)) showFeedback(Stuff.NOT_OPENED, Stuff.FEEDBACK_MS)
+            Stuff.Way.UNLOCK_FIRST -> showFeedback(Stuff.UNLOCK_FIRST, Stuff.FEEDBACK_MS)
+            Stuff.Way.NOTHING -> showFeedback(Stuff.NOT_OPENED, Stuff.FEEDBACK_MS)
+        }
+    }
+
+    /** When the Stuff pill last opened something ([SystemClock.uptimeMillis]), or 0 for never. */
+    private var stuffOpenedAt = 0L
+
+    /** True when [intent] was started. */
+    private fun startStuff(intent: Intent): Boolean = try {
+        startActivity(intent)
+        stuffOpenedAt = SystemClock.uptimeMillis()
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "Stuff pill: did not open: ${e.javaClass.simpleName}")
+        false
+    }
+
+    /** Looks Where Is My Stuff up again; the button makes or gives back room for the Stuff pill if that changed. */
+    private fun lookForStuffApp() {
+        val was = stuffApp
+        stuffApp = StuffPill.installed(this)
+        if (stuffApp != was && ::stuffPill.isInitialized && overlayView != null && !buttonsHidden && !tucked) settleBubble()
+    }
+
+    /** The Stuff pill setting changed, or Where Is My Stuff was installed or removed. Safe to call at any time. */
+    fun refreshStuffPill() {
+        lookForStuffApp()
+        refreshDim()
+        if (!buttonsHidden && !tucked) settleBubble()
+    }
+
     // --- Screenshot pill ---
 
     /** True from a pick on the screenshot track until its picture is saved, has failed or was given up on: one at a time. */
@@ -1151,8 +1256,8 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun phoneLocked(): Boolean = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
     /**
-     * Where the link pill [index] places down in the link group (Settings, Screenshot, Print, target)
-     * starts, below the button's window. No link pill shows while the phone is locked, so this
+     * Where the link pill [index] places down in the link group (Settings, Screenshot, Print, Stuff, target)
+     * starts, below the button's window. No link pill shows as one while the phone is locked, so this
      * is always their unlocked place.
      */
     private fun linkTop(index: Int): Int =
@@ -1924,9 +2029,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         val targetBelow = if (::targetPill.isInitialized && Computers.pillShown(computers, reachable, settings.typeOn)) targetPill.below() else 0
         // Kept whenever the pill could show, so it has room the moment the phone locks.
         val printBelow = if (printPillOn() && ::printPill.isInitialized) printPill.below() else 0
+        val stuffBelow = if (stuffPillOn() && ::stuffPill.isInitialized) stuffPill.below() else 0
         return BubbleBounds(
             left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom,
-            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, screenshotBelow, targetBelow, printBelow),
+            ring = (RING_DP * dp).toInt(), above = maxOf(pills.above(), hideAbove), below = maxOf(pills.below(), settingsBelow, screenshotBelow, targetBelow, printBelow, stuffBelow),
         )
     }
 
@@ -1969,6 +2075,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::screenshotPill.isInitialized) screenshotPill.raise()
         if (::targetPill.isInitialized) targetPill.raise()
         if (::printPill.isInitialized) printPill.raise()
+        if (::stuffPill.isInitialized) stuffPill.raise()
     }
 
     /** Keeps the feedback bubble, the volume pill and track, and the Glyph pill next to the button as it moves. */
@@ -1984,6 +2091,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (::screenshotPill.isInitialized) screenshotPill.place(bubble)
         if (::targetPill.isInitialized) targetPill.place(bubble)
         if (::printPill.isInitialized) printPill.place(bubble)
+        if (::stuffPill.isInitialized) stuffPill.place(bubble)
     }
 
     private fun removeOverlay() {

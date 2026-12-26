@@ -76,6 +76,10 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   installed). They can print labels, from the same 5, and with an Anthropic key set and the camera
   allowed send up to 10 photos to Claude until the phone is unlocked. Turn the Print pill off in
   the Buttons tab to stop that. Unlocked, neither limit applies.
+- **Anyone holding your locked phone, while the Stuff pill is on** (the default, with Where Is My
+  Stuff installed). They can open Where Is My Stuff's camera over the lock screen; what it lets
+  them do there is that app's to limit. Voice Relay only opens it. Turn the Stuff pill off in the
+  Buttons tab to stop that.
 - **Other apps on the phone, for these exported entry points:**
   - **Fix grammar** in the text-selection menu (`FixGrammarActivity`, the `PROCESS_TEXT` intent)
     has to be reachable by every app, so any installed app can send it text and spend your OpenAI
