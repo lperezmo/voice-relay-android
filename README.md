@@ -887,6 +887,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 | `SettingsPill.kt` | The Settings pill under the button and its pills, which opens Voice Relay |
 | `ScreenshotPill.kt`, `ScreenshotStops.kt`, `ScreenshotSaver.kt`, `ScreenshotWrite.kt`, `ScreenshotFile.kt` | The Screenshot pill and its track; the track's stops; taking the accessibility screenshot, saving it through MediaStore and handing it to another app; the save steps and what counts as saved; the folder and file name |
 | `StuffPill.kt`, `Stuff.kt` | The Stuff pill and its track, which open Where Is My Stuff's camera or the app; the track's stops, rules and words |
+| `TrackReopen.kt` | The rule that keeps the press which closed a pill's track (Screenshot, Print, Stuff) from opening it again, however long it is held |
 | `Recorder.kt` | 16 kHz mono microphone capture, 10-minute cap (lower on the lock screen) |
 | `LockScreenLimits.kt` | 2-minute and 5-recording limits while the phone is locked |
 | `AacEncoder.kt` | PCM to AAC `.m4a` for upload |
