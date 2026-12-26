@@ -1,0 +1,26 @@
+# Keeps the actions used in .github/workflows and the Gradle libraries up to date: one PR
+# a week for each, when something new is out. The "ci" and "build" prefixes make no release,
+# so an update ships with the next feature or fix.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Reads the build files and the Gradle wrapper. Security updates
+  # come on their own, outside the weekly group.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      gradle:
+        patterns: ["*"]
