@@ -860,7 +860,7 @@ version; `chore:`, `docs:`, `ci:` and `refactor:` commits do not. The order is: 
 works out the version without changing anything, the merged commit is tested and built as that version and
 signed, and only then does the script tag it and write the GitHub release, to which the
 signed APK, `NOTICE` and `THIRD_PARTY_NOTICES.md` are attached. A failing test means no tag. Build artifacts are kept 3 days (30 for a release run, so its failed jobs can be re-run),
-and a release deletes its own artifacts once the APK is attached. `versionName` is `0.53.0`, and it is owned by `scripts/release.js`, so never edit it by
+and a release deletes its own artifacts once the APK is attached. `versionName` is `0.54.0`, and it is owned by `scripts/release.js`, so never edit it by
 hand. `versionCode` is derived from it by `scripts/version_code.sh`.
 
 The version comes from the commits on `main` since the last `v` tag. `fix:` and `perf:` make a

@@ -2,6 +2,13 @@
 
 Written by scripts/release.js from the commits on `main`. Do not edit by hand.
 
+# [0.54.0](https://github.com/lperezmo/voice-relay-android/compare/v0.53.0...v0.54.0) (2026-12-26)
+
+
+### Features
+
+* the Stuff pill opens a V track, so a stray tap no longer opens the camera ([#98](https://github.com/lperezmo/voice-relay-android/issues/98)) ([946724d](https://github.com/lperezmo/voice-relay-android/commit/946724db99cccd279364541981aee3c7ba3ac1f8))
+
 # [0.53.0](https://github.com/lperezmo/voice-relay-android/compare/v0.52.0...v0.53.0) (2026-12-26)
 
 
