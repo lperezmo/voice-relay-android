@@ -31,7 +31,7 @@ val hasSigningConfig = keystoreFilePath != null && File(keystoreFilePath).exists
 
 android {
     namespace = "com.lperezmo.voicerelay"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.lperezmo.voicerelay"

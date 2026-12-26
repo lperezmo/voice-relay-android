@@ -85,7 +85,7 @@ class WakePhraseDialog(
         }
 
         val secondary = attrColor(android.R.attr.textColorSecondary)
-        val error = attrColor(com.google.android.material.R.attr.colorError)
+        val error = attrColor(androidx.appcompat.R.attr.colorError)
         val phraseInput = editText(slot.defaultPhrase, current.phrase, InputType.TYPE_CLASS_TEXT).apply {
             filters = arrayOf(android.text.InputFilter.LengthFilter(60))
         }
@@ -279,7 +279,7 @@ class WakePhraseDialog(
         val advancedToggle = TextView(this).apply {
             text = "Advanced: enter phones by hand or generate them"
             textSize = 14f
-            setTextColor(attrColor(com.google.android.material.R.attr.colorPrimary))
+            setTextColor(attrColor(androidx.appcompat.R.attr.colorPrimary))
             setPadding(0, dp(8), 0, dp(8))
             setOnClickListener {
                 advanced.visibility = if (advanced.visibility == View.VISIBLE) View.GONE else View.VISIBLE
