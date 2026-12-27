@@ -2,6 +2,13 @@
 
 Written by scripts/release.js from the commits on `main`. Do not edit by hand.
 
+## [0.54.2](https://github.com/lperezmo/voice-relay-android/compare/v0.54.1...v0.54.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* Hide works after a failed dictation, and an expired OpenAI key is named ([#103](https://github.com/lperezmo/voice-relay-android/issues/103)) ([a5ae6f1](https://github.com/lperezmo/voice-relay-android/commit/a5ae6f1c292a83b622bdfebadbe6163d5f0a174b))
+
 ## [0.54.1](https://github.com/lperezmo/voice-relay-android/compare/v0.54.0...v0.54.1) (2026-12-26)
 
 
