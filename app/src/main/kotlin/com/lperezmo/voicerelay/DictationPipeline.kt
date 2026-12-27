@@ -30,7 +30,7 @@ class DictationPipeline(
         val timing = "upload ${audio.filename} ${audio.bytes.size / 1024} KB, transcribe ${t1 - t0} ms"
         if (!heard.ok) {
             log("$timing, ${if (heard.error == null) "no speech" else "failed (HTTP ${heard.httpCode})"}")
-            return if (heard.error == null) Outcome.NoSpeech else Outcome.Failed(heard.error)
+            return if (heard.error == null) Outcome.NoSpeech else Outcome.Failed(explain(heard.error))
         }
         val raw = heard.text!!
         val cleaner = cleaner ?: return Outcome.Text(raw).also { log("$timing, cleanup off") }
@@ -44,6 +44,15 @@ class DictationPipeline(
     }
 
     companion object {
+        const val KEY_EXPIRED = "Your OpenAI API key expired. Add a new one in Voice Relay"
+        private val EXPIRED = Regex("api key.*expired", RegexOption.IGNORE_CASE)
+
+        /**
+         * OpenAI's message for a failed transcription, except for an expired key: OpenAI's own
+         * does not say which key, and Voice Relay can hold an Anthropic one too.
+         */
+        fun explain(error: String): String = if (EXPIRED.containsMatchIn(error)) KEY_EXPIRED else error
+
         /**
          * Grammar fix for text the user typed. Failures are reported rather than
          * silently keeping the original, since the user explicitly asked for a fix.

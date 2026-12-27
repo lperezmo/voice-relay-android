@@ -118,7 +118,13 @@ object Tuck {
 
     /**
      * The tab's edge colour for what the ring shows: the state's own colour while something
-     * is going on (blue while "hey timer" listens, clay for Claude), [SAGE] at rest.
+     * is going on (blue while "hey timer" listens, clay for Claude), amber while a failed
+     * dictation waits for a retry, [SAGE] at rest.
      */
-    fun edgeColor(look: ButtonRing.Look): Int = if (look.mode == ButtonRing.Mode.IDLE) SAGE else look.mic
+    fun edgeColor(look: ButtonRing.Look): Int = when (look.mode) {
+        ButtonRing.Mode.IDLE -> SAGE
+        // The mark stays white for a failure; the arc is what is amber.
+        ButtonRing.Mode.FAILED -> ButtonRing.AMBER
+        else -> look.mic
+    }
 }

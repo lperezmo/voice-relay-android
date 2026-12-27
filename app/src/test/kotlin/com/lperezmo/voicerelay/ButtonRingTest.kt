@@ -335,7 +335,7 @@ class ButtonRingTest {
         assertTrue(ring.canTuck(50_000))
     }
 
-    @Test fun `a finished timer or a failed dictation needs you, so it never tucks away`() {
+    @Test fun `a finished timer or a failed dictation needs you, so it never tucks away by itself`() {
         val ring = ButtonRing()
         assertFalse(ring.needsYou())
         ring.timers(null, done = true, now = 0)
@@ -347,6 +347,52 @@ class ButtonRingTest {
         ring.dictation(Dictation.FAILED, 100_000)
         assertTrue(ring.needsYou())
         assertNull(ring.tuckDueIn(200_000, popupsOpen = false))
+    }
+
+    @Test fun `a failed dictation can be tucked away by hand and stays tucked`() {
+        val ring = ButtonRing()
+        ring.dictation(Dictation.FAILED, 0)
+        assertTrue(ring.canTuck(1_000))
+        ring.tuckedAway()
+        // Not opened again for the same failure, which still shows.
+        assertFalse(ring.needsYou())
+        assertEquals(Mode.FAILED, ring.mode(2_000))
+        assertTrue(ring.look(2_000).badge)
+        // Opened by hand, it folds away after the usual wait.
+        ring.touched(10_000)
+        assertEquals(Tuck.AFTER_MS, ring.tuckDueIn(10_000, popupsOpen = false))
+        assertEquals(0L, ring.tuckDueIn(40_000, popupsOpen = false))
+    }
+
+    @Test fun `another failure opens a tucked cluster again`() {
+        val ring = ButtonRing()
+        ring.dictation(Dictation.FAILED, 0)
+        ring.tuckedAway()
+        ring.dictation(Dictation.WORKING, 10_000)
+        assertFalse(ring.canTuck(11_000))
+        assertNull(ring.tuckDueIn(100_000, popupsOpen = false))
+        ring.dictation(Dictation.FAILED, 12_000)
+        assertTrue(ring.needsYou())
+        assertNull(ring.tuckDueIn(100_000, popupsOpen = false))
+    }
+
+    @Test fun `tucking away an idle cluster does not hide a later failure`() {
+        val ring = ButtonRing()
+        ring.tuckedAway()
+        ring.dictation(Dictation.FAILED, 1_000)
+        assertTrue(ring.needsYou())
+    }
+
+    @Test fun `a finished timer still opens the cluster over a failure tucked away`() {
+        val ring = ButtonRing()
+        ring.dictation(Dictation.FAILED, 0)
+        ring.tuckedAway()
+        ring.timers(null, done = true, now = 5_000)
+        assertTrue(ring.needsYou())
+        assertFalse(ring.canTuck(6_000))
+        ring.timers(null, done = false, now = 7_000)
+        assertFalse(ring.needsYou())
+        assertEquals(Tuck.AFTER_MS, ring.tuckDueIn(7_000, popupsOpen = false))
     }
 
     @Test fun `a running timer does not keep it open`() {

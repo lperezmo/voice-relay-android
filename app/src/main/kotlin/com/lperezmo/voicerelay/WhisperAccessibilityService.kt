@@ -1531,6 +1531,11 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** True while the button and its pills are folded into the tab on the screen edge ([Tuck]). */
     var tucked = false
         private set
+    /**
+     * True while [setTucked] takes the cluster down. The pills refresh as they go, and a timer that
+     * ends just then must not open the cluster halfway: the refresh at the end decides.
+     */
+    private var tucking = false
     private val checkTuck = Runnable { refreshDim() }
     private val recheckLock = Runnable { refreshDim() }
 
@@ -1567,6 +1572,7 @@ class WhisperAccessibilityService : AccessibilityService() {
      * there. [refreshDim] calls it on every touch and change.
      */
     private fun refreshTuck() {
+        if (tucking) return
         handler.removeCallbacks(checkTuck)
         // Only the refresh right after the unlock acts on it, so a later one never tucks early.
         val justUnlocked = tuckOnUnlock
@@ -1608,11 +1614,19 @@ class WhisperAccessibilityService : AccessibilityService() {
         tucked = tuck
         val now = SystemClock.uptimeMillis()
         if (tuck) {
+            tucking = true
+            ring.tuckedAway()
+            if (machine.state == State.RETRY) {
+                // "Tap to retry" and the red discard bubble are about the button that is going.
+                handler.removeCallbacks(hideFeedback)
+                hideFeedback.run()
+            }
             pills.hidePopups()
             pills.hide()
             overlayView?.visibility = View.GONE
             // Hidden under a finger, the button may never see it lift.
             ring.pressed(false, now)
+            tucking = false
         } else {
             // Opening counts as a touch: the wait before it tucks away again starts now.
             ring.touched(now)
