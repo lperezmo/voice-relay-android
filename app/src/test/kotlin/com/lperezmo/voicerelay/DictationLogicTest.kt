@@ -36,6 +36,16 @@ class DictationLogicTest {
         assertEquals(DictationPipeline.Outcome.Failed("offline"), DictationPipeline({ err("offline") }, null).run(OpenAiClient.Audio.wav(ByteArray(0))))
     }
 
+    @Test fun `an expired key is named as the OpenAI one, other errors keep OpenAI's words`() {
+        fun failure(msg: String) = DictationPipeline({ OpenAiClient.Result(null, msg, 401) }, null).run(OpenAiClient.Audio.wav(ByteArray(0)))
+        assertEquals(
+            DictationPipeline.Outcome.Failed(DictationPipeline.KEY_EXPIRED),
+            failure("Your API key has expired. Create a new API key to continue."),
+        )
+        assertEquals(DictationPipeline.Outcome.Failed("Incorrect API key provided."), failure("Incorrect API key provided."))
+        assertTrue("fits the bubble's 80 characters", DictationPipeline.KEY_EXPIRED.length <= 80)
+    }
+
     @Test fun `empty transcript is no speech`() {
         assertEquals(DictationPipeline.Outcome.NoSpeech, DictationPipeline({ ok("") }, null).run(OpenAiClient.Audio.wav(ByteArray(0))))
     }

@@ -41,6 +41,15 @@ class TuckTest {
         assertEquals(Tuck.SAGE, Tuck.edgeColor(ring.look(5_000)))
     }
 
+    @Test fun `the tab is amber while a failed dictation waits for a retry`() {
+        val ring = ButtonRing()
+        ring.dictation(ButtonRing.Dictation.FAILED, 0)
+        ring.tuckedAway()
+        assertEquals(ButtonRing.AMBER, Tuck.edgeColor(ring.look(1_000)))
+        ring.dictation(ButtonRing.Dictation.IDLE, 2_000)
+        assertEquals(Tuck.SAGE, Tuck.edgeColor(ring.look(3_000)))
+    }
+
     @Test fun `a running timer leaves the tab sage and gives it the gold line`() {
         val ring = ButtonRing()
         ring.timers(0.4f, done = false, now = 0)

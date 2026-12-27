@@ -267,9 +267,12 @@ does so while you dictate, while a panel is open or while "hey timer" is at work
   a slim strip between the button and the edge; with the strip, pushing the button toward its
   edge tucks it away too.
 - **While tucked:** a gold line up the tab's side is the next timer running out, and the tab's
-  edge turns blue or clay while "hey timer" listens and answers.
+  edge turns blue or clay while "hey timer" listens and answers, and amber while a failed
+  dictation waits for a retry.
 - **It opens by itself** when a timer finishes or a dictation needs a retry, and stays open until
-  you have dealt with it.
+  you have dealt with it. A failed dictation can also be tucked away by hand: its recording
+  stays saved, and pulled open again it folds away after the usual 30 seconds. It opens by itself
+  again if another dictation fails or Voice Relay restarts.
 - **On the lock screen** it stays out, full size, so a quick voice note or a volume change is
   easy to hit. A tucked cluster opens as the screen goes off, there is no Hide pill or strip
   while locked, and it tucks away again as soon as you unlock (unless your finger is on it or
@@ -786,8 +789,8 @@ vulnerabilities privately, as SECURITY.md describes.
 - **The text lands on the clipboard instead of the field.** That app's text field does not
   accept inserted text, or no field was focused. Paste it by hand. In Termux, swipe the
   extra-keys row to switch to its text input box and dictate there.
-- **The button turns amber with "Failed: ...".** The message is OpenAI's. An invalid or revoked
-  key needs replacing on Home, under **API keys**; a quota or billing message means the OpenAI account is
+- **The button turns amber with "Failed: ...".** The message is OpenAI's, or says that your OpenAI
+  key expired. An invalid, revoked or expired key needs replacing on Home, under **API keys**; a quota or billing message means the OpenAI account is
   out of credit or over its limit. The recording is saved: tap the button to retry, or hold and
   confirm to discard it.
 - **The wake word does not open Claude.** Allow **Display over other apps** (the row under the

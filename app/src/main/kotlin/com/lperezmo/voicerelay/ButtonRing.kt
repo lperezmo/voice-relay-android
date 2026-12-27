@@ -58,6 +58,8 @@ class ButtonRing {
 
     private var dictation = Dictation.IDLE
     private var dictationAt = 0L
+    /** The cluster was tucked away since [dictation] last changed: a failure no longer holds it open. */
+    private var failureSeen = false
     private var voice: Voice? = null
     private var voiceAt = 0L
     /** When the step's [limitMs] started counting: [voiceAt], or the last call for a THINKING step. */
@@ -75,6 +77,7 @@ class ButtonRing {
     fun dictation(state: Dictation, now: Long) {
         if (state == dictation) return
         dictation = state
+        failureSeen = false
         dictationAt = now
         activityAt = now
     }
@@ -268,11 +271,24 @@ class ButtonRing {
         return maxOf(activityAt + DIM_AFTER_MS - now, flashLeft, 0L)
     }
 
-    /** Something waits for a tap: a finished timer, or a failed dictation to retry. Tucked away, the cluster opens for it. */
-    fun needsYou(): Boolean = timerDone || dictation == Dictation.FAILED
+    /**
+     * Something waits for a tap: a finished timer, or a failed dictation to retry. Tucked away,
+     * the cluster opens for it. A failure you tucked away yourself has been seen, so it does
+     * not count again until another dictation fails.
+     */
+    fun needsYou(): Boolean = timerDone || (dictation == Dictation.FAILED && !failureSeen)
 
-    /** True when nothing is going on that tucking away would hide or cut short. */
-    fun canTuck(now: Long): Boolean = !needsYou() && dictation == Dictation.IDLE && activeVoice(now) == null
+    /**
+     * True when tucking away by hand would not hide or cut short anything going on. A failed
+     * dictation does not stand in the way: its recording is saved, and the tab turns amber for it.
+     */
+    fun canTuck(now: Long): Boolean =
+        !timerDone && (dictation == Dictation.IDLE || dictation == Dictation.FAILED) && activeVoice(now) == null
+
+    /** The cluster is tucking away: a failed dictation waiting for a retry stays tucked with it. */
+    fun tuckedAway() {
+        failureSeen = true
+    }
 
     /**
      * How long until the open cluster should tuck itself away ([Tuck.AFTER_MS] after the last
@@ -281,7 +297,8 @@ class ButtonRing {
      * runs, or something waits for a tap ([needsYou]).
      */
     fun tuckDueIn(now: Long, popupsOpen: Boolean): Long? {
-        if (popupsOpen || pressed || needsYou() || dictation != Dictation.IDLE) return null
+        if (popupsOpen || pressed || needsYou()) return null
+        if (dictation == Dictation.RECORDING || dictation == Dictation.WORKING) return null
         // A wake word or "hey timer" step ends on its own after its limit: look again then.
         activeVoice(now)?.let { return (voiceLimitFrom + limitMs(it) - now).coerceAtLeast(1) }
         return (activityAt + Tuck.AFTER_MS - now).coerceAtLeast(0)

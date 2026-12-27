@@ -611,6 +611,14 @@ class DictationMachineTest {
         assertEquals("Failed: ${"x".repeat(80)}\nRecording saved. Tap to retry, hold to discard", lastFeedback())
     }
 
+    @Test fun `an expired key says so and keeps the recording`() {
+        fx.transcribe = { OpenAiClient.Result(null, "Your API key has expired. Create a new API key to continue.", 401) }
+        dictate()
+        assertEquals(State.RETRY, machine.state)
+        assertNotNull(fx.onDisk)
+        assertEquals("Failed: ${DictationPipeline.KEY_EXPIRED}\nRecording saved. Tap to retry, hold to discard", lastFeedback())
+    }
+
     @Test fun `a full disk does not stop the upload`() {
         fx.saveFails = true
         dictate()
