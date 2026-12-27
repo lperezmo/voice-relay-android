@@ -44,7 +44,9 @@ internal fun drawTargetIcon(canvas: Canvas, computer: Boolean, cx: Float, cy: Fl
  */
 class TargetPillView(context: Context) : View(context) {
 
-    var onTap: (() -> Unit)? = null
+    /** Only an accepted touch supplies a down time. A screen reader clicks at the current uptime. */
+    var onTap: ((pressedAt: Long) -> Unit)? = null
+    private var pressedAt: Long? = null
 
     /** The word on the pill, and whether it names a computer. */
     fun show(label: String, computer: Boolean) {
@@ -90,6 +92,7 @@ class TargetPillView(context: Context) : View(context) {
                 val moved = abs(event.rawX - downX) + abs(event.rawY - downY)
                 if (moved < Tuck.TAP_SLOP_DP * dp) {
                     performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    pressedAt = event.downTime
                     performClick()
                 }
             }
@@ -99,8 +102,10 @@ class TargetPillView(context: Context) : View(context) {
 
     /** A tap, or a screen reader's double tap. */
     override fun performClick(): Boolean {
+        val at = pressedAt ?: SystemClock.uptimeMillis()
+        pressedAt = null
         super.performClick()
-        onTap?.invoke()
+        onTap?.invoke(at)
         return true
     }
 
@@ -206,7 +211,7 @@ class TargetPill(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         position(p, bubble)
         val v = TargetPillView(service).also {
-            it.onTap = { pillTapped() }
+            it.onTap = ::pillTapped
             it.alpha = alpha
             it.show(label, computer)
         }
@@ -235,12 +240,18 @@ class TargetPill(
         wm.updateViewLayout(t, tp)
     }
 
-    /** Re-adds it over the button's window, which was just raised over it. */
+    /** Keep the track above the pill so a press on the pill reaches it as an outside touch. */
     fun raise() {
+        // Detaching the track during a V would lose the rest of the gesture.
+        if (fingerDown) return
         val v = view ?: return
         val p = params ?: return
         wm.removeViewImmediate(v)
         wm.addView(v, p)
+        val t = track ?: return
+        val tp = trackParams ?: return
+        wm.removeViewImmediate(t)
+        wm.addView(t, tp)
     }
 
     fun fade(alpha: Float, durationMs: Long) {
@@ -280,11 +291,11 @@ class TargetPill(
         }
     }
 
-    private fun pillTapped() {
+    private fun pillTapped(pressedAt: Long) {
         onActivity()
         when {
             track != null -> hideTrack()
-            SystemClock.uptimeMillis() - closedOutsideAt > REOPEN_GUARD_MS -> {
+            TrackReopen.opens(pressedAt, closedOutsideAt) -> {
                 onOpen()
                 showTrack(quiet = false)
             }
@@ -409,6 +420,5 @@ class TargetPill(
         /** An open track closes itself after this long untouched, like the volume track. */
         const val IDLE_MS = 6000L
         const val CLOSE_AFTER_PICK_MS = 700L
-        const val REOPEN_GUARD_MS = 800L
     }
 }

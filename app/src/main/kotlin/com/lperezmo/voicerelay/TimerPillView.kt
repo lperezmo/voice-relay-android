@@ -22,8 +22,9 @@ import android.view.ViewConfiguration
  */
 class TimerPillView(context: Context) : View(context) {
 
-    /** A tap on the pill, or a screen reader's double tap. */
-    var onTap: (() -> Unit)? = null
+    /** Only an accepted touch supplies a down time. A screen reader clicks at the current uptime. */
+    var onTap: ((pressedAt: Long) -> Unit)? = null
+    private var pressedAt: Long? = null
 
     /** True when the button is docked right, so the pill is left of it and the tab hugs the view's right edge. */
     var onRight = true
@@ -90,15 +91,20 @@ class TimerPillView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> tap.down(event.rawX, event.rawY, event.eventTime)
             MotionEvent.ACTION_MOVE -> tap.move(event.rawX, event.rawY)
-            MotionEvent.ACTION_UP -> if (tap.up(event.eventTime)) performClick()
+            MotionEvent.ACTION_UP -> if (tap.up(event.eventTime)) {
+                pressedAt = event.downTime
+                performClick()
+            }
             MotionEvent.ACTION_CANCEL -> tap.cancel()
         }
         return true
     }
 
     override fun performClick(): Boolean {
+        val at = pressedAt ?: SystemClock.uptimeMillis()
+        pressedAt = null
         super.performClick()
-        onTap?.invoke()
+        onTap?.invoke(at)
         return true
     }
 
