@@ -1,6 +1,7 @@
 package com.lperezmo.voicerelay
 
 import android.accessibilityservice.AccessibilityService
+import android.app.AlarmManager
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
@@ -13,6 +14,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +33,7 @@ import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
@@ -48,11 +51,16 @@ class TrackControllerTest {
     private val bubble = WindowManager.LayoutParams().apply { x = 120; y = 240; width = 64; height = 64 }
     private val downTimes = IdentityHashMap<View, Long>()
 
+    // The controller holds the application context (and its AlarmManager) across service instances.
+    @Before @After fun forgetTimerController() {
+        ReflectionHelpers.setStaticField(TimerController::class.java, "instance", null)
+    }
+
     @Before fun setUp() {
         serviceController = Robolectric.buildService(TrackTestService::class.java).create()
         service = serviceController.get()
         shadowOf(service.getSystemService(NotificationManager::class.java)).setNotificationPolicyAccessGranted(true)
-        // The pill's outside-touch reopen guard uses uptime, which starts near zero in a test.
+        // Start gestures at a positive uptime, as on a running phone.
         advance(1000)
     }
 
@@ -175,17 +183,75 @@ class TrackControllerTest {
         track.assertClosed()
     }
 
-    @Test fun `an outside touch closes immediately and guards against reopening on the same tap`() = forEachTrack { track ->
+    @Test fun `a press held past the old guard cannot reopen the popup it dismissed`() = forEachPopup { pill, popup, open ->
+        touch(pill, MotionEvent.ACTION_DOWN)
+        advance(3)
+        touch(popup, MotionEvent.ACTION_OUTSIDE)
+        assertFalse(open())
+        advance(1200)
+        touch(pill, MotionEvent.ACTION_UP)
+        main.idle() // Android can post the volume and brightness clicks.
+        assertFalse(open())
+    }
+
+    @Test fun `a distinct second tap opens the popup immediately after a dismissal`() = forEachPopup { pill, popup, open ->
+        // The outside event can also reach the other window first, in the same millisecond.
+        touch(popup, MotionEvent.ACTION_OUTSIDE)
+        touch(pill, MotionEvent.ACTION_DOWN)
+        advance(40)
+        touch(pill, MotionEvent.ACTION_UP)
+        main.idle()
+        assertFalse(open())
+        advance(50)
+        tap(pill)
+        assertTrue(open())
+        // Late events from the old window must not dismiss the new popup.
+        touch(popup, MotionEvent.ACTION_OUTSIDE)
+        assertTrue(open())
+    }
+
+    @Test fun `a late outside event cancels an already queued volume or brightness click`() = withFloating { pills ->
+        for (pill in listOf(window<VolumePillView>(), window<BrightnessPillView>())) {
+            tap(pill)
+            val track = window<VTrackView>()
+            touch(pill, MotionEvent.ACTION_DOWN)
+            touch(pill, MotionEvent.ACTION_UP)
+            touch(track, MotionEvent.ACTION_OUTSIDE)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(20))
+            main.idle()
+            assertFalse(pill.javaClass.simpleName, pills.popupsOpen())
+            tap(pill)
+            assertTrue(pills.popupsOpen())
+            pills.hidePopups()
+            main.idle()
+        }
+    }
+
+    @Test fun `a cancelled press cannot suppress a screen reader click`() = forEachPopup { pill, popup, open ->
+        touch(pill, MotionEvent.ACTION_DOWN)
+        touch(popup, MotionEvent.ACTION_OUTSIDE)
+        touch(pill, MotionEvent.ACTION_CANCEL)
+        advance(20)
+        assertTrue(pill.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+        main.idle()
+        assertTrue(open())
+        pill.performClick()
+        assertFalse(open())
+    }
+
+    @Test fun `an outside touch leaves the replacement its full idle interval`() = forEachTrack { track ->
         touch(track.view, MotionEvent.ACTION_OUTSIDE)
         track.assertClosed()
         track.pill.performClick()
         track.assertClosed()
-        advance(801)
+        advance(50)
         track.pill.performClick()
+        // Adding the replacement window can advance Robolectric's clock before the timeout is posted.
+        val reopenedAt = SystemClock.uptimeMillis()
         main.idle()
         track.assertOpen()
         // Neither the old six-second timeout nor the outside event removes the replacement early.
-        advance(5999)
+        advanceTo(reopenedAt + 5999)
         track.assertOpen()
         advance(1)
         track.assertClosed()
@@ -235,6 +301,24 @@ class TrackControllerTest {
             track.hide()
             main.idle()
         }
+    }
+
+    @Test fun `raising the target keeps its track above the pill without detaching a V in progress`() = withTarget { target ->
+        val pill = window<TargetPillView>()
+        val track = window<TargetTrackView>()
+        target.controller.raise()
+        main.idle()
+        assertTrue(windows.views.indexOf(track) > windows.views.indexOf(pill))
+        var detached = false
+        track.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { detached = true }
+        })
+        touch(track, MotionEvent.ACTION_DOWN)
+        target.controller.raise()
+        main.idle()
+        assertFalse(detached)
+        touch(track, MotionEvent.ACTION_CANCEL)
     }
 
     @Test fun `new target stops wait for the finger and a V still picks from the drawn track`() = withTarget { target ->
@@ -320,6 +404,121 @@ class TrackControllerTest {
                 controller.hide()
                 main.idle()
             }
+        }
+    }
+
+    @Test fun `timer holds and drags are still ignored and dismissal cancels a pending Own card`() = withFloating { pills ->
+        val pill = window<TimerPillView>()
+        touch(pill, MotionEvent.ACTION_DOWN)
+        advance(1200)
+        touch(pill, MotionEvent.ACTION_UP)
+        assertFalse(pills.popupsOpen())
+        touch(pill, MotionEvent.ACTION_DOWN)
+        touch(pill, MotionEvent.ACTION_MOVE, y = 36f)
+        touch(pill, MotionEvent.ACTION_UP)
+        assertFalse(pills.popupsOpen())
+
+        tap(pill)
+        val panel = window<TimerPanel>()
+        panel.track.onOwn!!.invoke()
+        touch(pill, MotionEvent.ACTION_DOWN)
+        touch(panel, MotionEvent.ACTION_OUTSIDE)
+        advance(20)
+        touch(pill, MotionEvent.ACTION_UP)
+        advance(400)
+        assertFalse(pills.popupsOpen())
+        assertTrue(TimerController.get(service).timers().isEmpty())
+    }
+
+    @Test fun `dismissing either timer editor allows a new tap and leaves the live alarm alone`() = withFloating { pills ->
+        val timers = TimerController.get(service)
+        val timer = timers.start(300, "Tea")
+        val alarms = shadowOf(service.applicationContext.getSystemService(AlarmManager::class.java))
+        val pill = window<TimerPillView>()
+        fun dismiss(card: View) {
+            touch(pill, MotionEvent.ACTION_DOWN)
+            touch(card, MotionEvent.ACTION_OUTSIDE)
+            assertFalse(card.javaClass.simpleName, pills.popupsOpen())
+            advance(30)
+            touch(pill, MotionEvent.ACTION_UP)
+            assertFalse(pills.popupsOpen())
+            advance(30)
+            tap(pill)
+            assertTrue(pill.active)
+            window<TimerPanel>()
+        }
+        try {
+            val alarm = alarms.scheduledAlarms.single()
+            tap(pill)
+            window<TimerPanel>().track.onOwn!!.invoke()
+            advance(400)
+            dismiss(window<TimerOwnCard>())
+            window<TimerPanel>().list.onRename!!.invoke(timer.id)
+            main.idle()
+            dismiss(window<TimerRenameCard>())
+            assertEquals(listOf(timer), timers.timers())
+            assertSame(alarm, alarms.scheduledAlarms.single())
+        } finally {
+            timers.stop(timer.id)
+        }
+    }
+
+    private fun tap(view: View) {
+        touch(view, MotionEvent.ACTION_DOWN)
+        advance(20)
+        touch(view, MotionEvent.ACTION_UP)
+        main.idle()
+    }
+
+    private fun forEachPopup(check: (pill: View, popup: View, open: () -> Boolean) -> Unit) {
+        val failures = mutableListOf<Throwable>()
+        fun exercise(pill: View, popup: View, open: () -> Boolean) {
+            try {
+                check(pill, popup, open)
+            } catch (failure: AssertionError) {
+                failures += AssertionError(pill.javaClass.simpleName, failure)
+            }
+        }
+        withTarget { target ->
+            exercise(window<TargetPillView>(), window<TargetTrackView>()) { target.controller.trackOpen }
+            assertTrue(target.picked.isEmpty())
+        }
+        withFloating { pills ->
+            for (pill in listOf(window<VolumePillView>(), window<BrightnessPillView>(), window<TimerPillView>())) {
+                tap(pill)
+                val popup = when (pill) {
+                    is VolumePillView -> window<VolumeTrackView>()
+                    is BrightnessPillView -> window<BrightnessTrackView>()
+                    else -> window<TimerPanel>()
+                }
+                exercise(pill, popup, pills::popupsOpen)
+                pills.hidePopups()
+                main.idle()
+            }
+        }
+        MultipleFailureException.assertEmpty(failures)
+    }
+
+    private fun withFloating(check: (FloatingPills) -> Unit) {
+        val settings = AppSettings(service).apply {
+            volumePillEnabled = true
+            brightnessPillEnabled = true
+            timerPillEnabled = true
+        }
+        val pills = FloatingPills(
+            service, settings, VolumeController(service), TimerController.get(service), Handler(Looper.getMainLooper()),
+            64, 48, 8, { bubble }, { false }, {},
+            showFeedback = { _, _ -> }, onTimers = { _, _ -> }, onActivity = {},
+        )
+        try {
+            pills.refreshVolume()
+            pills.refreshTimer()
+            main.idle()
+            check(pills)
+        } finally {
+            pills.hide()
+            pills.stop()
+            main.idle()
         }
     }
 

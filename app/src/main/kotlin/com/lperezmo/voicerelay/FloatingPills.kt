@@ -7,8 +7,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.graphics.PixelFormat
-import android.provider.Settings
 import android.os.Handler
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -67,13 +68,28 @@ class FloatingPills(
     /** Where Is My Stuff was installed, updated or removed: the Stuff pill comes or goes with it. */
     private val onStuffAppChanged: () -> Unit = {},
 ) {
-    /** Reports a finger on [view] going down and coming up through [onFinger]; the view still handles the touch. */
-    private fun watchFinger(view: View) = view.setOnTouchListener { _, e ->
+    /** Report the finger even when the same press has already dismissed a track. */
+    private fun watchFinger(view: View, closedOutsideAt: (() -> Long)? = null) = view.setOnTouchListener { _, e ->
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> onFinger(true)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onFinger(false)
         }
-        false
+        // Volume and brightness use Android's own tap handling, which can post the click
+        // after UP. Cancel just the dismissing press before that happens. Other touches and
+        // accessibility clicks follow the usual View path, with no saved press to go stale.
+        if (e.actionMasked == MotionEvent.ACTION_UP && closedOutsideAt != null &&
+            !TrackReopen.opens(e.downTime, closedOutsideAt())) {
+            val wasPressed = view.isPressed // Android clears this when a drag leaves the pill.
+            val cancel = MotionEvent.obtain(e)
+            try {
+                cancel.action = MotionEvent.ACTION_CANCEL
+                view.onTouchEvent(cancel)
+            } finally {
+                cancel.recycle()
+            }
+            if (wasPressed) onActivity()
+            true
+        } else false
     }
 
     private var pillView: VolumePillView? = null
@@ -369,12 +385,12 @@ class FloatingPills(
                 onActivity()
                 when {
                     trackView != null -> hideTrack()
-                    android.os.SystemClock.uptimeMillis() - trackClosedOutsideAt > REOPEN_GUARD_MS -> showTrack()
+                    TrackReopen.opens(SystemClock.uptimeMillis(), trackClosedOutsideAt) -> showTrack()
                 }
             }
         }
         view.alpha = pillAlpha
-        watchFinger(view)
+        watchFinger(view) { trackClosedOutsideAt }
         wm.addView(view, params)
         pillView = view
         pillParams = params
@@ -446,7 +462,9 @@ class FloatingPills(
         }
         view.onOutside = {
             if (trackView === view) {
-                trackClosedOutsideAt = android.os.SystemClock.uptimeMillis()
+                trackClosedOutsideAt = SystemClock.uptimeMillis()
+                // UP may already have posted the pill click before this window got OUTSIDE.
+                pillView?.cancelPendingInputEvents()
                 hideTrack()
             }
         }
@@ -539,12 +557,12 @@ class FloatingPills(
                 onActivity()
                 when {
                     brightTrack != null -> hideBrightTrack()
-                    android.os.SystemClock.uptimeMillis() - brightClosedOutsideAt > REOPEN_GUARD_MS -> showBrightTrack()
+                    TrackReopen.opens(SystemClock.uptimeMillis(), brightClosedOutsideAt) -> showBrightTrack()
                 }
             }
         }
         view.alpha = pillAlpha
-        watchFinger(view)
+        watchFinger(view) { brightClosedOutsideAt }
         wm.addView(view, params)
         brightView = view
         brightParams = params
@@ -636,7 +654,9 @@ class FloatingPills(
         }
         view.onOutside = {
             if (brightTrack === view) {
-                brightClosedOutsideAt = android.os.SystemClock.uptimeMillis()
+                brightClosedOutsideAt = SystemClock.uptimeMillis()
+                // UP may already have posted the pill click before this window got OUTSIDE.
+                brightView?.cancelPendingInputEvents()
                 hideBrightTrack()
             }
         }
@@ -769,11 +789,11 @@ class FloatingPills(
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         val view = TimerPillView(service).apply {
-            onTap = {
+            onTap = { pressedAt ->
                 onActivity()
                 when {
                     panel != null || ownCard != null || renameCard != null -> hideTimerCards()
-                    android.os.SystemClock.uptimeMillis() - panelClosedOutsideAt > REOPEN_GUARD_MS -> {
+                    TrackReopen.opens(pressedAt, panelClosedOutsideAt) -> {
                         hidePopups()
                         showPanel()
                     }
@@ -860,10 +880,7 @@ class FloatingPills(
         if (panel != null) return
         val bubble = bubble() ?: return
         val view = TimerPanel(service, settings.timerSayStop).apply {
-            onOutside = {
-                panelClosedOutsideAt = android.os.SystemClock.uptimeMillis()
-                hideTimerCards()
-            }
+            onOutside = { if (panel === this) timerPopupDismissed() }
             list.onPlus = { id -> timers.addMinute(id) }
             list.onStop = { id -> stopTimer(id) }
             list.onRename = { id ->
@@ -922,11 +939,7 @@ class FloatingPills(
                 hideTimerCards()
                 startTimer(minutes)
             }
-            onCancel = {
-                // A touch outside cancels the card: when that touch is a tap on the pill, it should not open the panel.
-                panelClosedOutsideAt = android.os.SystemClock.uptimeMillis()
-                hideTimerCards()
-            }
+            onCancel = { if (ownCard === this) timerPopupDismissed() }
         }
         // Focusable, so the minutes can be typed; touches outside still reach the app and close the card.
         val params = cardParams(
@@ -955,11 +968,7 @@ class FloatingPills(
                 // Gone meanwhile, or the name was blank or the same: just close.
                 timers.rename(id, name)?.let { showFeedback(TimerRename.renamed(it.label), TIMER_FEEDBACK_MS) }
             }
-            onCancel = {
-                // A touch outside cancels the card: when that touch is a tap on the pill, it should not open the panel.
-                panelClosedOutsideAt = android.os.SystemClock.uptimeMillis()
-                hideTimerCards()
-            }
+            onCancel = { if (renameCard === this) timerPopupDismissed() }
         }
         // Focusable, so the name can be typed. Touches outside still reach the app; they close
         // the card once the keyboard is hidden (while it is up, its keys are outside touches too).
@@ -985,6 +994,12 @@ class FloatingPills(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START }
+
+    /** A touch outside the panel or either editor may also be a press on the timer pill. */
+    private fun timerPopupDismissed() {
+        panelClosedOutsideAt = SystemClock.uptimeMillis()
+        hideTimerCards()
+    }
 
     /** Closes the timer panel, the "your own time" card and the rename card. Safe to call at any time. */
     private fun hideTimerCards() {
@@ -1043,7 +1058,6 @@ class FloatingPills(
         /** How long after picking Silent it is checked once more. */
         private const val SETTLE_MS = 600L
         const val PILL_REFRESH_MS = 150L
-        const val REOPEN_GUARD_MS = 800L
         /** How far the other pills fade while the rotate dot is held. */
         const val DOT_DIM = 0.55f
         const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
