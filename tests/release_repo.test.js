@@ -67,3 +67,17 @@ test("the workflow plans, builds and tags the same commit, and installs no packa
     expect(fs.existsSync(path.join(ROOT, gone))).toBe(false);
   }
 });
+
+test("only the sign job sees the signing key, and it runs no code from the repository or the build", () => {
+  const { sherpa, build, sign } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
+  expect(JSON.stringify([sherpa, build])).not.toContain("secrets");
+  expect(WORKFLOW).not.toContain("secrets.");
+  expect(JSON.stringify(sign)).toContain("secrets.UPLOAD_KEYSTORE_BASE64");
+  expect(sign.if).toBe("inputs.release == true");
+  expect(sign.permissions).toEqual({});
+  expect(sign.steps.filter((step) => step.uses).map((step) => step.uses.replace(/@[0-9a-f]{40}$/, ""))).toEqual([
+    "actions/download-artifact",
+    "actions/upload-artifact",
+  ]);
+  expect(sign.steps.map((step) => step.run ?? "").join("\n")).not.toMatch(/gradle|\bbun\b|\bnpm\b|\bcurl\b|scripts\//);
+});
