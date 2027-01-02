@@ -196,8 +196,19 @@ test("no job that can write to the repo or has secrets runs Gradle or restores a
       }
       for (const { uses = "", run = "", with: inputs = {} } of job.steps) {
         expect(run).not.toMatch(/gradlew?\b(?!\.)/);
-        // An action of our own could hide any of this.
-        expect(uses).not.toMatch(/^(\.|actions\/cache|gradle\/actions\/(?!dependency-submission@))/);
+        // No others: one of our own could hide any of this, and some restore a cache unasked.
+        if (uses) expect([
+          "actions/checkout",
+          "actions/configure-pages",
+          "actions/deploy-pages",
+          "actions/download-artifact",
+          "actions/upload-artifact",
+          "actions/upload-pages-artifact",
+          "geekyeggo/delete-artifact",
+          "gradle/actions/dependency-submission",
+          "oven-sh/setup-bun",
+          "softprops/action-gh-release",
+        ]).toContain(uses.split("@")[0]);
         // setup-java and others restore one when asked to.
         expect(inputs).not.toHaveProperty("cache");
         if (uses.startsWith("oven-sh/setup-bun@")) expect(inputs["no-cache"]).toBe(true);
@@ -213,7 +224,6 @@ test("no job that can write to the repo or has secrets runs Gradle or restores a
     "pages.yml deploy",
     "release.yml attach",
     "release.yml build",
-    "release.yml cleanup",
     "release.yml tag",
   ]);
 });
@@ -227,13 +237,57 @@ test("the app's libraries are listed by a job that cannot write, under the name 
   // Another name would leave the old list beside the new one, with its alerts.
   expect(name).toBe("dependency-submission-submit");
   expect(inputs["dependency-graph"]).toBe("generate-and-upload");
+  expect(inputs["dependency-graph-include-configurations"]).toBe("releaseRuntimeClasspath");
 
   const { submit } = jobs;
   expect(submit.needs).toBe("generate");
   expect(submit.steps.filter((step) => step.uses).map((step) => step.uses.split("@")[0])).toEqual(["gradle/actions/dependency-submission"]);
   // The action passes when it finds nothing to send; the last step does not.
   expect(submit.steps.at(-1).if).toBeUndefined();
-  expect(submit.steps.at(-1).run).toContain(`expected=dependency-graph-reports/${name}.json\n`);
+  expect(submit.steps.at(-1)["continue-on-error"]).toBeUndefined();
+  const good = { job: { correlator: name }, ref: "refs/heads/main", sha: "aa" };
+  const check = (lists) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dependency-list-"));
+    try {
+      fs.mkdirSync(path.join(dir, "dependency-graph-reports"));
+      for (const [list, content] of Object.entries(lists)) fs.writeFileSync(path.join(dir, "dependency-graph-reports", list), JSON.stringify(content));
+      const env = { PATH: process.env.PATH, GITHUB_REF: good.ref, GITHUB_SHA: good.sha };
+      return Bun.spawnSync(["bash", "-e", "-c", submit.steps.at(-1).run], { cwd: dir, env }).exitCode;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  expect(check({ [`${name}.json`]: good })).toBe(0);
+  expect(check({})).toBe(1);
+  expect(check({ [`${name}.json`]: good, "other.json": good })).toBe(1);
+  for (const wrong of [{ job: { correlator: "other" } }, { ref: "refs/heads/other" }, { sha: "bb" }]) {
+    expect(check({ [`${name}.json`]: { ...good, ...wrong } })).toBe(1);
+  }
+});
+
+test("the jobs of a release and of the pages have exactly the permissions they need", () => {
+  const granted = (file) => {
+    const { permissions, jobs } = Bun.YAML.parse(read(`.github/workflows/${file}`));
+    expect(permissions).toEqual({});
+    return Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job.permissions ?? {}]));
+  };
+  // Without its write access, attach would fail only after the tag and the release are public.
+  expect(granted("release.yml")).toEqual({
+    plan: { contents: "read" },
+    build: { contents: "read" },
+    tag: { contents: "write" },
+    attach: { contents: "write" },
+    cleanup: {},
+  });
+  expect(granted("pages.yml")).toEqual({
+    "private-repo": {},
+    deploy: { contents: "read", pages: "write", "id-token": "write" },
+  });
+});
+
+test("the job that plans the versionCode downloads bun instead of restoring it", () => {
+  const { plan } = Bun.YAML.parse(WORKFLOW).jobs;
+  expect(plan.steps.find((step) => step.uses?.startsWith("oven-sh/setup-bun@")).with["no-cache"]).toBe(true);
 });
 
 test("every action is pinned to a commit, and only the release script keeps the token it checked out with", () => {

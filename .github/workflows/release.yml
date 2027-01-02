@@ -58,6 +58,9 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.5.0"
+          # The versionCode this job plans goes all the way to the signed APK, and the cache can
+          # be written by jobs that run Gradle plugins. So download bun instead.
+          no-cache: true
 
       # Only reads: no version commit, tag or release. The outputs stay empty, which skips
       # everything below, when nothing warrants a release or when main has moved on (the run
@@ -152,8 +155,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      # To delete the Actions artifacts once the APK is on the release.
-      actions: write
     # A hung step must not run to the 6 hour default and burn Actions minutes.
     timeout-minutes: 10
     steps:
@@ -197,9 +198,8 @@ jobs:
     needs: [build, tag]
     if: always() && needs.build.result == 'success' && needs.tag.result == 'success' && needs.tag.outputs.published != 'true'
     runs-on: ubuntu-latest
-    permissions:
-      # To delete the artifacts.
-      actions: write
+    # Artifacts of its own run are deleted without the repository's token.
+    permissions: {}
     # A hung step must not run to the 6 hour default and burn Actions minutes.
     timeout-minutes: 5
     steps:
