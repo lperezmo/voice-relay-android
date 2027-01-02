@@ -14,9 +14,10 @@ val appVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNu
         major * 1_000_000 + minor * 10_000 + patch * 100 + 1
     }
 
-// Release signing: CI passes KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS /
-// KEY_PASSWORD as environment variables; local builds read the gitignored
-// signing.properties written by scripts/make_keystore.py. Signing is applied only
+// Release signing, for local builds only: CI signs in a job without Gradle
+// (android-build.yml). KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
+// from the environment, or the gitignored signing.properties written by
+// scripts/make_keystore.py. Signing is applied only
 // when the keystore file exists, so PR builds without secrets still work. Use the
 // SAME keystore locally and in CI: Android refuses to upgrade an app in place
 // across signing keys.

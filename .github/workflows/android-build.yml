@@ -38,6 +38,9 @@ on:
       version_name:
         description: "The versionName that was built"
         value: ${{ jobs.build.outputs.version_name }}
+      apk_sha256:
+        description: "SHA-256 of the signed APK, from the job that signed it"
+        value: ${{ jobs.sign.outputs.sha256 }}
       sherpa_artifact:
         description: "Name of the artifact holding the wake word library, for cleanup"
         value: ${{ jobs.sherpa.outputs.artifact }}
@@ -244,6 +247,11 @@ jobs:
           # The license notices travel with the APK on the release page too.
           cp NOTICE THIRD_PARTY_NOTICES.md dist/
 
+      # The sign job runs only in a release; try its steps here with a throwaway key.
+      - name: Rehearse the signing
+        if: github.event_name == 'pull_request'
+        run: bun scripts/rehearse_signing.js "dist/voice-relay-v${{ steps.version.outputs.name }}.apk"
+
       # What ships: the library in the APK must be the self-built one.
       - name: Check the APK's wake word library
         run: |
@@ -265,8 +273,8 @@ jobs:
           # Artifacts count against the account's Actions storage quota.
           # Releases keep their APK on the GitHub release (release assets do
           # not count), and release.yml's attach job deletes this copy once the
-          # APK is attached, so the short retention only matters for PR builds.
-          retention-days: 3
+          # APK is attached; 30 days lets a failed job be re-run until then.
+          retention-days: ${{ inputs.release && 30 || 3 }}
 
   # Releases only. The one job with the signing key, and it runs only Google's
   # apksigner from the runner image: no checkout, no Gradle, nothing from the build
@@ -277,21 +285,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}
+    outputs:
+      sha256: ${{ steps.sign.outputs.sha256 }}
     steps:
       - name: Download the unsigned APK
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: unsigned-voice-relay-v${{ needs.build.outputs.version_name }}
+          name: unsigned-voice-relay-v${{ inputs.version_name }}
           path: in
 
+      # In a step of its own, before the key is anywhere near: this reads a file that
+      # other people's code had a hand in.
+      - name: Check what the build handed over
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          PACKAGE: com.lperezmo.voicerelay
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -regex '.*/[0-9.]+' | sort -V | tail -n 1)
+          version="${VERSION_NAME#v}"
+          apk="voice-relay-v${version}.apk"
+          badging=$("$tools/aapt2" dump badging "in/$apk")
+          grep -qF "package: name='$PACKAGE' " <<< "$badging" || fail "The APK is not $PACKAGE."
+          grep -qF " versionName='$version' " <<< "$badging" || fail "The APK is not version $version."
+          # Too high a code would block later updates.
+          [ -z "$VERSION_CODE" ] || grep -qF " versionCode='$VERSION_CODE' " <<< "$badging" || fail "The APK's versionCode is not $VERSION_CODE."
+          if grep -q '^application-debuggable' <<< "$badging"; then fail "The APK is debuggable."; fi
+
       - name: Sign the APK and check it
+        id: sign
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_NAME: ${{ inputs.version_name }}
-          PACKAGE: com.lperezmo.voicerelay
           # The certificate every release so far was signed with; it is public. Android
           # refuses an update signed with any other, so a wrong key must stop here.
           # A fork puts its own certificate here.
@@ -303,12 +332,6 @@ jobs:
           [ -x "$tools/apksigner" ] || fail "No apksigner on this runner."
           version="${VERSION_NAME#v}"
           apk="voice-relay-v${version}.apk"
-
-          # Look at what the build handed over before putting the key to it.
-          badging=$("$tools/aapt2" dump badging "in/$apk")
-          grep -qF "package: name='$PACKAGE' " <<< "$badging" || fail "The APK is not $PACKAGE."
-          grep -qF " versionName='$version' " <<< "$badging" || fail "The APK is not version $version."
-          if grep -q '^application-debuggable' <<< "$badging"; then fail "The APK is debuggable."; fi
 
           keystore="$RUNNER_TEMP/release.jks"
           trap 'rm -f "$keystore"' EXIT
@@ -322,16 +345,18 @@ jobs:
             --out "dist/$apk" "in/$apk"
 
           certs=$("$tools/apksigner" verify --print-certs "dist/$apk")
-          signers=$(sed -n 's/^Signer .*certificate SHA-256 digest: //p' <<< "$certs")
+          signers=$(sed -n 's/^.*Signer.*certificate SHA-256 digest: //p' <<< "$certs")
           [ "$signers" = "$CERT_SHA256" ] || fail "Signed with an unexpected certificate: $signers"
           "$tools/zipalign" -c -P 16 4 "dist/$apk" || fail "The signed APK is not aligned."
           cp in/NOTICE in/THIRD_PARTY_NOTICES.md dist/
+          echo "sha256=$(sha256sum "dist/$apk" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload the signed APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: voice-relay-v${{ needs.build.outputs.version_name }}
+          name: voice-relay-v${{ inputs.version_name }}
           path: dist/*
           if-no-files-found: error
-          # release.yml deletes this copy once the APK is on the release.
-          retention-days: 3
+          # release.yml deletes this copy once the APK is on the release. Until then a
+          # failed job can be re-run.
+          retention-days: 30

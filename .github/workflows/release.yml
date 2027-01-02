@@ -156,6 +156,12 @@ jobs:
           name: voice-relay-v${{ needs.build.outputs.version_name }}
           path: dist
 
+      - name: Check it is the APK that was signed
+        env:
+          SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          VERSION: ${{ needs.build.outputs.version_name }}
+        run: echo "$SHA256  dist/voice-relay-v$VERSION.apk" | sha256sum --check
+
       # The GitHub release already exists (the tag job wrote it and its
       # notes), so only the APK and the license notices are attached here.
       - name: Attach APK to release
