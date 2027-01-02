@@ -92,6 +92,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: bun test tests
 
+      # The sign job has no setup-java, so the rehearsal below uses the image's Java too.
+      - name: Note the image's own Java
+        run: echo "IMAGE_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
@@ -307,10 +311,11 @@ jobs:
           version="${VERSION_NAME#v}"
           apk="voice-relay-v${version}.apk"
           badging=$("$tools/aapt2" dump badging "in/$apk")
-          grep -qF "package: name='$PACKAGE' " <<< "$badging" || fail "The APK is not $PACKAGE."
-          grep -qF " versionName='$version' " <<< "$badging" || fail "The APK is not version $version."
-          # Too high a code would block later updates.
-          [ -z "$VERSION_CODE" ] || grep -qF " versionCode='$VERSION_CODE' " <<< "$badging" || fail "The APK's versionCode is not $VERSION_CODE."
+          code="${VERSION_CODE:-$(sed -n "1s/^package: name='[^']*' versionCode='\([0-9]*\)' .*/\1/p" <<< "$badging")}"
+          # All at once, from the very start: a version name can hold text that looks like
+          # the other fields. Too high a code would block later updates.
+          [[ "$badging" == "package: name='$PACKAGE' versionCode='$code' versionName='$version' "* ]] ||
+            fail "The APK is not $PACKAGE $version with versionCode $code."
           if grep -q '^application-debuggable' <<< "$badging"; then fail "The APK is debuggable."; fi
 
       - name: Sign the APK and check it
