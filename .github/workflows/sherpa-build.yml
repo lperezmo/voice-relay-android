@@ -63,12 +63,25 @@ jobs:
           path: out/sherpa
           key: ${{ steps.key.outputs.name }}
 
+      # Compiling needs exactly this NDK. The checks below only read the library's symbols,
+      # which any NDK's llvm-nm can do, so on a cache hit one that is already on the image
+      # saves the half minute of installing it.
       - name: Install the Android NDK
+        env:
+          NDK: ${{ steps.key.outputs.ndk }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
         run: |
-          NDK_DIR="$ANDROID_HOME/ndk/${{ steps.key.outputs.ndk }}"
-          if [ ! -f "$NDK_DIR/source.properties" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${{ steps.key.outputs.ndk }}" > /dev/null
+          NDK_DIR="$ANDROID_HOME/ndk/$NDK"
+          if [ ! -f "$NDK_DIR/source.properties" ] && [ "$CACHE_HIT" = "true" ]; then
+            for nm in "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-nm; do
+              dir="${nm%/toolchains/*}"
+              if [ -x "$nm" ] && [ -f "$dir/source.properties" ]; then NDK_DIR="$dir"; fi
+            done
           fi
+          if [ ! -f "$NDK_DIR/source.properties" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null
+          fi
+          echo "Using $NDK_DIR"
           echo "ANDROID_NDK=$NDK_DIR" >> "$GITHUB_ENV"
 
       - name: Build libsherpa-onnx-jni.so

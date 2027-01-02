@@ -69,8 +69,9 @@ test("the workflow plans, builds and tags the same commit, and installs no packa
 });
 
 test("only the sign job sees the signing key, and it runs no code from the repository or the build", () => {
-  const { sherpa, build, sign } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
-  expect(JSON.stringify([sherpa, build])).not.toContain("secrets");
+  const { sherpa, build, test: tests, sign, ...others } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
+  expect(others).toEqual({});
+  expect(JSON.stringify([sherpa, build, tests])).not.toContain("secrets");
   expect(WORKFLOW.match(/\bsecrets\b.*/g)).toEqual(["secrets: inherit"]);
   expect(JSON.stringify(sign)).toContain("secrets.UPLOAD_KEYSTORE_BASE64");
   expect(sign.if).toBe("inputs.release == true");
@@ -98,4 +99,80 @@ test("the step that reads the unsigned APK has no secrets", () => {
   const withKey = sign.steps.filter((step) => /secrets/.test(JSON.stringify(step)));
   expect(withKey.map((step) => step.name)).toEqual(["Sign the APK and check it"]);
   expect(withKey[0].run).not.toContain("aapt2");
+});
+
+test("a release needs the unit tests and the build, and both are of the same version", () => {
+  const { build, test: tests, sign } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
+  expect(sign.needs).toEqual(["build", "test"]);
+  expect(Bun.YAML.parse(WORKFLOW).jobs.tag.if).toBeUndefined();
+  // Exactly these, so neither can be skipped or fail without failing its job.
+  const step = (job, name) => job.steps.find((step) => step.name === name);
+  const code = "-PversionCode=${{ steps.code.outputs.code }}";
+  expect(step(tests, "Unit tests")).toEqual({ name: "Unit tests", run: `./gradlew testDebugUnitTest ${code}` });
+  expect(step(build, "Build APK")).toEqual({ name: "Build APK", run: `./gradlew assembleRelease ${code}` });
+  expect(step(build, "Rehearse the signing")).toEqual({
+    name: "Rehearse the signing",
+    if: "github.event_name == 'pull_request'",
+    run: expect.stringContaining("bun scripts/rehearse_signing.js "),
+  });
+  expect(step(build, "Check the APK's wake word library")).toEqual({
+    name: "Check the APK's wake word library",
+    run: expect.stringMatching(/espeak[\s\S]*exit 1/),
+  });
+  for (const part of [build, tests]) {
+    expect(part.if).toBeUndefined();
+    expect(part["continue-on-error"]).toBeUndefined();
+    expect(part.steps.find((step) => step.name === "Stamp the release version").if).toBe("env.IS_RELEASE == 'true'");
+    // Refuses a library with espeak-ng or without 16 KB alignment.
+    const { env, ...install } = step(part, "Install wake word files");
+    expect(install).toEqual({ name: "Install wake word files", run: "scripts/fetch_sherpa.sh" });
+    expect(part.env).toEqual({ IS_RELEASE: "${{ inputs.release == true }}" });
+  }
+});
+
+test("the Gradle cache's name changes with the build files, but not with the version, and only main saves it", () => {
+  const { build, test: tests } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
+  const names = (job) => job.steps.map((step) => step.name);
+  for (const part of [build, tests]) {
+    expect(part.steps.find((step) => step.name === "Set up Gradle").with).toEqual({ "cache-provider": "external" });
+    const [restore, save, ...others] = part.steps.filter((step) => step.uses?.startsWith("actions/cache") && step.with.path.includes(".gradle"));
+    expect(others).toEqual([]);
+    expect(restore.uses).toStartWith("actions/cache/restore@");
+    expect(restore.with["restore-keys"]).toBe("${{ github.ref != 'refs/heads/main' && steps.gradle-key.outputs.prefix || '' }}");
+    expect(save.uses).toStartWith("actions/cache/save@");
+    expect([save.if]).toEqual(["github.ref == 'refs/heads/main' && steps.gradle-restore.outputs.cache-hit != 'true'"]);
+    expect(names(part).indexOf("Name the Gradle cache")).toBeLessThan(names(part).indexOf("Stamp the release version"));
+  }
+  const { run } = build.steps.find((step) => step.id === "gradle-key");
+  const tracked = Bun.spawnSync(["git", "ls-files", "*.gradle", "*.gradle.kts", "*gradle.properties", "*gradle-wrapper.properties", "*.versions.toml"], { cwd: ROOT });
+  const files = tracked.stdout.toString().trim().split("\n");
+  expect(files).toContain("app/build.gradle.kts");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gradle-key-"));
+  try {
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, file), path.join(dir, file));
+    }
+    const output = path.join(dir, "output");
+    const key = () => {
+      fs.writeFileSync(output, "");
+      const env = { PATH: process.env.PATH, GITHUB_JOB: "build", RUNNER_OS: "Linux", GITHUB_OUTPUT: output };
+      expect(Bun.spawnSync(["bash", "-e", "-c", run], { cwd: dir, env }).exitCode).toBe(0);
+      return /^key=(gradle-v1-build-Linux-[0-9a-f]{16})$/m.exec(fs.readFileSync(output, "utf8"))[1];
+    };
+    const before = key();
+    const gradle = path.join(dir, "app/build.gradle.kts");
+    const stamped = fs.readFileSync(gradle, "utf8").replace(/appVersionName = "[^"]+"/, 'appVersionName = "98.76.54"');
+    expect(stamped).toContain('"98.76.54"');
+    fs.writeFileSync(gradle, stamped);
+    expect(key()).toBe(before);
+    const seen = new Set([before]);
+    for (const file of files) {
+      fs.appendFileSync(path.join(dir, file), "\n# changed\n");
+      seen.add(key());
+    }
+    expect(seen.size).toBe(files.length + 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
