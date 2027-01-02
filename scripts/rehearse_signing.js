@@ -9,8 +9,9 @@ import path from "node:path";
 const WORKFLOW = ".github/workflows/android-build.yml";
 const apk = path.resolve(process.argv[2]);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rehearse-signing-"));
-// What the sign job gets: the image's own Java, not the one setup-java put in front for Gradle.
-const javaHome = process.env.RUNNER_JAVA_HOME || process.env.JAVA_HOME || path.resolve(fs.realpathSync(Bun.which("java")), "../..");
+// On GitHub's machines, the image's own Java as in the sign job, not the one setup-java put in
+// front for Gradle. The desktop VM has only its own JDK 21.
+const javaHome = process.env.IMAGE_JAVA_HOME || process.env.JAVA_HOME || path.resolve(fs.realpathSync(Bun.which("java")), "../..");
 const keytool = path.join(javaHome, "bin", "keytool");
 const run = (cmd, options = {}) => {
   const done = Bun.spawnSync(cmd, { cwd: dir, stderr: "inherit", ...options });
@@ -58,7 +59,9 @@ try {
     }
     fs.rmSync(path.join(dir, "dist"), { recursive: true, force: true });
   };
-  const [check, signing] = sign.steps.filter((step) => step.run);
+  const steps = sign.steps.filter((step) => step.run);
+  if (steps.length !== 2) throw new Error("The sign job no longer has two script steps: change this rehearsal with it.");
+  const [check, signing] = steps;
   fs.copyFileSync(apk, path.join(dir, "in", "voice-relay-v9.9.9.apk"));
   refuses(check, { VERSION_NAME: "9.9.9" }, "The APK is not ");
   refuses(check, { VERSION_CODE: "999999999" }, "The APK is not ");
@@ -69,7 +72,7 @@ try {
     const { cmd, env } = start(step);
     run(cmd, { env, stdout: "inherit" });
   }
-  const java = /^JAVA_VERSION="(.*)"$/m.exec(fs.readFileSync(path.join(javaHome, "release"), "utf8"))[1];
+  const java = /^JAVA_VERSION="(.*)"$/m.exec(fs.readFileSync(path.join(javaHome, "release"), "utf8"))?.[1] ?? "unknown";
   console.log(`Signing works on this runner (build-tools ${path.basename(path.dirname(aapt2))}, Java ${java}): ${fs.readFileSync(output, "utf8").trim()}`);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
