@@ -55,7 +55,8 @@ The floating button, arrow pad, volume pill and Glyph pill are accessibility ove
   learns nothing, changes no shape, takes no screenshot and has no Ask the Page; any other shape
   says "Unlock to do that" and is not kept for later.
 - **Releases are signed**, and only built from tagged commits on `main` by GitHub Actions.
-  Pull-request builds never see the signing key.
+  The key is only in a job that runs Google's `apksigner` and nothing else: neither pull-request
+  builds nor Gradle and the libraries it runs ever see it.
 
 ## What you are trusting
 

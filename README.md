@@ -847,7 +847,8 @@ releases are signed with this repository's key, which is not shared.
   the build picks up. Back both up: losing them means every install must be uninstalled before
   the next update.
 - **For CI on a fork**, copy the same values into your fork's secrets with
-  `python scripts/push_signing_secrets.py your-name/your-fork`.
+  `python scripts/push_signing_secrets.py your-name/your-fork`, and put your certificate's SHA-256
+  (`apksigner verify --print-certs` shows it) in `CERT_SHA256` in `.github/workflows/android-build.yml`.
 - **A build signed with a different key cannot update the official app**, and the other way
   round. Uninstall first, which clears the settings and the stored API key. To install a fork
   next to the official app, change `applicationId` in `app/build.gradle.kts`.
@@ -860,8 +861,8 @@ release (when signed with the same key), and the next release installs over it.
 CI builds and tests an unsigned APK for every pull request (`.github/workflows/android-build.yml`).
 Every merge to `main` runs `.github/workflows/release.yml`: a `feat:` or `fix:` commit cuts a
 version; `chore:`, `docs:`, `ci:` and `refactor:` commits do not. The order is: `scripts/release.js`
-works out the version without changing anything, the merged commit is tested and built as that version and
-signed, and only then does the script tag it and write the GitHub release, to which the
+works out the version without changing anything, the merged commit is tested and built as that version, a
+separate job that runs no Gradle signs it, and only then does the script tag it and write the GitHub release, to which the
 signed APK, `NOTICE` and `THIRD_PARTY_NOTICES.md` are attached. A failing test means no tag. Build artifacts are kept 3 days (30 for a release run, so its failed jobs can be re-run),
 and a release deletes its own artifacts once the APK is attached. `versionName` is `0.54.2`, and it is owned by `scripts/release.js`, so never edit it by
 hand. `versionCode` is derived from it by `scripts/version_code.sh`.

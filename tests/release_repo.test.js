@@ -67,3 +67,35 @@ test("the workflow plans, builds and tags the same commit, and installs no packa
     expect(fs.existsSync(path.join(ROOT, gone))).toBe(false);
   }
 });
+
+test("only the sign job sees the signing key, and it runs no code from the repository or the build", () => {
+  const { sherpa, build, sign } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
+  expect(JSON.stringify([sherpa, build])).not.toContain("secrets");
+  expect(WORKFLOW.match(/\bsecrets\b.*/g)).toEqual(["secrets: inherit"]);
+  expect(JSON.stringify(sign)).toContain("secrets.UPLOAD_KEYSTORE_BASE64");
+  expect(sign.if).toBe("inputs.release == true");
+  expect(sign.permissions).toEqual({});
+  expect(sign.steps.filter((step) => step.uses).map((step) => step.uses.replace(/@[0-9a-f]{40}$/, ""))).toEqual([
+    "actions/download-artifact",
+    "actions/upload-artifact",
+  ]);
+  expect(sign.steps.map((step) => step.run ?? "").join("\n")).not.toMatch(/gradle|\bbun\b|\bnpm\b|\bcurl\b|scripts\//);
+});
+
+test("the certificate check reads what old and new versions of apksigner print", () => {
+  const { sign } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
+  const line = sign.steps.flatMap((step) => (step.run ?? "").split("\n")).find((line) => line.startsWith("signers="));
+  const signers = (certs) =>
+    Bun.spawnSync(["bash", "-e", "-c", `${line}\necho "$signers"`], { env: { ...process.env, certs } }).stdout.toString().trim();
+  // build-tools 36, then 37.
+  expect(signers("Signer #1 certificate DN: CN=A\nSigner #1 certificate SHA-256 digest: aa\nSigner #1 certificate SHA-1 digest: bb")).toBe("aa");
+  expect(signers("V2 Signer: certificate DN: CN=A\nV2 Signer: certificate SHA-256 digest: aa\nV2 Signer: certificate SHA-1 digest: bb")).toBe("aa");
+  expect(signers("Signer #1 certificate SHA-256 digest: aa\nSigner #2 certificate SHA-256 digest: cc")).toBe("aa\ncc");
+});
+
+test("the step that reads the unsigned APK has no secrets", () => {
+  const { sign } = Bun.YAML.parse(read(".github/workflows/android-build.yml")).jobs;
+  const withKey = sign.steps.filter((step) => /secrets/.test(JSON.stringify(step)));
+  expect(withKey.map((step) => step.name)).toEqual(["Sign the APK and check it"]);
+  expect(withKey[0].run).not.toContain("aapt2");
+});

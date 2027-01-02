@@ -3,8 +3,9 @@
 #
 #   plan    scripts/release.js --plan decides whether the commits on main
 #           warrant a release and which version; tags nothing.
-#   build   android-build.yml tests and builds this commit as that version,
-#           signed.
+#   build   android-build.yml tests and builds this commit as that version, then
+#           signs the APK in a separate job. Only that job has the signing key, and
+#           it runs no Gradle and no code from here.
 #   tag     scripts/release.js --expect, the real run: commits the version and
 #           CHANGELOG.md, tags v<version>, and writes the GitHub release. It
 #           refuses a version other than the one that was built.
@@ -155,6 +156,12 @@ jobs:
           name: voice-relay-v${{ needs.build.outputs.version_name }}
           path: dist
 
+      - name: Check it is the APK that was signed
+        env:
+          SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          VERSION: ${{ needs.build.outputs.version_name }}
+        run: echo "$SHA256  dist/voice-relay-v$VERSION.apk" | sha256sum --check
+
       # The GitHub release already exists (the tag job wrote it and its
       # notes), so only the APK and the license notices are attached here.
       - name: Attach APK to release
@@ -173,6 +180,7 @@ jobs:
         with:
           name: |
             voice-relay-v${{ needs.build.outputs.version_name }}
+            unsigned-voice-relay-v${{ needs.build.outputs.version_name }}
             ${{ needs.build.outputs.sherpa_artifact }}
 
   # The tag job ran and chose not to publish (main moved on after all): the
@@ -190,4 +198,5 @@ jobs:
         with:
           name: |
             voice-relay-v${{ needs.build.outputs.version_name }}
+            unsigned-voice-relay-v${{ needs.build.outputs.version_name }}
             ${{ needs.build.outputs.sherpa_artifact }}
