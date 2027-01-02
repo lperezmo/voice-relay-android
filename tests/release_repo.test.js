@@ -176,3 +176,80 @@ test("the Gradle cache's name changes with the build files, but not with the ver
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("no job that can write to the repo or has secrets runs Gradle or restores a cache", () => {
+  // Gradle plugins can write to the cache on main, so what comes out of it could be anyone's.
+  const folder = path.join(ROOT, ".github/workflows");
+  const guarded = [];
+  for (const file of fs.readdirSync(folder).filter((name) => /\.ya?ml$/.test(name))) {
+    const { permissions, env, jobs } = Bun.YAML.parse(fs.readFileSync(path.join(folder, file), "utf8"));
+    for (const [name, job] of Object.entries(jobs)) {
+      // Without any permissions a job gets the repository's default, which a setting can widen.
+      const granted = job.permissions ?? permissions ?? "write-all";
+      const canWrite = typeof granted === "string" ? granted !== "read-all" : Object.values(granted).includes("write");
+      if (!canWrite && !/\bsecrets\b/.test(JSON.stringify([env, job]))) continue;
+      guarded.push(`${file} ${name}`);
+      if (job.uses) {
+        // It passes the secrets on, and no write access. The called jobs are checked in their own file.
+        expect([job.uses, granted]).toEqual(["./.github/workflows/android-build.yml", { contents: "read" }]);
+        continue;
+      }
+      for (const { uses = "", run = "", with: inputs = {} } of job.steps) {
+        expect(run).not.toMatch(/gradlew?\b(?!\.)/);
+        // An action of our own could hide any of this.
+        expect(uses).not.toMatch(/^(\.|actions\/cache|gradle\/actions\/(?!dependency-submission@))/);
+        // setup-java and others restore one when asked to.
+        expect(inputs).not.toHaveProperty("cache");
+        if (uses.startsWith("oven-sh/setup-bun@")) expect(inputs["no-cache"]).toBe(true);
+        if (uses.startsWith("gradle/actions/dependency-submission@")) {
+          expect(inputs).toEqual({ "dependency-graph": "download-and-submit", "cache-disabled": true });
+        }
+      }
+    }
+  }
+  expect(guarded.sort()).toEqual([
+    "android-build.yml sign",
+    "dependency-submission.yml submit",
+    "pages.yml deploy",
+    "release.yml attach",
+    "release.yml build",
+    "release.yml cleanup",
+    "release.yml tag",
+  ]);
+});
+
+test("the app's libraries are listed by a job that cannot write, under the name GitHub already has", () => {
+  const { permissions, jobs } = Bun.YAML.parse(read(".github/workflows/dependency-submission.yml"));
+  expect(permissions).toEqual({});
+  expect(jobs.generate.permissions).toEqual({ contents: "read" });
+  const { env, with: inputs } = jobs.generate.steps.find((step) => step.uses?.startsWith("gradle/actions/dependency-submission@"));
+  const name = env.GITHUB_DEPENDENCY_GRAPH_JOB_CORRELATOR;
+  // Another name would leave the old list beside the new one, with its alerts.
+  expect(name).toBe("dependency-submission-submit");
+  expect(inputs["dependency-graph"]).toBe("generate-and-upload");
+
+  const { submit } = jobs;
+  expect(submit.needs).toBe("generate");
+  expect(submit.steps.filter((step) => step.uses).map((step) => step.uses.split("@")[0])).toEqual(["gradle/actions/dependency-submission"]);
+  // The action passes when it finds nothing to send; the last step does not.
+  expect(submit.steps.at(-1).if).toBeUndefined();
+  expect(submit.steps.at(-1).run).toContain(`expected=dependency-graph-reports/${name}.json\n`);
+});
+
+test("every action is pinned to a commit, and only the release script keeps the token it checked out with", () => {
+  const folder = path.join(ROOT, ".github/workflows");
+  const keepToken = [];
+  for (const file of fs.readdirSync(folder)) {
+    const text = fs.readFileSync(path.join(folder, file), "utf8");
+    // It would give a pull request from a fork the secrets and a token that can write.
+    expect(text).not.toContain("pull_request_target");
+    for (const [, used] of text.matchAll(/\buses: *(.*)/g)) {
+      expect(used).toMatch(/^(\.\/\.github\/workflows\/[\w-]+\.yml|[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+)$/);
+    }
+    for (const [name, job] of Object.entries(Bun.YAML.parse(text).jobs)) {
+      const checkouts = (job.steps ?? []).filter((step) => step.uses?.startsWith("actions/checkout@"));
+      if (checkouts.some((step) => step.with?.["persist-credentials"] !== false)) keepToken.push(`${file} ${name}`);
+    }
+  }
+  expect(keepToken).toEqual(["release.yml plan", "release.yml tag"]);
+});

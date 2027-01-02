@@ -2,6 +2,12 @@ name: dependency-submission
 
 # Reports the libraries that ship in the app to GitHub, which cannot read them from Gradle
 # files by itself. Without this, Dependabot raises no security alerts for them.
+#
+# Two jobs, because Gradle runs its plugins and libraries, which is other people's code:
+#
+# 1. generate: runs Gradle with a read-only token and keeps the list as a workflow artifact.
+# 2. submit: sends that list to GitHub, which needs write access to the repo. No checkout,
+#    no Gradle, no cache: the list is only read as data.
 on:
   push:
     branches: [main]
@@ -19,12 +25,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  submit:
+  generate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      # The dependency submission API needs write access; nothing is pushed.
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,11 +42,47 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        env:
+          # GitHub replaces a list only with one of the same name. By default the name comes from
+          # the workflow and this job, so keep the one from when a single job, "submit", did it all;
+          # with another name the old list would stay, and keep raising alerts.
+          GITHUB_DEPENDENCY_GRAPH_JOB_CORRELATOR: dependency-submission-submit
         with:
           # No cache: this runs when the build files change, which also changes the
           # cache's name, and nothing else reads it (android-build.yml has its own).
           cache-disabled: true
-          # Submit only; keep no copy as a workflow artifact.
-          dependency-graph: generate-and-submit
+          dependency-graph: generate-and-upload
+          # Only the next job needs it. To repeat a submit after that, re-run all jobs.
+          artifact-retention-days: 1
           # Only what ships in the release app, not test libraries or build plugins.
           dependency-graph-include-configurations: releaseRuntimeClasspath
+
+  submit:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The dependency submission API needs write access; nothing is pushed.
+      contents: write
+    steps:
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: download-and-submit
+          # Even without running Gradle the action would otherwise restore the Gradle cache.
+          cache-disabled: true
+
+      # The action passes when it finds nothing to send, for example because the artifact expired.
+      # It also sends any other list it finds, and GitHub would keep one with another name.
+      - name: Check that exactly the expected list was there
+        run: |
+          expected=dependency-graph-reports/dependency-submission-submit.json
+          if [ ! -f "$expected" ]; then
+            echo "::error::No dependency list from the generate job, so nothing was submitted. Re-run all jobs."
+            exit 1
+          fi
+          count=$(find dependency-graph-reports -name '*.json' -printf x | wc -c)
+          if [ "$count" != 1 ] || ! jq -e '.job.correlator == "dependency-submission-submit" and
+              .ref == env.GITHUB_REF and .sha == env.GITHUB_SHA' "$expected" > /dev/null; then
+            echo "::error::The generate job handed over a list for something else, and it may have been submitted. Look at its artifacts."
+            exit 1
+          fi
