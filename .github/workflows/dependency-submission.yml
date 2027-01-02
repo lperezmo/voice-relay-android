@@ -38,8 +38,9 @@ jobs:
 
       - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          # The MIT-licensed cache, not v6's proprietary default.
-          cache-provider: basic
+          # No cache: this runs when the build files change, which also changes the
+          # cache's name, and nothing else reads it (android-build.yml has its own).
+          cache-disabled: true
           # Submit only; keep no copy as a workflow artifact.
           dependency-graph: generate-and-submit
           # Only what ships in the release app, not test libraries or build plugins.

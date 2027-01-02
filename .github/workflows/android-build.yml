@@ -73,7 +73,8 @@ jobs:
     env:
       IS_RELEASE: ${{ inputs.release == true }}
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
@@ -96,23 +97,51 @@ jobs:
       - name: Note the image's own Java
         run: echo "IMAGE_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
 
-      - name: Set up JDK 21
+      - &jdk
+        name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle
+      - &gradle
+        name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          # v6 defaults to a closed-source caching provider that is only a free
-          # preview for private repositories; basic is the MIT-licensed one
-          # built on actions/cache. Runs on main (the release build) write the
-          # cache; pull requests only read it.
-          cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # The steps below cache Gradle's files instead. The action's own "basic"
+          # cache is named after a hash of the build files, version name included, so
+          # every release left the pull requests after it without one.
+          cache-provider: external
 
-      - name: Read versionName
+      # What decides which libraries and plugins Gradle downloads, without the version name.
+      # Raise the v1 to start every cache afresh.
+      - &gradle-key
+        name: Name the Gradle cache
+        id: gradle-key
+        run: |
+          HASH=$(sed '/^val appVersionName = "/d' app/build.gradle.kts |
+            cat - build.gradle.kts settings.gradle.kts gradle.properties gradle/wrapper/gradle-wrapper.properties |
+            sha256sum | cut -c1-16)
+          echo "prefix=gradle-v1-${GITHUB_JOB}-${RUNNER_OS}-" >> "$GITHUB_OUTPUT"
+          echo "key=gradle-v1-${GITHUB_JOB}-${RUNNER_OS}-${HASH}" >> "$GITHUB_OUTPUT"
+
+      # One cache for each job. Only runs on main (releases, or by hand) save it, so a pull request
+      # cannot change what a release or another pull request restores. A pull request that
+      # changes the build files starts from main's newest cache and downloads the rest;
+      # main then starts empty, so that what it saves holds nothing old.
+      - &gradle-restore
+        name: Restore the Gradle cache
+        id: gradle-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-key.outputs.key }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && steps.gradle-key.outputs.prefix || '' }}
+
+      - &version
+        name: Read versionName
         id: version
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
@@ -127,7 +156,8 @@ jobs:
       # A release is built from the commit release.js is about to tag, before
       # its version commit exists, so the version goes in here the same way
       # release.js puts it in (app/build.gradle.kts, README).
-      - name: Stamp the release version
+      - &stamp
+        name: Stamp the release version
         if: env.IS_RELEASE == 'true'
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
@@ -143,7 +173,8 @@ jobs:
       # derives it from the versionName (scripts/version_code.sh). Throwaway PR
       # and dispatch builds use the run number, which stays far below any
       # release code, so a release APK always upgrades over them.
-      - name: Resolve versionCode
+      - &code
+        name: Resolve versionCode
         id: code
         env:
           INPUT_VERSION_CODE: ${{ inputs.version_code }}
@@ -159,7 +190,8 @@ jobs:
           echo "Building ${VERSION_NAME} as versionCode ${CODE}"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Download wake word library
+      - &library
+        name: Download wake word library
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.sherpa.outputs.artifact }}
@@ -168,7 +200,8 @@ jobs:
       # The keyword-spotting model is pinned and checksummed by the script, and
       # too big to commit. Cached on the script's hash, so a version bump
       # fetches fresh files.
-      - name: Cache wake word model
+      - &model
+        name: Cache wake word model
         uses: actions/cache@v6
         with:
           path: app/src/main/assets/wake/model
@@ -176,73 +209,28 @@ jobs:
 
       # Installs the model and the library downloaded above (SHERPA_LIB), and
       # refuses a library that contains espeak-ng or is not 16 KB aligned.
-      - name: Install wake word files
+      - &wake-files
+        name: Install wake word files
         env:
           SHERPA_LIB: ${{ runner.temp }}/sherpa/libsherpa-onnx-jni.so
         run: scripts/fetch_sherpa.sh
 
-      # Robolectric fetches its Android framework jar (android-all-instrumented)
-      # from Maven Central into ~/.m2 the first time a test needs it, and a
-      # failed download fails the test run. Cached so a hit skips the network.
-      #
-      # The entry is named after the Robolectric version plus a hash of the
-      # jars it holds (saved below, after the tests). Restoring takes the newest
-      # entry for this Robolectric version, looking in this run's own scope
-      # first (a pull request's, then main's), so a version bump starts clean
-      # and app/build.gradle.kts's release version stamp does not matter. If a
-      # run downloads a jar the entry lacked (a test moved to another SDK), the
-      # jar list changes and a new entry is saved, so the next run has it too.
-      # Jars a test stops using stay until the Robolectric version changes.
-      # A pull request's entry stays scoped to that pull request; main reads
-      # only main's.
-      - name: Read Robolectric version
-        id: robolectric
-        run: |
-          VERSION=$(grep -oP '"org\.robolectric:robolectric:\K[^"]+' app/build.gradle.kts | head -n1 || true)
-          if [[ ! "$VERSION" =~ ^[0-9][0-9A-Za-z.-]*$ ]]; then
-            echo "::warning::could not read the Robolectric version from app/build.gradle.kts; its cached jars will not be dropped on a version bump"
-            VERSION=unknown
-          fi
-          # "-jars-" ends the prefix so 4.18 never matches a 4.18-beta entry.
-          echo "prefix=robolectric-${RUNNER_OS}-${VERSION}-jars-" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Robolectric jars
-        id: robolectric-restore
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ steps.robolectric.outputs.prefix }}
-          restore-keys: ${{ steps.robolectric.outputs.prefix }}
-
       # Always unsigned: Gradle runs its plugins and libraries here, which is other
-      # people's code, so this job never sees the signing key. The sign job has it.
-      - name: Test and build APK
-        # AGP 9 creates unit tests for the tested build type (debug) only.
-        run: ./gradlew testDebugUnitTest assembleRelease -PversionCode=${{ steps.code.outputs.code }}
+      # people's code, so this job never sees the signing key. The sign job has it, and runs only if the
+      # test job passed too. If it did not, the unsigned APK stays for a re-run.
+      - name: Build APK
+        run: ./gradlew assembleRelease -PversionCode=${{ steps.code.outputs.code }}
 
-      # Runs only when the tests passed, so every jar they used has loaded. (Robolectric
-      # also checks each download's SHA-512 before moving it into ~/.m2, and
-      # trusts any jar it finds there afterwards.)
-      - name: List Robolectric jars
-        id: robolectric-jars
-        env:
-          PREFIX: ${{ steps.robolectric.outputs.prefix }}
-        run: |
-          DIR="$HOME/.m2/repository/org/robolectric"
-          JARS=$(find "$DIR" -name '*.jar' -printf '%P %s\n' 2>/dev/null | LC_ALL=C sort || true)
-          if [ -z "$JARS" ]; then
-            echo "No Robolectric jars to cache."
-            exit 0
-          fi
-          echo "$JARS"
-          echo "key=${PREFIX}$(echo "$JARS" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
-
-      - name: Save Robolectric jars
-        if: steps.robolectric-jars.outputs.key != '' && steps.robolectric-jars.outputs.key != steps.robolectric-restore.outputs.cache-matched-key
-        uses: actions/cache/save@v6
+      # Only after a build that worked, so what it holds is complete.
+      - &gradle-save
+        name: Save the Gradle cache
+        if: github.ref == 'refs/heads/main' && steps.gradle-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ steps.robolectric-jars.outputs.key }}
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-key.outputs.key }}
 
       - name: Stage APK
         run: |
@@ -280,12 +268,98 @@ jobs:
           # APK is attached; 30 days lets a failed job be re-run until then.
           retention-days: ${{ inputs.release && 30 || 3 }}
 
+  # The unit tests, next to the APK build instead of before it: on one machine they
+  # compete for the same processors. A release is signed and tagged only if both pass.
+  test:
+    runs-on: ubuntu-latest
+    # A hung step must not run to the 6 hour default and burn Actions minutes.
+    timeout-minutes: 20
+    needs: sherpa
+    env:
+      IS_RELEASE: ${{ inputs.release == true }}
+    steps:
+      # The same steps as in the build job; "*name" repeats the step marked "&name" there.
+      - *checkout
+      - *jdk
+      - *gradle
+      - *gradle-key
+      - *gradle-restore
+      - *version
+      - *stamp
+      - *code
+      - *library
+      - *model
+      - *wake-files
+
+      # Robolectric fetches its Android framework jar (android-all-instrumented)
+      # from Maven Central into ~/.m2 the first time a test needs it, and a
+      # failed download fails the test run. Cached so a hit skips the network.
+      #
+      # The entry is named after the Robolectric version plus a hash of the
+      # jars it holds (saved below, after the tests). Restoring takes the newest
+      # entry for this Robolectric version, looking in this run's own scope
+      # first (a pull request's, then main's), so a version bump starts clean
+      # and app/build.gradle.kts's release version stamp does not matter. If a
+      # run downloads a jar the entry lacked (a test moved to another SDK), the
+      # jar list changes and a new entry is saved, so the next run has it too.
+      # Jars a test stops using stay until the Robolectric version changes.
+      # A pull request's entry stays scoped to that pull request; main reads
+      # only main's.
+      - name: Read Robolectric version
+        id: robolectric
+        run: |
+          VERSION=$(grep -oP '"org\.robolectric:robolectric:\K[^"]+' app/build.gradle.kts | head -n1 || true)
+          if [[ ! "$VERSION" =~ ^[0-9][0-9A-Za-z.-]*$ ]]; then
+            echo "::warning::could not read the Robolectric version from app/build.gradle.kts; its cached jars will not be dropped on a version bump"
+            VERSION=unknown
+          fi
+          # "-jars-" ends the prefix so 4.18 never matches a 4.18-beta entry.
+          echo "prefix=robolectric-${RUNNER_OS}-${VERSION}-jars-" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Robolectric jars
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric.outputs.prefix }}
+          restore-keys: ${{ steps.robolectric.outputs.prefix }}
+
+      - name: Unit tests
+        # AGP 9 creates unit tests for the tested build type (debug) only.
+        run: ./gradlew testDebugUnitTest -PversionCode=${{ steps.code.outputs.code }}
+
+      - *gradle-save
+
+      # Runs only when the tests passed, so every jar they used has loaded. (Robolectric
+      # also checks each download's SHA-512 before moving it into ~/.m2, and
+      # trusts any jar it finds there afterwards.)
+      - name: List Robolectric jars
+        id: robolectric-jars
+        env:
+          PREFIX: ${{ steps.robolectric.outputs.prefix }}
+        run: |
+          DIR="$HOME/.m2/repository/org/robolectric"
+          JARS=$(find "$DIR" -name '*.jar' -printf '%P %s\n' 2>/dev/null | LC_ALL=C sort || true)
+          if [ -z "$JARS" ]; then
+            echo "No Robolectric jars to cache."
+            exit 0
+          fi
+          echo "$JARS"
+          echo "key=${PREFIX}$(echo "$JARS" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Save Robolectric jars
+        if: steps.robolectric-jars.outputs.key != '' && steps.robolectric-jars.outputs.key != steps.robolectric-restore.outputs.cache-matched-key
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-jars.outputs.key }}
+
   # Releases only. The one job with the signing key, and it runs only Google's
   # apksigner from the runner image: no checkout, no Gradle, nothing from the build
   # but the APK as data.
   sign:
     if: inputs.release == true
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}
